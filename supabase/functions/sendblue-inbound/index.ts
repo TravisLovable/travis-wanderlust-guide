@@ -22,6 +22,7 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 const MODEL = "claude-sonnet-4-6";
 const SIGNUP_URL = "poweredbytravis.netlify.app"; // sign-up/HELP texts only
 const HISTORY_LIMIT = 12;
+const HISTORY_HOURS = 6; // older texts are a different conversation
 const MAX_REPLY_CHARS = 480;
 
 const STOP_WORDS = new Set(["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "OPTOUT", "OPT OUT"]);
@@ -225,7 +226,11 @@ type ToolLog = { name: string; input: unknown; ok: boolean; ms: number };
 const VOICE = `You are Travis, a travel assistant who answers by text message.
 
 How you answer:
-- Answer first, in 2 to 4 short sentences. Lead with the thing they wouldn't know.
+- Reply to their latest message only; earlier messages are context. If it's thanks, "ok" or small talk, answer in a few words and call no tools.
+- Answer first, in 2 to 4 short sentences, under 320 characters. No opener like "Here is everything" or "Here's what you need to know". Start with the answer.
+- Lead with the thing they wouldn't know or might need to act on: entry that needs action (visa on arrival, e-visa, fee, arrival form, passport validity), a public holiday or big event during their dates, an unusual time difference. Routine weather comes after, if at all.
+- Pick the 2 or 3 facts that matter most and leave the rest out; they can ask.
+- Temperatures in Fahrenheit if their home is in the US, otherwise Celsius. One unit, no conversions.
 - Never send the user to a website or app to look something up. You have the data tools; use them and answer.
 - No "Great question", no exclamation marks, no filler, no emojis. Plain text only: no markdown, lists, or links.
 - No sign-off. Travis just talks.
@@ -233,6 +238,7 @@ How you answer:
 Facts:
 - Every fact about a destination (entry rules, weather, holidays, events, money, time, airports) must come from a tool result in this conversation. Never fill gaps from memory.
 - If a tool returns unavailable, say exactly what you couldn't get (e.g. "I can't get event listings for Kathmandu right now"). Don't guess.
+- Don't draw conclusions the data doesn't state, such as crowd levels, "peak season", or what to pack. An empty event list means only that nothing is listed: say "no public holidays or major sports or festivals listed".
 - Weather results labeled typical_from_past_years are not a forecast. Say "usually" or "the last few years", not "will".
 - Entry rules are for the traveler's own passport; the tool already knows it.
 
@@ -241,7 +247,7 @@ Destination and dates:
 - If the user names only a country, use national data for it, and for city-level data (weather, events, airports) use the city they mentioned before, otherwise the capital, and say which city you used.
 - If a saved destination matches what they're asking about, use it.
 - If dates matter and are missing, ask once, briefly, and stop. If you already asked earlier in this thread and still have no dates, use the next 7 days and say so.
-- Only call the tools you need for what they asked. Call independent tools in parallel.`;
+- Only call the tools you need for what they asked. For a broad "what should I know" question, get entry, events and weather; add others only if asked. Call independent tools in parallel.`;
 
 // deno-lint-ignore no-explicit-any
 async function generateReply(db: any, user: UserRow, phone: string): Promise<{ text: string; tools: ToolLog[] }> {
@@ -265,11 +271,10 @@ async function generateReply(db: any, user: UserRow, phone: string): Promise<{ t
       .order("pinned_at", { ascending: false })
       .limit(10),
     db.from("messages")
-      .select("direction, body")
+      .select("direction, body, kind, error")
       .eq("phone_e164", phone)
       .neq("body", "")
-      // Replies that never reached the phone aren't part of the conversation.
-      .or("direction.eq.inbound,error.is.null")
+      .gte("created_at", new Date(Date.now() - HISTORY_HOURS * 3600_000).toISOString())
       .order("created_at", { ascending: false })
       .limit(HISTORY_LIMIT),
     homeTzP,
@@ -299,10 +304,7 @@ async function generateReply(db: any, user: UserRow, phone: string): Promise<{ t
     "SAVED DESTINATIONS (no dates stored): " + JSON.stringify(trips ?? []),
   ].join("\n");
 
-  // Oldest → newest; the API requires the first turn to be the user.
-  const messages: Anthropic.MessageParam[] = ((history ?? []) as { direction: string; body: string }[]).reverse()
-    .map((h) => ({ role: h.direction === "inbound" ? "user" as const : "assistant" as const, content: h.body }));
-  while (messages.length && messages[0].role !== "user") messages.shift();
+  const messages = buildHistory((history ?? []) as HistoryRow[]);
   if (!messages.length) throw new Error("no user turn");
 
   const client = new Anthropic(); // reads ANTHROPIC_API_KEY
@@ -339,12 +341,49 @@ async function generateReply(db: any, user: UserRow, phone: string): Promise<{ t
   return { text: FALLBACK_TEXT, tools: log };
 }
 
+type HistoryRow = { direction: string; body: string; kind: string | null; error: string | null };
+const KEYWORD_RE = /^\s*(stop|start|help|unstop|unsubscribe|cancel|end|quit|revoke|opt ?out|info)\s*$/i;
+
+/**
+ * Turn the logged thread (newest first) into chat turns, oldest first.
+ * Leaves out STOP/START/HELP exchanges, replies that never reached the phone,
+ * and earlier questions that never got a delivered answer, so the model only
+ * answers the latest message. Consecutive same-role turns are merged.
+ */
+function buildHistory(rows: HistoryRow[]): Anthropic.MessageParam[] {
+  const chrono = [...rows].reverse();
+  const turns: { role: "user" | "assistant"; text: string }[] = [];
+  chrono.forEach((r, i) => {
+    const isLast = i === chrono.length - 1;
+    if (r.direction === "inbound") {
+      if (KEYWORD_RE.test(r.body)) return;
+      // Answered = the first reply after it (skipping follow-up texts) was delivered.
+      const next = chrono.slice(i + 1).find((x) => x.direction === "outbound");
+      const answered = !!next && !next.error && next.kind !== "keyword";
+      if (!isLast && !answered) return;
+      turns.push({ role: "user", text: r.body });
+    } else {
+      if (r.error || r.kind === "keyword") return;
+      turns.push({ role: "assistant", text: r.body });
+    }
+  });
+  const merged: { role: "user" | "assistant"; text: string }[] = [];
+  for (const t of turns) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.role === t.role) prev.text += "\n" + t.text;
+    else merged.push({ ...t });
+  }
+  while (merged.length && merged[0].role !== "user") merged.shift();
+  return merged.map((t) => ({ role: t.role, content: t.text }));
+}
+
 /** Enforce the voice rules the model might slip on. */
 function tidy(s: string): string {
   let t = s.replace(/\*\*|__|`|^#+\s*/gm, "")
     .replace(/\p{Extended_Pictographic}\uFE0F?/gu, "")
     .replace(/!+/g, ".")
     .replace(/^(great|good|excellent) question[.,]?\s*/i, "")
+    .replace(/^here('s| is) (everything|what you need to know|the rundown)[^.:]*[.:]\s*/i, "")
     .replace(/\s+/g, " ")
     .trim();
   // Drop any sentence that points the user elsewhere to look things up.
