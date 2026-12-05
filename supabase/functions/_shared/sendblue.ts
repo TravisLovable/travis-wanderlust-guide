@@ -60,7 +60,9 @@ export async function sendblueSend(
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || j?.status === "ERROR" || j?.status === "DECLINED" || j?.error_key) {
-      return { ok: false, reason: `sendblue:${r.status}:${j?.error_key ?? j?.error_code ?? j?.status ?? "error"}` };
+      const why = [j?.error_key ?? j?.error_code ?? j?.status ?? "error", j?.error_message ?? j?.message]
+        .filter(Boolean).join(":");
+      return { ok: false, reason: `sendblue:${r.status}:${String(why).slice(0, 200)}` };
     }
     return { ok: true, messageId: j?.message_handle ?? null, status: j?.status ?? null };
   } catch (e) {
