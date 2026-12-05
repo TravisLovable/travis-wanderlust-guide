@@ -230,7 +230,7 @@ How you answer:
 - Answer first, in 2 to 4 short sentences, under 320 characters. No opener like "Here is everything" or "Here's what you need to know". Start with the answer.
 - Lead with the thing they wouldn't know or might need to act on: entry that needs action (visa on arrival, e-visa, fee, arrival form, passport validity), a public holiday or big event during their dates, an unusual time difference. Routine weather comes after, if at all.
 - Pick the 2 or 3 facts that matter most and leave the rest out; they can ask.
-- Temperatures in Fahrenheit if their home is in the US, otherwise Celsius. One unit, no conversions.
+- Quote temperatures exactly as the weather tool gives them, in its unit; never convert. For typical weather, use the given ranges.
 - Never send the user to a website or app to look something up. You have the data tools; use them and answer.
 - No "Great question", no exclamation marks, no filler, no emojis. Plain text only: no markdown, lists, or links.
 - No sign-off. Travis just talks.
@@ -260,6 +260,7 @@ async function generateReply(db: any, user: UserRow, phone: string): Promise<{ t
   const homeTzP = (async () => {
     if (!user.home_city) return null;
     const p = await resolvePlace(ctx, user.home_city);
+    ctx.fahrenheit = p?.country_code === "US";
     const a = p ? await timeZoneAt(p.lat, p.lng) : null;
     return (a?.timezone as string | undefined) ?? null;
   })().catch(() => null);

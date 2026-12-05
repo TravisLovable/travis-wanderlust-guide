@@ -32,6 +32,7 @@ export type ToolContext = {
   passport: string | null; // users.passport_country
   homeCity: string | null; // users.home_city
   homeTimeZone: string | null;
+  fahrenheit?: boolean; // home is in the US → weather tools return °F, so the model never converts
   placeCache: Map<string, Promise<Place | null>>;
 };
 
@@ -164,7 +165,7 @@ export async function runTool(ctx: ToolContext, name: string, input: Json): Prom
     case "get_entry_requirements":
       return entry(ctx, place);
     case "get_weather":
-      return weather(place, String(input.start_date ?? ""), String(input.end_date ?? ""));
+      return weather(ctx, place, String(input.start_date ?? ""), String(input.end_date ?? ""));
     case "get_events":
       return events(place, String(input.start_date ?? ""), String(input.end_date ?? ""));
     case "get_currency":
@@ -211,7 +212,7 @@ const WMO: Record<number, string> = {
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
 
-async function weather(p: Place, start: string, end: string): Promise<Json> {
+async function weather(ctx: ToolContext, p: Place, start: string, end: string): Promise<Json> {
   if (!isDate(start) || !isDate(end) || end < start) return { ok: false, unavailable: "valid trip dates" };
   const today = new Date().toISOString().slice(0, 10);
   const horizon = addDays(today, 15);
@@ -229,11 +230,12 @@ async function weather(p: Place, start: string, end: string): Promise<Json> {
       source: "Open-Meteo forecast",
       kind: "forecast",
       ...placeSummary(p),
+      unit: unit(ctx),
       note: end > horizon ? `forecast only goes to ${horizon}` : undefined,
       days: (t.time as string[]).map((date, i) => ({
         date,
-        high_c: t.temperature_2m_max[i],
-        low_c: t.temperature_2m_min[i],
+        high: temp(ctx, Number(t.temperature_2m_max[i])),
+        low: temp(ctx, Number(t.temperature_2m_min[i])),
         rain_chance_pct: t.precipitation_probability_max?.[i],
         conditions: WMO[Number(t.weather_code[i])] ?? "mixed",
       })),
@@ -255,20 +257,33 @@ async function weather(p: Place, start: string, end: string): Promise<Json> {
   ));
   const got = results.map((r, i) => ({ y: years[i], d: r?.daily })).filter((x) => x.d?.temperature_2m_max?.length);
   if (!got.length) return { ok: false, unavailable: "historical weather for those dates" };
-  const avg = (xs: number[]) => Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10;
+  const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const byYear = got.map(({ y, d }) => ({
+    year: y,
+    avg_high: temp(ctx, avg(d!.temperature_2m_max)),
+    avg_low: temp(ctx, avg(d!.temperature_2m_min)),
+    wet_days: d!.precipitation_sum.filter((v) => v >= 1).length,
+    days: d!.temperature_2m_max.length,
+  }));
+  const span = (xs: number[]) => (Math.min(...xs) === Math.max(...xs) ? `${xs[0]}` : `${Math.min(...xs)}-${Math.max(...xs)}`);
   return {
     ok: true,
     source: "Open-Meteo historical archive",
     kind: "typical_from_past_years (not a forecast)",
     ...placeSummary(p),
-    by_year: got.map(({ y, d }) => ({
-      year: y,
-      avg_high_c: avg(d!.temperature_2m_max),
-      avg_low_c: avg(d!.temperature_2m_min),
-      wet_days: d!.precipitation_sum.filter((v) => v >= 1).length,
-      days: d!.temperature_2m_max.length,
-    })),
+    unit: unit(ctx),
+    // Precomputed so the reply quotes the true spread, not one year.
+    avg_high_range: span(byYear.map((b) => b.avg_high)),
+    avg_low_range: span(byYear.map((b) => b.avg_low)),
+    wet_days_range: span(byYear.map((b) => b.wet_days)),
+    by_year: byYear,
   };
+}
+
+const unit = (ctx: ToolContext) => (ctx.fahrenheit ? "°F" : "°C");
+/** Whole degrees in the traveler's unit. */
+function temp(ctx: ToolContext, c: number): number {
+  return Math.round(ctx.fahrenheit ? c * 9 / 5 + 32 : c);
 }
 
 let nagerCountries: Promise<Set<string> | null> | null = null;
