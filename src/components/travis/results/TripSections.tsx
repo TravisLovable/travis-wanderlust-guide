@@ -31,6 +31,8 @@ type Props = {
   facts: VerifiedTripFacts | null;
   /** CDC: yellow fever vaccine required for entry from the US. */
   yellowFeverRequired?: boolean;
+  /** Number of badged icons, reported whenever it changes (null while loading). */
+  onBadgeCount?: (n: number | null) => void;
 };
 
 // Fixed order. `show: false` renders the icon disabled (no data source yet).
@@ -76,7 +78,7 @@ export function sectionBadges(
   return out;
 }
 
-export function TripSections({ placeDetails, dates, destination, passport, facts, yellowFeverRequired }: Props) {
+export function TripSections({ placeDetails, dates, destination, passport, facts, yellowFeverRequired, onBadgeCount }: Props) {
   const [open, setOpen] = React.useState<SectionKey | null>(null);
 
   const city = placeDetails?.name ?? destination.split(",")[0];
@@ -94,6 +96,10 @@ export function TripSections({ placeDetails, dates, destination, passport, facts
       : null,
   );
   const badges = sectionBadges(facts, events, yellowFeverRequired);
+  const badgeCount = facts ? Object.keys(badges).length : null;
+  React.useEffect(() => {
+    onBadgeCount?.(badgeCount);
+  }, [badgeCount, onBadgeCount]);
   const current = SECTIONS.find((s) => s.show && s.key === open) ?? null;
 
   return (

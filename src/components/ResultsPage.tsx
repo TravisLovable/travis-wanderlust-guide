@@ -11,8 +11,6 @@ import { ResultsHeader } from '@/components/travis/results/ResultsHeader';
 import { BriefBlock } from '@/components/travis/results/BriefBlock';
 import { WatchTripBar } from '@/components/travis/results/WatchTripBar';
 import { TripSections } from '@/components/travis/results/TripSections';
-import { beforeYouGo } from '@/lib/beforeYouGo';
-import { useTempUnit } from '@/lib/tempUnit';
 import { loadCdc, yellowFeverRequiredFromUS } from '@/lib/cdcHealth';
 
 interface ResultsPageProps {
@@ -79,8 +77,8 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
     };
   }, [countryCode, passport]);
 
-  const unit = useTempUnit();
-  const items = factsReady ? beforeYouGo(facts, { unit, yellowFeverRequired: yellowFever }) : [];
+  // Verdict kicker counts the badged section icons, so it refers to dots on screen.
+  const [badgeCount, setBadgeCount] = useState<number | null>(null);
 
   // Context changes refresh the widget grid by remounting via key bump.
   const handleSetPassport = (next: string) => {
@@ -118,10 +116,10 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             checkout={dates.checkout}
             onNewQuery={onBack}
             entryBadge={
-              factsReady
+              factsReady && badgeCount !== null
                 ? {
-                    text: items.length
-                      ? `${items.length} thing${items.length === 1 ? '' : 's'} before you go`
+                    text: badgeCount
+                      ? `${badgeCount} thing${badgeCount === 1 ? '' : 's'} before you go`
                       : 'Clear to go',
                     ok: true,
                   }
@@ -136,13 +134,14 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             passport={passport}
             facts={factsReady ? facts : null}
             yellowFeverRequired={yellowFever}
+            onBadgeCount={setBadgeCount}
           />
 
           <BriefBlock
             insights={insights}
             loading={insightsLoading}
             factsReady={factsReady}
-            items={items}
+            facts={factsReady ? facts : null}
             checkedAt={checkedAt}
           />
 

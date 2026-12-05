@@ -14,8 +14,20 @@ type Props = {
 type State =
   | { kind: "idle" }
   | { kind: "saving" }
-  | { kind: "watching" }
+  | { kind: "watching"; tripId: string | null }
   | { kind: "error"; message: string };
+
+/**
+ * Dev-only: `?preview=not-linked` makes "Watch this trip" act as if this
+ * account had no linked phone / texting opt-in, so the opt-in screen can be
+ * reviewed. Nothing is saved: no trip, no link code, no account change. The
+ * check is compiled out of production builds (import.meta.env.DEV).
+ */
+const PREVIEW_NOT_LINKED =
+  import.meta.env.DEV &&
+  typeof window !== "undefined" &&
+  new URLSearchParams(window.location.search).get("preview") === "not-linked";
+const TRAVIS_NUMBER = "+13472682624";
 
 type LinkPrompt = { number: string; body: string } | null;
 
@@ -48,25 +60,28 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
   const { isAuthenticated, openAuthModal } = useAuth();
   const [state, setState] = React.useState<State>({ kind: "idle" });
   const [prompt, setPrompt] = React.useState<LinkPrompt>(null);
+  const [confirmStop, setConfirmStop] = React.useState(false);
+  const [stopping, setStopping] = React.useState(false);
 
   const lat = placeDetails?.latitude;
   const lng = placeDetails?.longitude;
 
   // Already watching this destination for these dates? Show that instead.
   React.useEffect(() => {
-    if (!isAuthenticated || lat == null || lng == null || !dates.checkin) return;
+    if (PREVIEW_NOT_LINKED || !isAuthenticated || lat == null || lng == null || !dates.checkin) return;
     let cancelled = false;
     // `trips` isn't in the generated Database types yet; RLS limits rows to this user.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (supabase as any)
       .from("trips")
-      .select("latitude, longitude")
+      .select("id, latitude, longitude")
       .eq("status", "watching")
       .eq("start_date", dates.checkin)
       .eq("end_date", dates.checkout)
-      .then(({ data }: { data: { latitude: number; longitude: number }[] | null }) => {
+      .then(({ data }: { data: { id: string; latitude: number; longitude: number }[] | null }) => {
         if (cancelled || !data) return;
-        if (data.some((t) => km(t.latitude, t.longitude, lat, lng) < 25)) setState({ kind: "watching" });
+        const hit = data.find((t) => km(t.latitude, t.longitude, lat, lng) < 25);
+        if (hit) setState({ kind: "watching", tripId: hit.id });
       });
     return () => {
       cancelled = true;
@@ -77,10 +92,23 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
 
   const city = placeDetails.name || placeDetails.formatted_address.split(",")[0];
   const startLabel = fmt(dates.checkin, { month: "short", day: "numeric" });
+  const rangeLabel = `${startLabel}–${
+    dates.checkin.slice(0, 7) === dates.checkout.slice(0, 7)
+      ? fmt(dates.checkout, { day: "numeric" })
+      : fmt(dates.checkout, { month: "short", day: "numeric" })
+  }`;
 
   const watch = async () => {
     if (!isAuthenticated) {
       openAuthModal();
+      return;
+    }
+    if (PREVIEW_NOT_LINKED) {
+      setState({ kind: "watching", tripId: null });
+      setPrompt({
+        number: TRAVIS_NUMBER,
+        body: `Hi Travis, watch my ${city} trip ${rangeLabel} (ref PREVIEW)`,
+      });
       return;
     }
     setState({ kind: "saving" });
@@ -103,19 +131,39 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
       setState({ kind: "error", message: "Couldn't save this trip. Try again." });
       return;
     }
-    setState({ kind: "watching" });
+    setState({ kind: "watching", tripId: data.trip.id });
     if (!data.linked && data.text?.number && data.text?.body) setPrompt(data.text);
   };
 
   const watching = state.kind === "watching";
 
+  // "Stop watching": the trip stays on record as removed (RLS: own rows only).
+  const stopWatching = async () => {
+    if (state.kind !== "watching") return;
+    if (state.tripId) {
+      setStopping(true);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { error } = await (supabase as any).from("trips").update({ status: "removed" }).eq("id", state.tripId);
+      setStopping(false);
+      if (error) {
+        setConfirmStop(false);
+        setState({ kind: "error", message: "Couldn't stop watching. Try again." });
+        return;
+      }
+    }
+    setConfirmStop(false);
+    setState({ kind: "idle" });
+  };
+
   return (
     <section>
       <div className="w-full">
         {watching ? (
-          <div
-            role="status"
-            className="font-travis flex items-center gap-2.5"
+          <button
+            type="button"
+            onClick={() => setConfirmStop(true)}
+            aria-haspopup="dialog"
+            className="w-full text-left cursor-pointer bg-transparent font-travis flex items-center gap-2.5"
             style={{
               border: "1px solid var(--hair-strong)",
               borderRadius: 8,
@@ -128,8 +176,8 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
               aria-hidden
               style={{ width: 8, height: 8, borderRadius: 999, background: "var(--signal-ok)", flex: "none" }}
             />
-            Watching. Travis will text you if anything changes.
-          </div>
+            <span role="status">Watching. Travis will text you if anything changes.</span>
+          </button>
         ) : (
           <button
             type="button"
@@ -154,19 +202,72 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
           </p>
         )}
         {!watching && state.kind !== "error" && (
-          <p className="font-travis text-center rs-hide-short" style={{ marginTop: 8, fontSize: 12, color: "var(--ink-4)" }}>
-            Travis texts you if entry rules, weather or events change before {startLabel}.
+          <p className="font-travis text-center rs-hide-short" style={{ textWrap: "balance", marginTop: 8, fontSize: 12, color: "var(--ink-4)" }}>
+            Travis texts you if entry rules, weather or events change before{" "}
+            <span className="whitespace-nowrap">{startLabel}.</span>
           </p>
         )}
       </div>
 
-      <Dialog open={!!prompt} onOpenChange={(o) => !o && setPrompt(null)}>
-        <DialogContent className="max-w-[380px]" style={{ background: "var(--bg)", color: "var(--ink)" }}>
+      <Dialog open={confirmStop} onOpenChange={(o) => !o && !stopping && setConfirmStop(false)}>
+        <DialogContent
+          className="max-w-[380px] focus:outline-none"
+          style={{ background: "var(--bg)", color: "var(--ink)" }}
+          // Focus the dialog itself (screen readers start at the title) instead of
+          // ringing the first button on open.
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement | null)?.focus();
+          }}
+        >
           <DialogTitle className="font-travis" style={{ fontSize: 20, letterSpacing: "-0.01em" }}>
-            Watching {city}, {fmt(dates.checkin, { month: "short", day: "numeric" })}–
-            {dates.checkin.slice(0, 7) === dates.checkout.slice(0, 7)
-              ? fmt(dates.checkout, { day: "numeric" })
-              : fmt(dates.checkout, { month: "short", day: "numeric" })}
+            Watching {city}, {rangeLabel}
+          </DialogTitle>
+          <DialogDescription className="font-travis" style={{ fontSize: 15, color: "var(--ink-2)", lineHeight: 1.5 }}>
+            Travis will text you if entry rules, weather or events change before {startLabel}.
+          </DialogDescription>
+          <button
+            type="button"
+            onClick={stopWatching}
+            disabled={stopping}
+            className="w-full cursor-pointer font-travis"
+            style={{
+              background: "transparent",
+              border: "1px solid var(--hair-strong)",
+              color: "var(--ink)",
+              padding: "16px 22px",
+              fontSize: 16,
+              borderRadius: 8,
+              marginTop: 4,
+              opacity: stopping ? 0.6 : 1,
+            }}
+          >
+            {stopping ? "Stopping…" : "Stop watching"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirmStop(false)}
+            className="w-full cursor-pointer bg-transparent border-0 font-travis"
+            style={{ fontSize: 14, color: "var(--ink-3)", padding: "6px 0" }}
+          >
+            Keep watching
+          </button>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!prompt} onOpenChange={(o) => !o && setPrompt(null)}>
+        <DialogContent
+          className="max-w-[380px] focus:outline-none"
+          style={{ background: "var(--bg)", color: "var(--ink)" }}
+          // Focus the dialog itself (screen readers start at the title) instead of
+          // ringing the first button on open.
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement | null)?.focus();
+          }}
+        >
+          <DialogTitle className="font-travis" style={{ fontSize: 20, letterSpacing: "-0.01em" }}>
+            Watching {city}, {rangeLabel}
           </DialogTitle>
           <DialogDescription className="font-travis" style={{ fontSize: 15, color: "var(--ink-2)", lineHeight: 1.5 }}>
             Travis will text you if entry rules, weather or events change before {startLabel}. Send one text to

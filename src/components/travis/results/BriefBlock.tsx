@@ -1,15 +1,15 @@
 import * as React from "react";
 import type { TravisInsights } from "@/types/insights";
-import type { BeforeYouGoItem } from "@/lib/beforeYouGo";
+import type { VerifiedTripFacts } from "@/hooks/useVerifiedTripFacts";
+import { SummaryGrid } from "./SummaryGrid";
 import { useAuth } from "@/contexts/AuthContext";
 
 type BriefBlockProps = {
   insights: TravisInsights | null;
   loading: boolean;
-  /** True once the verified facts behind the brief and the list are in. */
+  /** True once the verified facts behind the brief and the grid are in. */
   factsReady: boolean;
-  /** "Before you go" lines, derived from verified facts (see lib/beforeYouGo). */
-  items: BeforeYouGoItem[];
+  facts: VerifiedTripFacts | null;
   /** When the verified facts were fetched. */
   checkedAt: number | null;
 };
@@ -37,13 +37,12 @@ function agoLabel(at: number, now: number): string {
 }
 
 /**
- * AI brief + "Before you go".
+ * AI brief + the 2x2 summary grid.
  *
  * The paragraph is the only AI-written text on the page (travis-insights,
- * grounded on verified facts). The list below it is NOT AI: each line is
- * derived from the same verified facts by lib/beforeYouGo.
+ * grounded on verified facts). The grid below it is NOT AI.
  */
-export function BriefBlock({ insights, loading, factsReady, items, checkedAt }: BriefBlockProps) {
+export function BriefBlock({ insights, loading, factsReady, facts, checkedAt }: BriefBlockProps) {
   const { isAuthenticated, loading: authLoading, openAuthModal } = useAuth();
   const text = [insights?.greeting?.trim(), insights?.summary?.trim()].filter(Boolean).join(" ");
   const busy = loading || !factsReady || authLoading;
@@ -100,54 +99,12 @@ export function BriefBlock({ insights, loading, factsReady, items, checkedAt }: 
               textWrap: "pretty",
             }}
           >
-            {text || "Brief unavailable right now. The checks below are live."}
+            {text || "Brief unavailable right now. The facts below are live."}
           </p>
         )}
       </section>
 
-      <section aria-label="Before you go" className="flex flex-col" style={{ gap: 8 }}>
-        {kicker("Before you go")}
-        {!factsReady ? (
-          <div className="grid" style={{ gap: 16, paddingTop: 8 }}>
-            {SKELETON_LINE}
-            {SKELETON_LINE}
-          </div>
-        ) : items.length ? (
-          <ul className="m-0 p-0 list-none" style={{ borderTop: "1px solid var(--hair)" }}>
-            {items.map((it) => (
-              <li
-                key={it.key}
-                className="font-travis flex"
-                style={{
-                  gap: 16,
-                  padding: "var(--rs-row-pad, 16px) 0",
-                  borderBottom: "1px solid var(--hair)",
-                  fontSize: "var(--rs-list-size, 15px)",
-                  lineHeight: 1.4,
-                  color: "var(--ink)",
-                }}
-              >
-                <span
-                  aria-hidden
-                  style={{
-                    flex: "none",
-                    width: 6,
-                    height: 6,
-                    marginTop: "0.6em",
-                    borderRadius: 999,
-                    background: "var(--signal-ok)",
-                  }}
-                />
-                <span>{it.text}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="font-travis" style={{ fontSize: 15, color: "var(--ink-2)", margin: 0 }}>
-            Nothing to sort out for these dates.
-          </p>
-        )}
-      </section>
+      <SummaryGrid facts={facts} />
     </>
   );
 }
