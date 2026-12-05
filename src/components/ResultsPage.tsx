@@ -11,6 +11,7 @@ import { Topbar } from '@/components/travis/Topbar';
 import { ContextPicker } from '@/components/travis/ContextPicker';
 import { ResultsHeader } from '@/components/travis/results/ResultsHeader';
 import { BriefBlock } from '@/components/travis/results/BriefBlock';
+import { WatchTripBar } from '@/components/travis/results/WatchTripBar';
 import { MustKnowSection } from '@/components/travis/results/MustKnowSection';
 import { LogisticsSection } from '@/components/travis/results/LogisticsSection';
 import { ContextSection } from '@/components/travis/results/ContextSection';
@@ -109,6 +110,12 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
         />
 
         <BriefBlock insights={insights} loading={insightsLoading} facts={factsReady ? facts : null} />
+
+        <WatchTripBar
+          placeDetails={placeDetails}
+          dates={dates}
+          briefText={[insights?.greeting, insights?.summary].filter(Boolean).join('\n\n') || null}
+        />
 
         <main key={widgetKey} className="px-5 md:px-8 pb-16">
           <MustKnowSection

@@ -27,6 +27,7 @@ export type Place = {
   lat: number;
   lng: number;
   is_country: boolean;
+  place_id?: string | null;
 };
 export type ToolContext = {
   passport: string | null; // users.passport_country
@@ -99,6 +100,7 @@ async function lookupPlace(query: string): Promise<Place | null> {
     lat: loc.lat,
     lng: loc.lng,
     is_country: !!pick.types?.includes("country"),
+    place_id: pick.place_id,
   };
 }
 
@@ -491,5 +493,32 @@ async function airport(p: Place): Promise<Json> {
       transit_lines: ((a.transit as Json | null)?.lines as Json[] | undefined)?.map((l) => l.name) ?? null,
       transit_fare: (a.transit as Json | null)?.fare ?? null,
     })),
+  };
+}
+
+
+// ---------------------------------------------------------------- trip snapshot
+
+/**
+ * Baseline for a watched trip: what the results page shows for these dates
+ * (entry for the traveler's passport, weather summary, holidays + events).
+ * Always in °C so later comparisons don't depend on the user's unit.
+ */
+export async function tripSnapshot(ctx: ToolContext, p: Place, start: string, end: string): Promise<Json> {
+  const c: ToolContext = { ...ctx, fahrenheit: false };
+  const [en, wx, ev] = await Promise.all([
+    entry(c, p).catch((e) => ({ ok: false, unavailable: String(e).slice(0, 80) })),
+    weather(c, p, start, end).catch((e) => ({ ok: false, unavailable: String(e).slice(0, 80) })),
+    events(p, start, end).catch((e) => ({ ok: false, unavailable: String(e).slice(0, 80) })),
+  ]);
+  const pick = (o: Json, keys: string[]) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
+  return {
+    taken_at: new Date().toISOString(),
+    passport: ctx.passport,
+    entry: en.ok ? pick(en, ["status", "max_stay_days", "passport_validity", "arrival_form", "evisa_link", "source"]) : en,
+    weather: wx.ok
+      ? pick(wx, ["source", "kind", "summary", "temp_range", "unit", "days", "avg_high_range", "avg_low_range", "wet_days_range"])
+      : wx,
+    events: ev.ok ? pick(ev, ["public_holidays", "sports_and_festivals"]) : ev,
   };
 }

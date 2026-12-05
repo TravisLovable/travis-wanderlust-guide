@@ -1,0 +1,111 @@
+// watch-trip — "Watch this trip" on the results page.
+//
+// POST (signed-in user's JWT required)
+//   { destination: { name, formatted_address, place_id?, country_code?, latitude, longitude },
+//     start_date: "YYYY-MM-DD", end_date: "YYYY-MM-DD", brief_text? }
+// → 200 { trip: { id, destination_name, start_date, end_date }, existing, linked,
+//         text?: { number, body } }   // text: only when the phone isn't linked yet
+//
+// Saves the trip (idempotent), snapshots entry/weather/events in the background
+// as the alert baseline, and — if Travis has never heard from the user's phone —
+// returns a pre-filled first text carrying a one-time link code.
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.54.0";
+import { adminClient } from "../_shared/sendblue.ts";
+import { createLinkCode, dateRangeLabel, saveTrip } from "../_shared/trips.ts";
+import { resolvePlace, timeZoneAt, type Place, type ToolContext } from "../_shared/tripTools.ts";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+const json = (b: unknown, status = 200) =>
+  new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+// The Sendblue line Travis texts from. Public (it's in every text Travis sends).
+const TRAVIS_NUMBER = Deno.env.get("SENDBLUE_FROM_NUMBER") || "+13472682624";
+
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "POST only" }, 405);
+
+  // Who is asking: verify the caller's JWT.
+  const authHeader = req.headers.get("Authorization") ?? "";
+  const asUser = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    global: { headers: { Authorization: authHeader } },
+    auth: { persistSession: false },
+  });
+  const { data: auth } = await asUser.auth.getUser();
+  if (!auth?.user) return json({ error: "sign in required" }, 401);
+
+  const db = adminClient();
+  const { data: user } = await db.from("users")
+    .select("id, home_city, passport_country, phone_e164, phone_verified_at, sms_opt_in, sms_opted_out_at")
+    .eq("auth_id", auth.user.id).maybeSingle();
+  if (!user) return json({ error: "profile not found" }, 404);
+
+  const body = await req.json().catch(() => ({}));
+  const d = body?.destination ?? {};
+  const lat = Number(d.latitude), lng = Number(d.longitude);
+  const name = String(d.name ?? "").trim();
+  if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) return json({ error: "destination required" }, 400);
+  const placeId = typeof d.place_id === "string" && !d.place_id.startsWith("place_") ? d.place_id : null;
+  const place: Place = {
+    name,
+    formatted_address: String(d.formatted_address ?? name),
+    country_code: typeof d.country_code === "string" ? d.country_code.toUpperCase() : null,
+    lat,
+    lng,
+    is_country: false,
+    place_id: placeId,
+  };
+
+  const ctx: ToolContext = {
+    passport: user.passport_country,
+    homeCity: user.home_city,
+    homeTimeZone: null,
+    placeCache: new Map(),
+  };
+  // Home time zone feeds the snapshot's time-difference fields.
+  if (user.home_city) {
+    const home = await resolvePlace(ctx, user.home_city).catch(() => null);
+    if (home) ctx.homeTimeZone = ((await timeZoneAt(home.lat, home.lng).catch(() => null))?.timezone as string) ?? null;
+  }
+
+  const res = await saveTrip(db, {
+    userId: user.id,
+    place,
+    start: String(body?.start_date ?? ""),
+    end: String(body?.end_date ?? ""),
+    source: "web",
+    briefText: typeof body?.brief_text === "string" ? body.brief_text : null,
+    ctx,
+  });
+  if ("error" in res) return json({ error: res.error }, 400);
+  if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(res.snapshot);
+  else await res.snapshot;
+
+  const linked = !!(user.phone_e164 && user.phone_verified_at && user.sms_opt_in && !user.sms_opted_out_at);
+  const out: Record<string, unknown> = {
+    trip: {
+      id: res.trip.id,
+      destination_name: res.trip.destination_name,
+      start_date: res.trip.start_date,
+      end_date: res.trip.end_date,
+    },
+    existing: res.existing,
+    linked,
+  };
+  if (!linked) {
+    const code = await createLinkCode(db, user.id, res.trip.id);
+    out.text = {
+      number: TRAVIS_NUMBER,
+      body: `Hi Travis, watch my ${res.trip.destination_name} trip ${
+        dateRangeLabel(res.trip.start_date, res.trip.end_date)
+      } (ref ${code})`,
+    };
+  }
+  return json(out);
+});

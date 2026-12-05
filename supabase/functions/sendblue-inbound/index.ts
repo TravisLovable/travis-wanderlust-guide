@@ -15,6 +15,7 @@
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 import { adminClient, isSuppressed, logOutbound, sendblueSend, sendblueSetOptOut, toE164 } from "../_shared/sendblue.ts";
 import { resolvePlace, runTool, timeZoneAt, type ToolContext, TOOLS } from "../_shared/tripTools.ts";
+import { dateRangeLabel, LINK_CODE_RE, listWatchedTrips, redeemLinkCode, saveTrip } from "../_shared/trips.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
@@ -60,6 +61,7 @@ type UserRow = {
   alert_preferences: Record<string, boolean> | null;
   sms_opt_in: boolean;
   sms_opted_out_at: string | null;
+  phone_verified_at: string | null;
 };
 
 const ok = (body: Record<string, unknown> = { ok: true }) =>
@@ -132,7 +134,7 @@ async function findUser(db: any, phone: string): Promise<UserRow | null> {
   const { data, error } = await db
     .from("users")
     .select(
-      "id, full_name, home_city, passport_country, travel_styles, travel_frequency, travel_pace, airlines, alert_preferences, sms_opt_in, sms_opted_out_at",
+      "id, full_name, home_city, passport_country, travel_styles, travel_frequency, travel_pace, airlines, alert_preferences, sms_opt_in, sms_opted_out_at, phone_verified_at",
     )
     .eq("phone_e164", phone)
     .limit(2);
@@ -201,6 +203,30 @@ async function handle(
     return;
   }
 
+  // "Text Travis" from the results page: the pre-filled text carries a one-time
+  // code that links this phone to the account and confirms the watched trip.
+  const link = text.match(LINK_CODE_RE);
+  if (link) {
+    const linked = await redeemLinkCode(db, link[1], phone);
+    if (linked) {
+      await db.from("messages").update({ user_id: linked.userId })
+        .eq("phone_e164", phone).eq("direction", "inbound").is("user_id", null)
+        .gte("created_at", new Date(Date.now() - 10 * 60_000).toISOString());
+      const t = linked.trip;
+      const body = t && t.status === "watching"
+        ? `Watching your ${t.destination_name} trip, ${dateRangeLabel(t.start_date, t.end_date)}. I'll text you if entry rules, weather or events change before you go. Text me any question about it. Reply STOP to opt out.`
+        : `You're set. I'll text you if anything changes on trips you watch. Text me any trip question. Reply STOP to opt out.`;
+      const result = await sendblueSend(phone, body, line);
+      await logOutbound(db, { userId: linked.userId, phone, body, kind: "link_confirm", line, result });
+      return;
+    }
+    if (!user) {
+      await reply("That link has expired. Tap Watch this trip on the results page again and I'll send a new one.", "keyword");
+      return;
+    }
+    // Known user with a stale code: carry on and answer the text normally.
+  }
+
   // Unknown number: one sign-up nudge per 24 h, so a chatty stranger can't loop us.
   if (!user) {
     const since = new Date(Date.now() - 24 * 3600_000).toISOString();
@@ -215,6 +241,9 @@ async function handle(
     return;
   }
 
+  if (!user.phone_verified_at) {
+    await db.from("users").update({ phone_verified_at: now }).eq("id", user.id);
+  }
   // Texting Travis first is the opt-in moment ("Text Travis" button flow).
   if (!user.sms_opt_in) {
     await db.from("users").update({ sms_opt_in: true, sms_opt_in_at: now, sms_opt_in_source: "inbound_text" })
@@ -238,6 +267,53 @@ async function handle(
 }
 
 type ToolLog = { name: string; input: unknown; ok: boolean; ms: number };
+
+const ALL_TOOLS: Anthropic.Tool[] = [
+  ...TOOLS,
+  {
+    name: "watch_trip",
+    description:
+      "Start watching a trip for the traveler: Travis will alert them if entry rules, weather or events change before they go. Needs a city (not a whole country) and exact dates.",
+    input_schema: {
+      type: "object",
+      properties: {
+        destination: { type: "string", description: "City, e.g. 'Lisbon' or 'Kyoto, Japan'." },
+        start_date: { type: "string", description: "YYYY-MM-DD" },
+        end_date: { type: "string", description: "YYYY-MM-DD" },
+      },
+      required: ["destination", "start_date", "end_date"],
+    },
+  },
+];
+
+async function watchTripTool(
+  // deno-lint-ignore no-explicit-any
+  db: any,
+  user: UserRow,
+  ctx: ToolContext,
+  input: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const dest = String(input.destination ?? "").trim();
+  const place = dest ? await resolvePlace(ctx, dest) : null;
+  if (!place) return { ok: false, unavailable: `couldn't find "${dest}" on the map` };
+  const r = await saveTrip(db, {
+    userId: user.id,
+    place,
+    start: String(input.start_date ?? ""),
+    end: String(input.end_date ?? ""),
+    source: "sms",
+    ctx,
+  });
+  if ("error" in r) return { ok: false, unavailable: `couldn't save the trip: ${r.error}` };
+  if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(r.snapshot);
+  else await r.snapshot;
+  return {
+    ok: true,
+    already_watching: r.existing,
+    destination: r.trip.destination_name,
+    dates: dateRangeLabel(r.trip.start_date, r.trip.end_date),
+  };
+}
 
 const VOICE = `You are Travis, a travel assistant who answers by text message.
 
@@ -264,7 +340,9 @@ Facts:
 Destination and dates:
 - Work out the destination and dates from the conversation. Today's date is below; resolve "next week" as next Monday to Sunday, "first week of April" as April 1-7 of the next April.
 - If the user names only a country, use national data for it, and for city-level data (weather, events, airports) use the city they mentioned before, otherwise the capital, and say which city you used.
-- Saved destinations have no dates. Use the dates in the user's text.
+- WATCHED TRIPS (below) have exact dates. If the question is about a watched trip's destination (same city, or its country), use that trip's dates instead of guessing, and say so briefly ("for your Dec 7-11 trip"). Dates the user gives in the text win over a watched trip.
+- To watch a new trip ("watch Lisbon March 3-9"), call watch_trip with a city and exact dates. If the dates are missing, ask once. After it succeeds, confirm in one sentence with the destination and dates, e.g. "Watching Lisbon, Mar 3-9. I'll text you if entry rules, weather or events change."
+- Saved destinations have no dates.
 - If dates matter and are missing, ask once, briefly, and stop. If you already asked earlier in this thread and still have no dates, use the next 7 days and say so.
 - Only call the tools you need for what they asked. For a broad "what should I know" question, get entry, events and weather; add others only if asked. Call independent tools in parallel.`;
 
@@ -284,7 +362,7 @@ async function generateReply(db: any, user: UserRow, phone: string): Promise<{ t
     return (a?.timezone as string | undefined) ?? null;
   })().catch(() => null);
 
-  const [{ data: trips }, { data: history }, homeTz] = await Promise.all([
+  const [{ data: trips }, { data: history }, homeTz, watched] = await Promise.all([
     db.from("pinned_locations")
       .select("name, formatted_address, country_code, pinned_at")
       .eq("user_id", user.id)
@@ -298,6 +376,7 @@ async function generateReply(db: any, user: UserRow, phone: string): Promise<{ t
       .order("created_at", { ascending: false })
       .limit(HISTORY_LIMIT),
     homeTzP,
+    listWatchedTrips(db, user.id).catch(() => []),
   ]);
   ctx.homeTimeZone = homeTz;
 
@@ -321,6 +400,12 @@ async function generateReply(db: any, user: UserRow, phone: string): Promise<{ t
     "",
     `Today is ${today} (${tz}).`,
     "TRAVELER PROFILE: " + JSON.stringify(profile),
+    "WATCHED TRIPS: " + JSON.stringify(watched.map((t) => ({
+      destination: t.formatted_address ?? t.destination_name,
+      country_code: t.country_code,
+      start_date: t.start_date,
+      end_date: t.end_date,
+    }))),
     "SAVED DESTINATIONS (no dates stored): " + JSON.stringify(trips ?? []),
   ].join("\n");
 
@@ -332,7 +417,7 @@ async function generateReply(db: any, user: UserRow, phone: string): Promise<{ t
   const started = Date.now();
 
   for (let round = 0; round < 5; round++) {
-    const res = await client.messages.create({ model: MODEL, max_tokens: 1024, system, tools: TOOLS, messages });
+    const res = await client.messages.create({ model: MODEL, max_tokens: 1024, system, tools: ALL_TOOLS, messages });
     if (res.stop_reason === "refusal") return { text: FALLBACK_TEXT, tools: log };
 
     if (res.stop_reason !== "tool_use") {
@@ -347,7 +432,9 @@ async function generateReply(db: any, user: UserRow, phone: string): Promise<{ t
       const t0 = Date.now();
       let out: Record<string, unknown>;
       try {
-        out = await runTool(ctx, c.name, c.input as Record<string, unknown>);
+        out = c.name === "watch_trip"
+          ? await watchTripTool(db, user, ctx, c.input as Record<string, unknown>)
+          : await runTool(ctx, c.name, c.input as Record<string, unknown>);
       } catch (e) {
         out = { ok: false, unavailable: `${c.name} failed`, detail: String(e).slice(0, 120) };
       }

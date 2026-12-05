@@ -1,0 +1,169 @@
+// Watched trips: save (with a snapshot baseline), list, phone-link codes.
+// Used by watch-trip (results page button) and sendblue-inbound (texting).
+
+import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.54.0";
+import { parsePhoneNumberFromString } from "npm:libphonenumber-js@1.13.18";
+import { type Place, type ToolContext, tripSnapshot } from "./tripTools.ts";
+
+export type TripRow = {
+  id: string;
+  user_id: string;
+  destination_name: string;
+  formatted_address: string | null;
+  country_code: string | null;
+  latitude: number;
+  longitude: number;
+  start_date: string;
+  end_date: string;
+  status: string;
+  source: string;
+};
+
+const TRIP_COLS =
+  "id, user_id, destination_name, formatted_address, country_code, latitude, longitude, start_date, end_date, status, source";
+const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+/** Great-circle distance in km. */
+function km(aLat: number, aLng: number, bLat: number, bLng: number): number {
+  const r = (d: number) => (d * Math.PI) / 180;
+  const h = Math.sin(r(bLat - aLat) / 2) ** 2 +
+    Math.cos(r(aLat)) * Math.cos(r(bLat)) * Math.sin(r(bLng - aLng) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+
+/** "Dec 7–11", "Dec 28–Jan 3", "Mar 3, 2028–Mar 9, 2028" when not this/next year. */
+export function dateRangeLabel(start: string, end: string): string {
+  const f = (iso: string, opts: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...opts }).format(new Date(iso + "T00:00:00Z"));
+  const sameMonth = start.slice(0, 7) === end.slice(0, 7);
+  if (start === end) return f(start, { month: "short", day: "numeric" });
+  return sameMonth
+    ? `${f(start, { month: "short", day: "numeric" })}–${f(end, { day: "numeric" })}`
+    : `${f(start, { month: "short", day: "numeric" })}–${f(end, { month: "short", day: "numeric" })}`;
+}
+
+/** Upcoming or in-progress trips the user is watching, soonest first. */
+export async function listWatchedTrips(db: SupabaseClient, userId: string): Promise<TripRow[]> {
+  const today = new Date().toISOString().slice(0, 10);
+  const { data } = await db.from("trips").select(TRIP_COLS)
+    .eq("user_id", userId).eq("status", "watching").gte("end_date", today)
+    .order("start_date").limit(20);
+  return (data ?? []) as TripRow[];
+}
+
+/**
+ * Save a watched trip. Idempotent: the same destination (within 25 km) and
+ * dates returns the existing trip. The snapshot is taken in the background;
+ * callers must keep `snapshot` alive (EdgeRuntime.waitUntil) or await it.
+ */
+export async function saveTrip(
+  db: SupabaseClient,
+  a: {
+    userId: string;
+    place: Place;
+    start: string;
+    end: string;
+    source: "web" | "sms";
+    briefText?: string | null;
+    ctx: ToolContext;
+  },
+): Promise<{ trip: TripRow; existing: boolean; snapshot: Promise<void> } | { error: string }> {
+  if (!isDate(a.start) || !isDate(a.end) || a.end < a.start) return { error: "invalid dates" };
+  if (a.end < new Date().toISOString().slice(0, 10)) return { error: "trip is in the past" };
+  if (a.place.is_country) return { error: "needs a city, not a whole country" };
+
+  const { data: same } = await db.from("trips").select(TRIP_COLS)
+    .eq("user_id", a.userId).eq("status", "watching")
+    .eq("start_date", a.start).eq("end_date", a.end);
+  const dup = ((same ?? []) as TripRow[]).find((t) =>
+    km(t.latitude, t.longitude, a.place.lat, a.place.lng) < 25
+  );
+  if (dup) return { trip: dup, existing: true, snapshot: Promise.resolve() };
+
+  const { data, error } = await db.from("trips").insert({
+    user_id: a.userId,
+    destination_name: a.place.name,
+    formatted_address: a.place.formatted_address,
+    place_id: a.place.place_id ?? null,
+    country_code: a.place.country_code,
+    latitude: a.place.lat,
+    longitude: a.place.lng,
+    start_date: a.start,
+    end_date: a.end,
+    source: a.source,
+    brief_text: a.briefText ? a.briefText.slice(0, 4000) : null,
+  }).select(TRIP_COLS).single();
+  if (error || !data) return { error: error?.message ?? "insert failed" };
+  const trip = data as TripRow;
+
+  const snapshot = tripSnapshot(a.ctx, a.place, a.start, a.end)
+    .then(async (snap) => {
+      const { error: e } = await db.from("trips")
+        .update({ snapshot: snap, snapshot_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+        .eq("id", trip.id);
+      if (e) console.error("[trips] snapshot save failed", trip.id, e.message);
+    })
+    .catch((e) => console.error("[trips] snapshot failed", trip.id, String(e)));
+  return { trip, existing: false, snapshot };
+}
+
+// ---------------------------------------------------------------- phone linking
+
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O/1/I/L
+export const LINK_CODE_RE = /\bref[:\s#-]*([A-HJ-NP-Z2-9]{6})\b/i;
+
+export async function createLinkCode(db: SupabaseClient, userId: string, tripId: string | null): Promise<string> {
+  for (let i = 0; i < 5; i++) {
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    const code = [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
+    const { error } = await db.from("phone_link_codes").insert({ code, user_id: userId, trip_id: tripId });
+    if (!error) return code;
+  }
+  throw new Error("could not create link code");
+}
+
+/**
+ * Attach `phone` to the account that issued `code`, opt it in to texts, and
+ * return that account's id and the trip the code was made for. Null if the
+ * code is unknown, used, or expired. The phone is removed from any other
+ * account so inbound texts resolve to exactly one user.
+ */
+export async function redeemLinkCode(
+  db: SupabaseClient,
+  code: string,
+  phone: string,
+): Promise<{ userId: string; trip: TripRow | null } | null> {
+  const now = new Date().toISOString();
+  const { data: row } = await db.from("phone_link_codes")
+    .update({ used_at: now, used_by_phone: phone })
+    .eq("code", code.toUpperCase()).is("used_at", null).gt("expires_at", now)
+    .select("user_id, trip_id").maybeSingle();
+  if (!row) return null;
+
+  const parsed = parsePhoneNumberFromString(phone);
+  if (!parsed) return null;
+  const cc = `+${parsed.countryCallingCode}`;
+  const national = String(parsed.nationalNumber);
+
+  await db.from("users").update({ phone: null }).eq("phone_e164", phone).neq("id", row.user_id);
+  const { error } = await db.from("users").update({
+    phone: national,
+    phone_country_code: cc,
+    phone_verified_at: now,
+    sms_opt_in: true,
+    sms_opt_in_at: now,
+    sms_opt_in_source: "link_code",
+    sms_opted_out_at: null,
+  }).eq("id", row.user_id);
+  if (error) {
+    console.error("[trips] link failed", error.message);
+    return null;
+  }
+
+  let trip: TripRow | null = null;
+  if (row.trip_id) {
+    const { data } = await db.from("trips").select(TRIP_COLS).eq("id", row.trip_id).maybeSingle();
+    trip = (data as TripRow | null) ?? null;
+  }
+  return { userId: row.user_id as string, trip };
+}
