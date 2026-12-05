@@ -109,7 +109,7 @@ const WaterSafetyWidget: React.FC<WaterSafetyWidgetProps> = ({ placeDetails }) =
               className="font-travis"
               style={{ color: "var(--ink-4)", fontSize: 12 }}
             >
-              {iso3 ? `No WHO data for ${iso3}` : "Country code unresolved"}
+              WHO has no tap-water estimate for this country.
             </div>
           </div>
         ) : (

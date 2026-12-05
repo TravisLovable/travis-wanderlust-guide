@@ -1,5 +1,7 @@
 import * as React from "react";
 import { SubcardFrame } from "./SubcardFrame";
+import { nagerCovers } from "@/services/events/providers/nagerHolidays";
+import { fetchCalendarificHolidays } from "@/services/events/providers/calendarificHolidays";
 import { useEvents } from "@/hooks/useEvents";
 import type { TravisEvent } from "@/services/events";
 import type { SelectedPlace } from "@/types/place";
@@ -19,8 +21,9 @@ const MAX_BODY_HEIGHT = 360;
  * Events cell ("During your stay").
  *
  * Backed by the provider-merge events service (src/services/events):
- *   - Nager.Date   — public holidays/observances, direct keyless client call
- *   - Ticketmaster — ticketed events, via the ticketmaster-events Edge Function
+ *   - Nager.Date   — public holidays, direct keyless client call
+ *   - Calendarific — national holidays where Nager has no data (Edge Function)
+ *   - PredictHQ    — sporting events and festivals ONLY (Edge Function)
  *
  * The service normalizes, applies the trip-window + relevance filters, dedupes,
  * ranks chronologically, and caps; this card only formats + renders. No
@@ -46,8 +49,31 @@ export function EventsCard({ placeDetails, dates, destination }: EventsCardProps
 
   const rows = events;
 
+  // Holiday source coverage: an unsupported country shows a note instead of
+  // implying "no holidays".
+  const cc = placeDetails?.country_code?.toUpperCase();
+  const [holidaysCovered, setHolidaysCovered] = React.useState<boolean | null>(null);
+  React.useEffect(() => {
+    let cancelled = false;
+    setHolidaysCovered(null);
+    if (cc)
+      nagerCovers(cc)
+        .then((v) =>
+          v === false && dates.checkin && dates.checkout
+            ? fetchCalendarificHolidays(cc, dates.checkin, dates.checkout).then((r) => (r === null ? false : true))
+            : v,
+        )
+        .then((v) => !cancelled && setHolidaysCovered(v));
+    return () => {
+      cancelled = true;
+    };
+  }, [cc, dates.checkin, dates.checkout]);
+
   return (
-    <SubcardFrame label="During your stay">
+    <SubcardFrame
+      label="During your stay"
+      footnote="Sports & festivals: PredictHQ · Holidays: Nager.Date / Calendarific"
+    >
       <div
         style={{
           padding: 0,
@@ -70,7 +96,16 @@ export function EventsCard({ placeDetails, dates, destination }: EventsCardProps
             className="font-travis"
             style={{ padding: "16px 20px", color: "var(--ink-4)", fontSize: 13 }}
           >
-            No major events found for these dates.
+            No major sporting events, festivals or public holidays found for these dates.
+          </div>
+        )}
+
+        {!isLoading && holidaysCovered === false && (
+          <div
+            className="font-travis"
+            style={{ padding: rows.length ? "10px 20px 14px" : "0 20px 16px", color: "var(--ink-4)", fontSize: 12 }}
+          >
+            Public holiday dates aren't available for this country yet.
           </div>
         )}
 

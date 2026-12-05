@@ -14,6 +14,8 @@ type ResolveProps = {
   destCode?: string;
   /** Optional 3-letter origin code shown in the corner readout. */
   originCode?: string;
+  /** Home coordinates for the globe arc; omitted → no origin pin. */
+  originLatLng?: [number, number] | null;
   /** ISO checkin / checkout. Rendered as a human-readable range. */
   checkin: string;
   checkout: string;
@@ -23,15 +25,17 @@ type ResolveProps = {
   onDone: () => void;
 };
 
+// What the results page actually checks, in display order. Destination-neutral:
+// no region-specific schemes (ETIAS etc.) that may not apply to this trip.
 const STEPS = [
-  "Passport rules",
-  "ETIAS enforcement",
-  "CDC + WHO advisories",
-  "Weather patterns",
-  "Airport transit",
-  "FX mid-market",
-  "Local calendar",
-  "Cultural context",
+  "Entry rules",
+  "CDC health guidance",
+  "Weather forecast",
+  "Airport → city",
+  "Exchange rate",
+  "Public holidays",
+  "Local time",
+  "Emergency numbers",
 ];
 
 const TOTAL_MS = 8600;
@@ -41,7 +45,8 @@ export function Resolve({
   destination,
   destLatLng,
   destCode = "DEST",
-  originCode = "NYC",
+  originCode = "—",
+  originLatLng,
   checkin,
   checkout,
   passport = "US",
@@ -49,6 +54,13 @@ export function Resolve({
 }: ResolveProps) {
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const [t, setT] = React.useState(0);
+  // Real wall-clock time on this screen (keeps counting through the hold).
+  const [elapsedMs, setElapsedMs] = React.useState(0);
+  React.useEffect(() => {
+    const start = performance.now();
+    const id = window.setInterval(() => setElapsedMs(performance.now() - start), 100);
+    return () => window.clearInterval(id);
+  }, []);
 
   React.useEffect(() => {
     let raf: number;
@@ -78,7 +90,7 @@ export function Resolve({
   }, [t]);
   const currentIdx = Math.min(STEPS.length - 1, Math.floor(t * STEPS.length));
   const progress = t;
-  const elapsed = (t * 4.0).toFixed(1);
+  const elapsed = (elapsedMs / 1000).toFixed(1);
 
   const [city, country] = destination.split(",").map((s) => s.trim());
   const dateRange = formatDateRange(checkin, checkout);
@@ -166,7 +178,7 @@ export function Resolve({
                   color: "var(--ink-3)",
                 }}
               >
-                {doneCount}/{STEPS.length} RESOLVED · {elapsed}S / 4.0S
+                {doneCount}/{STEPS.length} CHECKED · {elapsed}S
               </span>
               <span style={{ color: "var(--ink)" }}>{destCode}</span>
             </div>
@@ -203,6 +215,8 @@ export function Resolve({
 
           <GlobePanel
             dest={destLatLng}
+            origin={originLatLng ?? undefined}
+            originLabel={originCode.toUpperCase()}
             destLabel={`${destCode} · ${city.toUpperCase()}`}
             size={isDesktop ? 380 : 330}
           />
@@ -235,12 +249,12 @@ export function Resolve({
               className="font-travis"
               style={{ fontSize: 12, color: "var(--ink-2)", lineHeight: 1.55 }}
             >
-              Cross-checking with European Commission, Portuguese SEF, and WHO against the rules that
-              applied on{" "}
+              Checking entry rules for your {passport} passport, CDC health guidance and the
+              forecast for {city} from{" "}
               <span className="font-travis-mono" style={{ color: "var(--ink)" }}>
                 {formatShortDate(checkin)}
               </span>
-              . You'll see conclusions, not a dashboard.
+              . You'll see answers, not a dashboard.
             </div>
           </div>
         </div>
@@ -312,7 +326,7 @@ export function Resolve({
                     {isDone && (
                       <>
                         <CheckIcon width={11} height={11} />
-                        RESOLVED
+                        DONE
                       </>
                     )}
                     {isCurrent && (
@@ -326,7 +340,7 @@ export function Resolve({
                             background: "var(--signal-warn)",
                           }}
                         />
-                        RESOLVING
+                        CHECKING
                       </>
                     )}
                     {isPending && "QUEUED"}

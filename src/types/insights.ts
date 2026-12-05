@@ -1,4 +1,6 @@
 export interface TravisInsights {
+  /** One-to-two sentence synthesis, grounded on verified card data. */
+  summary: string | null;
   greeting: string | null;
   weather: string | null;
   localTime: string | null;

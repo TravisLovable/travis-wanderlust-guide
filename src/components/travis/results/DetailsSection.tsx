@@ -1,6 +1,7 @@
 import * as React from "react";
 import { SectionHeader } from "./SectionHeader";
 import { SectionErrorBoundary } from "./SectionErrorBoundary";
+import { SHOW_CARD } from "@/config/cardSources";
 import WaterSafetyWidget from "@/components/WaterSafetyWidget";
 import UVIndexCard from "@/components/UVIndexCard";
 import PharmacyIntelCard from "@/components/PharmacyIntelCard";
@@ -33,9 +34,9 @@ export function DetailsSection({ placeDetails }: DetailsSectionProps) {
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             <WaterSafetyWidget placeDetails={placeDetails} />
             <UVIndexCard placeDetails={placeDetails} />
-            <PharmacyIntelCard placeDetails={placeDetails} />
+            {SHOW_CARD.pharmacy && <PharmacyIntelCard placeDetails={placeDetails} />}
             <PowerAdaptorWidget placeDetails={placeDetails} />
-            <EmergencyContactsCard placeDetails={placeDetails} />
+            {SHOW_CARD.emergency && <EmergencyContactsCard placeDetails={placeDetails} />}
           </div>
         </div>
       </SectionErrorBoundary>

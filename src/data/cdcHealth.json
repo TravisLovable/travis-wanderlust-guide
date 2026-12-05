@@ -1,0 +1,4174 @@
+{
+ "_meta": {
+  "source": "CDC Travelers' Health — destination pages",
+  "sourceUrl": "https://wwwnc.cdc.gov/travel/destinations/list",
+  "retrieved": "2026-12-04",
+  "build": "scripts/build-cdc-health.py"
+ },
+ "countries": {
+  "AD": {
+   "travelVaccines": [
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/andorra",
+   "name": "Andorra"
+  },
+  "AE": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/united-arab-emirates",
+   "name": "United Arab Emirates"
+  },
+  "AF": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Polio",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Afghanistan take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/afghanistan",
+   "name": "Afghanistan"
+  },
+  "AG": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/antigua-and-barbuda",
+   "name": "Antigua and Barbuda"
+  },
+  "AI": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/anguilla",
+   "name": "Anguilla (U.K.)"
+  },
+  "AL": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/albania",
+   "name": "Albania"
+  },
+  "AM": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/armenia",
+   "name": "Armenia"
+  },
+  "AO": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Polio",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Angola take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥9 months old"
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/angola",
+   "name": "Angola"
+  },
+  "AR": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old going to Corrientes and Misiones Provinces.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/argentina",
+   "name": "Argentina"
+  },
+  "AS": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/american-samoa",
+   "name": "American Samoa"
+  },
+  "AT": {
+   "travelVaccines": [
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/austria",
+   "name": "Austria"
+  },
+  "AU": {
+   "travelVaccines": [
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/australia",
+   "name": "Australia"
+  },
+  "AW": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/aruba",
+   "name": "Aruba"
+  },
+  "AZ": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/azerbaijan",
+   "name": "Azerbaijan"
+  },
+  "BA": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/bosnia-and-herzegovina",
+   "name": "Bosnia and Herzegovina"
+  },
+  "BB": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; travelers arriving from Guyana or Trinidad and Tobago are exempt from this requirement, unless an outbreak is occurring.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/barbados",
+   "name": "Barbados"
+  },
+  "BD": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Bangladesh take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/bangladesh",
+   "name": "Bangladesh"
+  },
+  "BE": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/belgium",
+   "name": "Belgium"
+  },
+  "BF": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Burkina Faso take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥9 months old"
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/burkina-faso",
+   "name": "Burkina Faso"
+  },
+  "BG": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/bulgaria",
+   "name": "Bulgaria"
+  },
+  "BH": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/bahrain",
+   "name": "Bahrain"
+  },
+  "BI": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Burundi take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥9 months old"
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/burundi",
+   "name": "Burundi"
+  },
+  "BJ": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Polio",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Benin take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥9 months old"
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/benin",
+   "name": "Benin"
+  },
+  "BL": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/saint-barthelemy",
+   "name": "Saint Barthelemy"
+  },
+  "BM": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/bermuda",
+   "name": "Bermuda (U.K.)"
+  },
+  "BN": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/brunei",
+   "name": "Brunei"
+  },
+  "BO": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Bolivia take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for travelers ≥9 months old going to areas <2,300 m (7,550 ft) elevation, east of the Andes Mountains: the entire departments of Beni, Pando, Santa Cruz, and designated areas in the departments of Chuquisaca, Cochabamba, La Paz, and Tarija.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥1 year old. Country entry requirements are subject to change. Check with the embassies or consulates on your itinerary to confirm entry requirements before departure."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/bolivia",
+   "name": "Bolivia"
+  },
+  "BQ": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥6 months old. *YF vaccine is recommended for people aged ≥9 months. Ages 6–8 months is a precaution (relative contraindication) to receiving YF vaccine (see Yellow Fever chapter).",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/sint-eustatius",
+   "name": "Sint Eustatius"
+  },
+  "BR": {
+   "travelVaccines": [
+    "Chikungunya",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Brazil take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for travelers ≥9 months old going to the states of Acre, Amapá, Amazonas, Distrito Federal (including the capital city, Brasília), Espírito Santo, Goiás, Maranhão, Mato Grosso, Mato Grosso do Sul, Minas Gerais, Pará, Paraná, Piauí, Rio de Janeiro (including",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/brazil",
+   "name": "Brazil"
+  },
+  "BS": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/the-bahamas",
+   "name": "Bahamas, The"
+  },
+  "BT": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/bhutan",
+   "name": "Bhutan"
+  },
+  "BW": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Botswana take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/botswana",
+   "name": "Botswana"
+  },
+  "BY": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/belarus",
+   "name": "Belarus"
+  },
+  "BZ": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/belize",
+   "name": "Belize"
+  },
+  "CA": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/canada",
+   "name": "Canada"
+  },
+  "CC": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission. Travelers arriving from the Galápagos Islands of Ecuador are exempt from this requirement.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/cocos-islands",
+   "name": "Cocos (Keeling) Islands (Australia)"
+  },
+  "CD": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Polio",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to the Democratic Republic of the Congo take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥9 months old"
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/democratic-republic-of-congo",
+   "name": "Democratic Republic of the Congo"
+  },
+  "CF": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Polio",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to the Central African Republic take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥9 months old"
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/central-african-republic",
+   "name": "Central African Republic"
+  },
+  "CG": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to the Congo take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥9 months old."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/congo",
+   "name": "Congo, Republic of the"
+  },
+  "CH": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/switzerland",
+   "name": "Switzerland"
+  },
+  "CI": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Polio",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Côte d'Ivoire take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥9 months old"
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/ivory-coast",
+   "name": "Côte d'Ivoire"
+  },
+  "CK": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/cook-islands",
+   "name": "Cook Islands (New Zealand)"
+  },
+  "CL": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/chile",
+   "name": "Chile"
+  },
+  "CM": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Polio",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Cameroon take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥1 year old"
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/cameroon",
+   "name": "Cameroon"
+  },
+  "CN": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Tick-borne Encephalitis",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission; travelers with itineraries limited to Hong Kong Special Administrative Region (SAR) or Macao SAR are exempt from this requirement.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/china",
+   "name": "China"
+  },
+  "CO": {
+   "travelVaccines": [
+    "Chikungunya",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Colombia take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old except as follows Vaccine is generally not recommended for travel limited to the cities of Barranquilla, Cali, Cartagena, or Medellín.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥1 year old. Country entry requirements are subject to change. Check with the embassies or consulates on your itinerary to confirm entry requirements before departure."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/colombia",
+   "name": "Colombia"
+  },
+  "CR": {
+   "travelVaccines": [
+    "Chikungunya",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Costa Rica take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for travelers ≥9 months old arriving from countries with risk for YF virus transmission. Included in this requirement are travelers arriving from African countries with yellow fever risk throughout (see Map 4.21.1 for those 22 countries) and partial risk (Chad, Ethiopia, Kenya, Mali, Mauritania, Niger, Rwanda, Sudan, Tanzania, and Zambia) regardless of where in the country the traveler visited, and the following countries in the Americas regardless of where in the country the traveler visited: Bolivia, Brazil, Colombia, Ecuador, Guyana, French Guiana, Paraguay, Peru, Suriname, Trinidad and Tobago, and Venezuela (see Map 4.21.2 ). Country entry requirements are subject to change. Check with the embassies or consulates on your itinerary to confirm entry requirements before departure."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/costa-rica",
+   "name": "Costa Rica"
+  },
+  "CU": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/cuba",
+   "name": "Cuba"
+  },
+  "CV": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/cape-verde",
+   "name": "Cape Verde"
+  },
+  "CW": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/curacao",
+   "name": "Curaçao"
+  },
+  "CX": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission; travelers arriving from the Galápagos Islands of Ecuador are exempt from this requirement.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/christmas-island",
+   "name": "Christmas Island (Australia)"
+  },
+  "CY": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/cyprus",
+   "name": "Cyprus"
+  },
+  "CZ": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/czechia",
+   "name": "Czechia"
+  },
+  "DE": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Polio",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/germany",
+   "name": "Germany"
+  },
+  "DJ": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Polio",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to Djibouti take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/djibouti",
+   "name": "Djibouti"
+  },
+  "DK": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/denmark",
+   "name": "Denmark"
+  },
+  "DM": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/dominica",
+   "name": "Dominica"
+  },
+  "DO": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of the Dominican Republic take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required. Vaccine is required for travelers ≥1 year old arriving from the following states in Brazil: Espírito Santo, Mina Gerais, Rio de Janeiro, São Paulo; this includes >12-hour airport transits or layovers in any of these states.",
+    "entryFromRiskCountries": null,
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/dominican-republic",
+   "name": "Dominican Republic"
+  },
+  "DZ": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Polio",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/algeria",
+   "name": "Algeria"
+  },
+  "EC": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Ecuador take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for travelers ≥9 months old going to areas <2,300 m (7,550 ft) elevation, east of the Andes Mountains, in the provinces of Morona-Santiago, Napo, Orellana, Pastaza, Sucumbíos, Tungurahua, and Zamora-Chinchipe.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for travelers aged 1 to 60 years who have resided for more than 10 days in YF endemic countries in South America (specifically Colombia, Peru, Brazil, and Bolivia). Additionally, proof of immunization is required for all travelers arriving from the Democratic Republic of the Congo (DRC) and Uganda who have spent any time in these countries, including layovers longer than 12 hours. For all travelers, the vaccine must have been administered at least 10 days prior to entering the country. Country entry requirements are subject to change. Check with the embassies or consulates on your itinerary to confirm entry requirements before departure."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/ecuador",
+   "name": "Ecuador"
+  },
+  "EE": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/estonia",
+   "name": "Estonia"
+  },
+  "EG": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/egypt",
+   "name": "Egypt"
+  },
+  "ER": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Eritrea take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is generally not recommended for travel to the regions of: Anseba, Debub (also known as South or Southern Region), Gash Barka, Ma’ekel (also known as Ma’akel or Central Region), or Semenawi K’eyih Bahri (also known as Northern Red Sea Region).",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/eritrea",
+   "name": "Eritrea"
+  },
+  "ES": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/spain",
+   "name": "Spain"
+  },
+  "ET": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Polio",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Ethiopia take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old except as follows.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/ethiopia",
+   "name": "Ethiopia"
+  },
+  "FI": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/finland",
+   "name": "Finland"
+  },
+  "FJ": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/fiji",
+   "name": "Fiji"
+  },
+  "FK": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/falkland-islands",
+   "name": "Falkland Islands (Islas Malvinas)"
+  },
+  "FM": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/micronesia",
+   "name": "Micronesia, Federated States of"
+  },
+  "FO": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/faroe-island",
+   "name": "Faroe Islands (Denmark)"
+  },
+  "FR": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/france",
+   "name": "France"
+  },
+  "GA": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Gabon take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥9 months old."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/gabon",
+   "name": "Gabon"
+  },
+  "GB": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Polio",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/united-kingdom",
+   "name": "United Kingdom"
+  },
+  "GD": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/grenada",
+   "name": "Grenada"
+  },
+  "GE": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/georgia",
+   "name": "Georgia"
+  },
+  "GF": {
+   "travelVaccines": [
+    "Chikungunya",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of French Guiana take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥1 year old."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/french-guiana",
+   "name": "French Guiana (France)"
+  },
+  "GH": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Ghana take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥9 months old"
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/ghana",
+   "name": "Ghana"
+  },
+  "GI": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/gibraltar",
+   "name": "Gibraltar (U.K.)"
+  },
+  "GL": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/greenland",
+   "name": "Greenland (Denmark)"
+  },
+  "GM": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to The Gambia take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/the-gambia",
+   "name": "Gambia, The"
+  },
+  "GN": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Guinea take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": "Vaccine is not required (see exception below for those arriving at Ahmed Sékou Touré International Airport in Conakry).",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old. Vaccine is required for all arriving travelers from all countries if traveler is ≥9 months of age and arriving at Ahmed Sékou Touré International Airport in Conakry.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/guinea",
+   "name": "Guinea"
+  },
+  "GP": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/guadeloupe",
+   "name": "Guadeloupe"
+  },
+  "GQ": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Equatorial Guinea take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/equatorial-guinea",
+   "name": "Equatorial Guinea"
+  },
+  "GR": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/greece",
+   "name": "Greece"
+  },
+  "GS": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "South Georgia & the South Sandwich Islands has not stated its YF vaccination certificate requirements"
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/south-georgia-south-sandwich-islands",
+   "name": "South Georgia and the South Sandwich Islands (U.K.)"
+  },
+  "GT": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Guatemala take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/guatemala",
+   "name": "Guatemala"
+  },
+  "GU": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/guam",
+   "name": "Guam (U.S.)"
+  },
+  "GW": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Guinea-Bissau take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥1 year old."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/guinea-bissau",
+   "name": "Guinea-Bissau"
+  },
+  "GY": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Guyana take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >4-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/guyana",
+   "name": "Guyana"
+  },
+  "HK": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/hong-kong-sar",
+   "name": "Hong Kong (China)"
+  },
+  "HN": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Honduras take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers 1–60 years old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/honduras",
+   "name": "Honduras"
+  },
+  "HR": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/croatia",
+   "name": "Croatia"
+  },
+  "HT": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to Haiti take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/haiti",
+   "name": "Haiti"
+  },
+  "HU": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/hungary",
+   "name": "Hungary"
+  },
+  "IC": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/canary-islands",
+   "name": "Canary Islands (Spain)"
+  },
+  "ID": {
+   "travelVaccines": [
+    "Chikungunya",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Indonesia take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/indonesia",
+   "name": "Indonesia"
+  },
+  "IE": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/ireland",
+   "name": "Ireland"
+  },
+  "IL": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Polio",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/israel",
+   "name": "Israel, the West Bank and Gaza"
+  },
+  "IN": {
+   "travelVaccines": [
+    "Chikungunya",
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of India take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old, and any traveler ≥9 months old arriving by air or by sea without a YF vaccination certificate will be detained in isolation for ≤6 days if they: Arrive within 6 days of leaving an area with risk for YF virus transmission, or Have been in such an area in transit (exception: passengers and members of flight crews who, while in transit through an airport in an area with risk for YF virus transmission, remained in the airport during their entire stay and the health officer agrees to such an exemption), or Arrive on a ship that started from or touched at any port in an area with risk for YF virus transmission ≤30 days before its arrival in India, unless such a ship has been disinsected in accordance with the procedure recommended by the World Health Organization (WHO), or Arrive on an aircraft that has been in an area with risk for YF virus transmission and has not been disinsected in accordance with the Indian Aircraft Public Health Rules, 1954, or as recommended by WHO. The following countries are regarded by the Government of India as areas with risk for YF virus transmission. Africa: Angola, Benin, Burkina Faso, Burundi, Cameroon, Central African Republic, Chad, Congo, Côte d’Ivoire, Democratic Republic of the Congo, Equatorial Guinea, Ethiopia, Gabon, The Gambia, Ghana, Guinea, Guinea-Bissau, Kenya, Liberia, Mali, Mauritania, Niger, Nigeria, Rwanda, Senegal, Sierra Leone, South Sudan, Sudan, Togo, Uganda Americas: Argentina, Bolivia, Brazil, Colombia, Ecuador, French Guiana, Guyana, Panama, Paraguay, Peru, Suriname, Trinidad & Tobago (Trinidad only), Venezuela Note: When a case of YF is reported from any country, the Government of India regards that country as an area with risk for YF virus transmission and adds it to the above list.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/india",
+   "name": "India"
+  },
+  "IO": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/british-indian-ocean-territory",
+   "name": "British Indian Ocean Territory (U.K.)"
+  },
+  "IQ": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/iraq",
+   "name": "Iraq"
+  },
+  "IR": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Iran take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/iran",
+   "name": "Iran"
+  },
+  "IS": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/iceland",
+   "name": "Iceland"
+  },
+  "IT": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/italy",
+   "name": "Italy"
+  },
+  "JM": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/jamaica",
+   "name": "Jamaica"
+  },
+  "JO": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/jordan",
+   "name": "Jordan"
+  },
+  "JP": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/japan",
+   "name": "Japan"
+  },
+  "KE": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Kenya take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old except as follows.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/kenya",
+   "name": "Kenya"
+  },
+  "KG": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/kyrgyzstan",
+   "name": "Kyrgyzstan"
+  },
+  "KH": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Cambodia take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/cambodia",
+   "name": "Cambodia"
+  },
+  "KI": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/kiribati",
+   "name": "Kiribati"
+  },
+  "KM": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to Comoros take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/comoros",
+   "name": "Comoros"
+  },
+  "KN": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/st-kitts-and-nevis",
+   "name": "Saint Kitts and Nevis"
+  },
+  "KP": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of North Korea take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/north-korea",
+   "name": "North Korea"
+  },
+  "KR": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Tick-borne Encephalitis",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of South Korea take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/south-korea",
+   "name": "South Korea"
+  },
+  "KW": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/kuwait",
+   "name": "Kuwait"
+  },
+  "KY": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/cayman-islands",
+   "name": "Cayman Islands (U.K.)"
+  },
+  "KZ": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers; this includes airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/kazakhstan",
+   "name": "Kazakhstan"
+  },
+  "LA": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Polio",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Laos take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/laos",
+   "name": "Laos"
+  },
+  "LB": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/lebanon",
+   "name": "Lebanon"
+  },
+  "LC": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/saint-lucia",
+   "name": "Saint Lucia"
+  },
+  "LI": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": "Antimalarials recommended for travelers to malaria risk areas: More details.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/liechtenstein",
+   "name": "Liechtenstein"
+  },
+  "LK": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/sri-lanka",
+   "name": "Sri Lanka"
+  },
+  "LR": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Liberia take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/liberia",
+   "name": "Liberia"
+  },
+  "LS": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/lesotho",
+   "name": "Lesotho"
+  },
+  "LT": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/lithuania",
+   "name": "Lithuania"
+  },
+  "LU": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/luxembourg",
+   "name": "Luxembourg"
+  },
+  "LV": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/latvia",
+   "name": "Latvia"
+  },
+  "LY": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/libya",
+   "name": "Libya"
+  },
+  "MA": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/morocco",
+   "name": "Morocco"
+  },
+  "MC": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/monaco",
+   "name": "Monaco"
+  },
+  "MD": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/moldova",
+   "name": "Moldova"
+  },
+  "ME": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/montenegro",
+   "name": "Montenegro"
+  },
+  "MF": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/saint-martin",
+   "name": "Saint Martin"
+  },
+  "MG": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Madagascar take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/madagascar",
+   "name": "Madagascar"
+  },
+  "MH": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/marshall-islands",
+   "name": "Marshall Islands"
+  },
+  "MK": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/north-macedonia",
+   "name": "North Macedonia"
+  },
+  "ML": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Polio",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Mali take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥9 months old"
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/mali",
+   "name": "Mali"
+  },
+  "MM": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Burma take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/burma",
+   "name": "Burma (Myanmar)"
+  },
+  "MN": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/mongolia",
+   "name": "Mongolia"
+  },
+  "MO": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/macau-sar",
+   "name": "Macau (China)"
+  },
+  "MP": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/northern-mariana-islands",
+   "name": "Northern Mariana Islands (U.S.)"
+  },
+  "MQ": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/martinique",
+   "name": "Martinique (France)"
+  },
+  "MR": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Mauritania take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old going to areas south of the Sahara Desert.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/mauritania",
+   "name": "Mauritania"
+  },
+  "MS": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/montserrat",
+   "name": "Montserrat (U.K.)"
+  },
+  "MT": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/malta",
+   "name": "Malta"
+  },
+  "MU": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/mauritius",
+   "name": "Mauritius"
+  },
+  "MV": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/maldives",
+   "name": "Maldives"
+  },
+  "MW": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Polio",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to Malawi take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/malawi",
+   "name": "Malawi"
+  },
+  "MX": {
+   "travelVaccines": [
+    "Chikungunya",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Mexico take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/mexico",
+   "name": "Mexico"
+  },
+  "MY": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Malaysia take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/malaysia",
+   "name": "Malaysia"
+  },
+  "MZ": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to Mozambique take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/mozambique",
+   "name": "Mozambique"
+  },
+  "NA": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Polio",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Namibia take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/namibia",
+   "name": "Namibia"
+  },
+  "NC": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission. In the event of an epidemic threat to the territory, a specific vaccination certificate may be required.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/new-caledonia",
+   "name": "New Caledonia (France)"
+  },
+  "NE": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Polio",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Niger take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old going to areas south of the Sahara Desert.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥9 months old."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/niger",
+   "name": "Niger"
+  },
+  "NF": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission; travelers arriving from the Galápagos Islands of Ecuador are exempt from this requirement.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/norfolk-island",
+   "name": "Norfolk Island (Australia)"
+  },
+  "NG": {
+   "travelVaccines": [
+    "Chikungunya",
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Polio",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Nigeria take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/nigeria",
+   "name": "Nigeria"
+  },
+  "NI": {
+   "travelVaccines": [
+    "Chikungunya",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Nicaragua take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/nicaragua",
+   "name": "Nicaragua"
+  },
+  "NL": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/netherlands",
+   "name": "Netherlands, The"
+  },
+  "NO": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/norway",
+   "name": "Norway"
+  },
+  "NP": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Nepal take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/nepal",
+   "name": "Nepal"
+  },
+  "NR": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/nauru",
+   "name": "Nauru"
+  },
+  "NU": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/niue",
+   "name": "Niue (New Zealand)"
+  },
+  "NZ": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/new-zealand",
+   "name": "New Zealand"
+  },
+  "OM": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old, with the addition of Rwanda and Tanzania; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/oman",
+   "name": "Oman"
+  },
+  "PA": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Panama take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old going to all mainland areas east of the Canal Zone including Darién Province, the indigenous provinces ( comarcas indígena ) of Emberá and Kuna Yala (also spelled Guna Yala), and areas of the provinces of Colón and Panamá, ea",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/panama",
+   "name": "Panama"
+  },
+  "PE": {
+   "travelVaccines": [
+    "Chikungunya",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Peru take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old going to areas <2,300 m (7,550 ft) elevation in the regions of Amazonas, Cusco, Huánuco, Junín, Loreto, Madre de Dios, Pasco, Puno, San Martín, and Ucayali, and designated areas of Ancash (far northeast), Apurímac (far north)",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/peru",
+   "name": "Peru"
+  },
+  "PF": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/french-polynesia",
+   "name": "French Polynesia (France)"
+  },
+  "PG": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Polio",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Papua New Guinea take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/papua-new-guinea",
+   "name": "Papua New Guinea"
+  },
+  "PH": {
+   "travelVaccines": [
+    "Chikungunya",
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of the Philippines take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/philippines",
+   "name": "Philippines"
+  },
+  "PK": {
+   "travelVaccines": [
+    "Chikungunya",
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Polio",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Pakistan take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/pakistan",
+   "name": "Pakistan"
+  },
+  "PL": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/poland",
+   "name": "Poland"
+  },
+  "PM": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/saint-pierre-and-miquelon",
+   "name": "Saint Pierre and Miquelon (France)"
+  },
+  "PN": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/pitcairn-islands",
+   "name": "Pitcairn Islands (U.K.)"
+  },
+  "PR": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/puerto-rico",
+   "name": "Puerto Rico (U.S.)"
+  },
+  "PT": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/portugal",
+   "name": "Portugal"
+  },
+  "PW": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/palau",
+   "name": "Palau"
+  },
+  "PY": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old except as follows Vaccine is generally not recommended for travel limited to the city of Asunción (the capital).",
+    "entryFromUS": "Vaccine is not required. Vaccine is required for travelers ≥1 year old arriving from Bolivia, Brazil, Peru, or Venezuela; this includes >24-hour airport transits or layovers in those countries.",
+    "entryFromRiskCountries": null,
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/paraguay",
+   "name": "Paraguay"
+  },
+  "QA": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/qatar",
+   "name": "Qatar"
+  },
+  "RE": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/reunion",
+   "name": "Réunion (France)"
+  },
+  "RO": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/romania",
+   "name": "Romania"
+  },
+  "RS": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/serbia",
+   "name": "Serbia"
+  },
+  "RU": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/russia",
+   "name": "Russia"
+  },
+  "RW": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Rwanda take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is generally not recommended for travel to Rwanda.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/rwanda",
+   "name": "Rwanda"
+  },
+  "SA": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Saudi Arabia take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/saudi-arabia",
+   "name": "Saudi Arabia"
+  },
+  "SB": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to the Solomon Islands take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/solomon-islands",
+   "name": "Solomon Islands"
+  },
+  "SC": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/seychelles",
+   "name": "Seychelles"
+  },
+  "SD": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Polio",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Sudan take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old going to areas south of the Sahara Desert.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/sudan",
+   "name": "Sudan"
+  },
+  "SE": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/sweden",
+   "name": "Sweden"
+  },
+  "SG": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/singapore",
+   "name": "Singapore"
+  },
+  "SH": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old. For YF vaccine entry requirements and recommendations and malaria prevention information for Ascension Island and Tristan da Cunha archipelago, see: United Kingdom (including Channel Islands, Isle of Man, Ascension Island, and Tristan Da Cunha Archipelago).",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/saint-helena",
+   "name": "Saint Helena (U.K.)"
+  },
+  "SI": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/slovenia",
+   "name": "Slovenia"
+  },
+  "SK": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/slovakia",
+   "name": "Slovakia"
+  },
+  "SL": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Sierra Leone take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all travelers."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/sierra-leone",
+   "name": "Sierra Leone"
+  },
+  "SM": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/san-marino",
+   "name": "San Marino"
+  },
+  "SN": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Senegal take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/senegal",
+   "name": "Senegal"
+  },
+  "SO": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Polio",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Somalia take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is generally not recommended for travel to the regions of Bakool, Banaadir, Bay, Galguduud, Gedo, Hiiraan (also spelled Hiran), Lower Juba (also known as Jubbada Hoose), Middle Juba (also known as Jubbada Dhexe), Lower Shabelle (also known as Shabeellaha Hoose), or Middle",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/somalia",
+   "name": "Somalia"
+  },
+  "SR": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Suriname take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/suriname",
+   "name": "Suriname"
+  },
+  "SS": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Polio",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to South Sudan take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥9 months old"
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/south-sudan",
+   "name": "South Sudan"
+  },
+  "ST": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to São Tomé and Príncipe take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is generally not recommended for travel to São Tomé and Príncipe.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/sao-tome-and-principe",
+   "name": "São Tomé and Príncipe"
+  },
+  "SV": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/el-salvador",
+   "name": "El Salvador"
+  },
+  "SX": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/sint-maarten",
+   "name": "Sint Maarten"
+  },
+  "SY": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/syria",
+   "name": "Syria"
+  },
+  "SZ": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Eswatini take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/eswatini",
+   "name": "Eswatini (Swaziland)"
+  },
+  "TC": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/turks-and-caicos",
+   "name": "Turks and Caicos Islands (U.K.)"
+  },
+  "TD": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Polio",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Chad take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old going to areas south of the Sahara Desert.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/chad",
+   "name": "Chad"
+  },
+  "TG": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Polio",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Togo take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥9 months old"
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/togo",
+   "name": "Togo"
+  },
+  "TH": {
+   "travelVaccines": [
+    "Chikungunya",
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Thailand take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/thailand",
+   "name": "Thailand"
+  },
+  "TJ": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/tajikistan",
+   "name": "Tajikistan"
+  },
+  "TK": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/tokelau",
+   "name": "Tokelau (New Zealand)"
+  },
+  "TL": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/east-timor",
+   "name": "Timor-Leste (East Timor)"
+  },
+  "TM": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/turkmenistan",
+   "name": "Turkmenistan"
+  },
+  "TN": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/tunisia",
+   "name": "Tunisia"
+  },
+  "TO": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/tonga",
+   "name": "Tonga"
+  },
+  "TR": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/turkey",
+   "name": "Türkiye (Turkey)"
+  },
+  "TT": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for travelers ≥9 months old going to densely forested areas on Trinidad.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/trinidad-and-tobago",
+   "name": "Trinidad and Tobago"
+  },
+  "TV": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/tuvalu",
+   "name": "Tuvalu"
+  },
+  "TW": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/taiwan",
+   "name": "Taiwan"
+  },
+  "TZ": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Polio",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Tanzania take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is generally not recommended for travel to Tanzania.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/tanzania",
+   "name": "Tanzania"
+  },
+  "UA": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Tick-borne Encephalitis"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/ukraine",
+   "name": "Ukraine"
+  },
+  "UG": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Meningococcal disease",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Uganda take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is required for all arriving travelers ≥1 year old."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/uganda",
+   "name": "Uganda"
+  },
+  "UY": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/uruguay",
+   "name": "Uruguay"
+  },
+  "UZ": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/uzbekistan",
+   "name": "Uzbekistan"
+  },
+  "VC": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/saint-vincent-and-the-grenadines",
+   "name": "Saint Vincent and the Grenadines"
+  },
+  "VE": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Venezuela take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is recommended for all travelers ≥9 months old except as follows.",
+    "entryFromUS": "Vaccine is not required. Vaccine is required for travelers ≥1 year old arriving from Brazil; this includes >12-hour airport transits or layovers in Brazil.",
+    "entryFromRiskCountries": null,
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/venezuela",
+   "name": "Venezuela"
+  },
+  "VG": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/british-virgin-islands",
+   "name": "Virgin Islands, British"
+  },
+  "VI": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/usvirgin-islands",
+   "name": "Virgin Islands, U.S."
+  },
+  "VN": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Japanese Encephalitis",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Vietnam take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/vietnam",
+   "name": "Vietnam"
+  },
+  "VU": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to Vanuatu take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/vanuatu",
+   "name": "Vanuatu"
+  },
+  "WS": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/samoa",
+   "name": "Samoa"
+  },
+  "XK": {
+   "travelVaccines": [
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies"
+   ],
+   "malaria": null,
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/kosovo",
+   "name": "Kosovo"
+  },
+  "YE": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Polio",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of Yemen take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": null,
+    "entryFromRiskCountries": null,
+    "entryAll": "Vaccine is not required."
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/yemen",
+   "name": "Yemen"
+  },
+  "YT": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to Mayotte take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/mayotte",
+   "name": "Mayotte (France)"
+  },
+  "ZA": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to certain areas of South Africa take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/south-africa",
+   "name": "South Africa"
+  },
+  "ZM": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Polio",
+    "Rabies",
+    "Typhoid",
+    "Yellow fever"
+   ],
+   "malaria": "CDC recommends that travelers going to Zambia take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is generally not recommended for travel to North-Western Province or Western Province.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥1 year old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/zambia",
+   "name": "Zambia"
+  },
+  "ZW": {
+   "travelVaccines": [
+    "Cholera",
+    "Hepatitis A",
+    "Hepatitis B",
+    "Rabies",
+    "Typhoid"
+   ],
+   "malaria": "CDC recommends that travelers going to Zimbabwe take prescription medicine to prevent malaria.",
+   "yellowFever": {
+    "cdcRecommendation": "Vaccine is not recommended.",
+    "entryFromUS": "Vaccine is not required.",
+    "entryFromRiskCountries": "Vaccine is required for travelers ≥9 months old; this includes >12-hour airport transits or layovers in countries with risk for YF virus transmission.",
+    "entryAll": null
+   },
+   "url": "https://wwwnc.cdc.gov/travel/destinations/traveler/none/zimbabwe",
+   "name": "Zimbabwe"
+  }
+ }
+}

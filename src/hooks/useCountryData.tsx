@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { countryCodeToCurrency } from '@/utils/currencyMapping';
 
 export interface CountryData {
     code: string;
@@ -33,37 +34,19 @@ export const useCountryData = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    // Fetch all countries
+    // Country list built on-device. REST Countries v3.1 (used before) was shut
+    // down and now returns "API version deprecated", which left the profile
+    // country picker empty. Names come from the OS's CLDR data (Intl), flags
+    // from flagcdn (already used elsewhere), currency from our static table.
+    // Retired ISO aliases (DD, YU, ZR…) are skipped.
     const fetchAllCountries = async () => {
         try {
             setIsLoading(true);
             setError(null);
-
-            const response = await fetch('https://restcountries.com/v3.1/all?fields=name,cca2,cca3,currencies,timezones,region,subregion,flags');
-            if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
-            }
-
-            const data: CountryApiResponse[] = await response.json();
-
-            // Transform API response to our format
-            const transformedCountries: CountryData[] = data
-                .sort((a, b) => a.name.common.localeCompare(b.name.common))
-                .map(country => ({
-                    code: country.cca2,
-                    name: country.name.common,
-                    flag: country.flags.svg,
-                    currency: country.currencies ? Object.keys(country.currencies)[0] : undefined,
-                    currencySymbol: country.currencies ? Object.values(country.currencies)[0]?.symbol : undefined,
-                    timezone: country.timezones?.[0],
-                    region: country.region,
-                    subregion: country.subregion
-                }));
-
-            setCountries(transformedCountries);
+            setCountries(buildCountryList());
         } catch (err) {
-            console.error('Error fetching countries:', err);
-            setError(err instanceof Error ? err.message : 'Failed to fetch countries');
+            console.error('Error building country list:', err);
+            setError(err instanceof Error ? err.message : 'Failed to load countries');
         } finally {
             setIsLoading(false);
         }
@@ -71,30 +54,8 @@ export const useCountryData = () => {
 
     // Get country by code
     const getCountryByCode = async (countryCode: string): Promise<CountryData | null> => {
-        try {
-            const response = await fetch(`https://restcountries.com/v3.1/alpha/${countryCode}?fields=name,cca2,cca3,currencies,timezones,region,subregion,flags`);
-            if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
-            }
-
-            const data: CountryApiResponse[] = await response.json();
-            if (data.length === 0) return null;
-
-            const country = data[0];
-            return {
-                code: country.cca2,
-                name: country.name.common,
-                flag: country.flags.svg,
-                currency: country.currencies ? Object.keys(country.currencies)[0] : undefined,
-                currencySymbol: country.currencies ? Object.values(country.currencies)[0]?.symbol : undefined,
-                timezone: country.timezones?.[0],
-                region: country.region,
-                subregion: country.subregion
-            };
-        } catch (err) {
-            console.error('Error fetching country by code:', err);
-            return null;
-        }
+        const code = countryCode.trim().toUpperCase();
+        return buildCountryList().find((c) => c.code === code) ?? null;
     };
 
     // Search countries by name
@@ -127,3 +88,37 @@ export const useCountryData = () => {
         getCountriesByRegion
     };
 };
+
+let cachedList: CountryData[] | null = null;
+
+function buildCountryList(): CountryData[] {
+    if (cachedList) return cachedList;
+    const names = new Intl.DisplayNames(['en'], { type: 'region' });
+    const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const out: CountryData[] = [];
+    for (const a of A) {
+        for (const b of A) {
+            const code = a + b;
+            let name: string | undefined;
+            try {
+                name = names.of(code);
+                if (!name || name === code) continue;
+                if (new Intl.Locale('und-' + code).maximize().region !== code) continue;
+            } catch {
+                continue;
+            }
+            // Skip non-country groupings CLDR also names (EU, UN, "Outlying Oceania", …).
+            if (['EU', 'EZ', 'UN', 'QO', 'XA', 'XB', 'ZZ', 'AQ'].includes(code)) continue;
+            const cur = countryCodeToCurrency[code];
+            out.push({
+                code,
+                name,
+                flag: `https://flagcdn.com/${code.toLowerCase()}.svg`,
+                currency: cur?.code,
+                currencySymbol: cur?.symbol,
+            });
+        }
+    }
+    cachedList = out.sort((x, y) => x.name.localeCompare(y.name));
+    return cachedList;
+}

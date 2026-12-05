@@ -45,13 +45,25 @@ const LAND: LatLng[][] = [
 const DEG = Math.PI / 180;
 const RAD = 180 / Math.PI;
 
-/** Rotate (lat,lng) by yaw (longitude shift) and tilt (pitch). Returns unit-sphere [x,y,z]. */
-function rotatePoint(lat: number, lng: number, yaw: number, tilt: number): [number, number, number] {
+/**
+ * Rotate (lat,lng) by yaw (longitude shift), pitch (brings latitude `pitch` to
+ * the centre of the view) and tilt (in-plane roll). Returns unit-sphere [x,y,z].
+ */
+function rotatePoint(
+  lat: number,
+  lng: number,
+  yaw: number,
+  tilt: number,
+  pitch = 0,
+): [number, number, number] {
   const phi = lat * DEG;
   const lambda = (lng + yaw) * DEG;
-  const x = Math.cos(phi) * Math.cos(lambda);
+  const x0 = Math.cos(phi) * Math.cos(lambda);
   const y = Math.cos(phi) * Math.sin(lambda);
-  const z = Math.sin(phi);
+  const z0 = Math.sin(phi);
+  const p = pitch * DEG;
+  const x = x0 * Math.cos(p) + z0 * Math.sin(p);
+  const z = -x0 * Math.sin(p) + z0 * Math.cos(p);
   const t = tilt * DEG;
   const y2 = y * Math.cos(t) - z * Math.sin(t);
   const z2 = y * Math.sin(t) + z * Math.cos(t);
@@ -111,27 +123,17 @@ type RouteGlobeProps = {
 };
 
 export function RouteGlobe({
-  origin = [40.64, -73.78],
-  originLabel = "NYC · NEW YORK",
+  origin: originProp,
+  originLabel = "",
   dest,
   destLabel = "DEST",
   size = 420,
   arcDurationMs = 8600,
 }: RouteGlobeProps) {
-  const [yaw, setYaw] = React.useState(40);
+  // No known home → no origin pin or arc (never a default city).
+  const hasOrigin = !!originProp;
+  const origin: LatLng = originProp ?? dest;
   const [t, setT] = React.useState(0);
-
-  React.useEffect(() => {
-    let raf: number;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const elapsed = (now - start) / 1000;
-      setYaw(40 + elapsed * 8);
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, []);
 
   React.useEffect(() => {
     let raf: number;
@@ -150,9 +152,26 @@ export function RouteGlobe({
   const r = size / 2 - 8;
   const tilt = -18;
 
+  // Arc (origin → destination along the great circle).
+  const arcPts = React.useMemo(
+    () => (hasOrigin ? greatCircle(origin, dest, 120) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hasOrigin, origin[0], origin[1], dest[0], dest[1]],
+  );
+
+  // Camera follows the flight: the view centre travels along the arc from a
+  // quarter of the way in to three quarters, so both ends stay in view and the
+  // globe turns TOWARD the destination (same direction as the plane).
+  const ease = (x: number) => x * x * (3 - 2 * x);
+  const camAt = arcPts.length
+    ? arcPts[Math.round((0.25 + 0.5 * ease(t)) * (arcPts.length - 1))]
+    : dest;
+  const yaw = -camAt[1];
+  const pitch = camAt[0] * 0.75;
+
   // Land
   const landSegments = LAND.flatMap((poly, idx) => {
-    const pts = poly.map(([la, ln]) => rotatePoint(la, ln, yaw, tilt));
+    const pts = poly.map(([la, ln]) => rotatePoint(la, ln, yaw, tilt, pitch));
     if (!pts.some((p) => p[0] > 0.02)) return [];
     const segs: Array<Array<[number, number]>> = [];
     let cur: Array<[number, number]> = [];
@@ -174,7 +193,7 @@ export function RouteGlobe({
   for (let lng = -180; lng < 180; lng += 30) {
     const pts: Array<[number, number]> = [];
     for (let lat = -80; lat <= 80; lat += 5) {
-      const p = rotatePoint(lat, lng, yaw, tilt);
+      const p = rotatePoint(lat, lng, yaw, tilt, pitch);
       if (p[0] > 0) {
         const [px, py] = ortho(p, cx, cy, r);
         pts.push([px, py]);
@@ -185,7 +204,7 @@ export function RouteGlobe({
   for (let lat = -60; lat <= 60; lat += 30) {
     const pts: Array<[number, number]> = [];
     for (let lng = -180; lng <= 180; lng += 5) {
-      const p = rotatePoint(lat, lng, yaw, tilt);
+      const p = rotatePoint(lat, lng, yaw, tilt, pitch);
       if (p[0] > 0) {
         const [px, py] = ortho(p, cx, cy, r);
         pts.push([px, py]);
@@ -197,17 +216,15 @@ export function RouteGlobe({
   // Equator
   const equatorPts: Array<[number, number]> = [];
   for (let lng = -180; lng <= 180; lng += 3) {
-    const p = rotatePoint(0, lng, yaw, tilt);
+    const p = rotatePoint(0, lng, yaw, tilt, pitch);
     if (p[0] > 0) {
       const [px, py] = ortho(p, cx, cy, r);
       equatorPts.push([px, py]);
     }
   }
 
-  // Arc
-  const arcPts = React.useMemo(() => greatCircle(origin, dest, 120), [origin, dest]);
   const arcProjected = arcPts.map(([la, ln]) => {
-    const p = rotatePoint(la, ln, yaw, tilt);
+    const p = rotatePoint(la, ln, yaw, tilt, pitch);
     const [px, py] = ortho(p, cx, cy, r);
     return [px, py, p[0] > 0] as [number, number, boolean];
   });
@@ -222,12 +239,12 @@ export function RouteGlobe({
   });
   if (run.length > 1) arcRuns.push(run);
 
-  const arcIdx = Math.floor(t * arcProjected.length);
+  const arcIdx = Math.floor(ease(t) * arcProjected.length);
   const planePt = arcProjected[Math.min(arcProjected.length - 1, arcIdx)];
 
   // Pins
-  const oR = rotatePoint(origin[0], origin[1], yaw, tilt);
-  const dR = rotatePoint(dest[0], dest[1], yaw, tilt);
+  const oR = rotatePoint(origin[0], origin[1], yaw, tilt, pitch);
+  const dR = rotatePoint(dest[0], dest[1], yaw, tilt, pitch);
   const [oX, oY, oVis] = ortho(oR, cx, cy, r);
   const [dX, dY, dVis] = ortho(dR, cx, cy, r);
 
@@ -346,7 +363,7 @@ export function RouteGlobe({
         </>
       )}
 
-      {oVis && (
+      {hasOrigin && oVis && (
         <g>
           <circle cx={oX} cy={oY} r={9} fill="none" stroke="oklch(1 0 0 / 0.25)" strokeWidth={1} />
           <circle cx={oX} cy={oY} r={2.8} fill="var(--ink)" />

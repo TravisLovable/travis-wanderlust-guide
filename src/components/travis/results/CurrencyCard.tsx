@@ -1,6 +1,5 @@
 import * as React from "react";
 import { SubcardFrame } from "./SubcardFrame";
-import { KeyValueRow } from "./KeyValueRow";
 import { ArrowIcon } from "../IconSet";
 import { useCurrencyExchange } from "@/hooks/useCurrencyExchange";
 import type { SelectedPlace } from "@/types/place";
@@ -92,12 +91,25 @@ export function CurrencyCard({
     ? `Mid-market · updated ${lastUpdated}`
     : undefined;
 
+  // Same currency as home (e.g. a domestic trip): nothing to convert.
+  if (sameCurrency && !isLoading) return null;
+
+  // Large amounts read better without cents (Rs14,891 rather than Rs14,890.83).
+  const receivedText =
+    converted === null
+      ? "—"
+      : `${targetSymbol ?? ""}${
+          converted >= 1000
+            ? Math.round(converted).toLocaleString("en-US")
+            : fmt(converted)
+        }`;
+
   return (
     <SubcardFrame label={headerLabel} meta={meta} footnote={footnote}>
       <div style={{ padding: "18px 20px", borderBottom: "1px solid var(--hair)" }}>
         <div
           className="grid items-baseline"
-          style={{ gridTemplateColumns: "1fr auto 1fr", gap: 16 }}
+          style={{ gridTemplateColumns: "minmax(4.5em, 1fr) auto minmax(0, 1.4fr)", gap: 12 }}
         >
           <div>
             <div
@@ -157,14 +169,16 @@ export function CurrencyCard({
             <div
               className="font-travis-mono tabular-nums"
               style={{
-                fontSize: 28,
+                // Shrink long amounts (e.g. Rs14,891 or ₫2,540,000) so the
+                // "You pay" side never gets squeezed.
+                fontSize: receivedText.length > 11 ? 19 : receivedText.length > 8 ? 23 : 28,
                 fontWeight: 300,
+                whiteSpace: "nowrap",
                 color: converted !== null ? "var(--ink)" : "var(--ink-4)",
                 letterSpacing: "-0.01em",
               }}
             >
-              {targetSymbol ?? ""}
-              {converted !== null ? fmt(converted) : "—"}
+              {receivedText}
             </div>
           </div>
         </div>
@@ -182,13 +196,6 @@ export function CurrencyCard({
             ? `1 ${baseCurrency} = ${rate.toFixed(4)} ${targetCurrency ?? ""}${targetName ? ` · ${targetName}` : ""}`
             : "Rate unavailable"}
         </div>
-      </div>
-
-      <div style={{ padding: "12px 20px 14px" }}>
-        <KeyValueRow label="Tipping" value={undefined} mono={false} />
-        <KeyValueRow label="Cards" value={undefined} mono={false} />
-        <KeyValueRow label="Cash" value={undefined} mono={false} />
-        <KeyValueRow label="ATMs" value={undefined} mono={false} noBorder />
       </div>
     </SubcardFrame>
   );

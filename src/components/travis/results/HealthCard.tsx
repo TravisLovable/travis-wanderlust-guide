@@ -1,191 +1,135 @@
 import * as React from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { MustKnowCard, type MustKnowDetailRow } from "./MustKnowCard";
+import { MustKnowCard } from "./MustKnowCard";
 import type { StatusKind } from "../StatusPip";
+import type { SelectedPlace } from "@/types/place";
+
+/**
+ * Health cell of the Must Know strip — sourced only from CDC Travelers' Health
+ * destination pages, captured in src/data/cdcHealth.json by
+ * scripts/build-cdc-health.py (verbatim CDC text, one page URL per country).
+ *
+ * Scope is deliberately narrow: CDC's yellow-fever entry rule, the travel
+ * vaccines CDC lists for the destination, and CDC's malaria advice. Anything
+ * CDC does not state is not shown. The dataset is lazy-loaded (≈130 KB).
+ */
+
+type YellowFever = {
+  cdcRecommendation: string | null;
+  entryFromUS: string | null;
+  entryFromRiskCountries: string | null;
+  entryAll: string | null;
+};
+type CdcCountry = {
+  name: string;
+  url: string;
+  travelVaccines: string[];
+  malaria: string | null;
+  yellowFever: YellowFever | null;
+};
+type CdcData = { _meta: { retrieved: string }; countries: Record<string, CdcCountry> };
+
+let cache: Promise<CdcData> | null = null;
+const loadCdc = () =>
+  (cache ??= import("@/data/cdcHealth.json").then((m) => m.default as unknown as CdcData));
 
 type HealthCardProps = {
-  destination: string;
-  passport?: string;
+  placeDetails: SelectedPlace | null;
+  /** True when destination is in the traveler's own country. */
+  domestic?: boolean;
   isLast?: boolean;
 };
 
-/**
- * The actual response shape from `health-data` (captured 2026-05-13).
- * The Edge Function's system prompt requests `{status, details, summary}`
- * but the upstream LLM returns this richer nested shape. We adapt rather
- * than modify the Edge Function (data sources untouched per plan).
- */
-interface HealthSummary {
-  health_clearance?: unknown;
-  risk_level?: unknown;
-  key_action?: unknown;
-}
-interface HealthRequiredForEntry {
-  covid_vaccination?: unknown;
-  covid_test?: unknown;
-  health_declaration_form?: unknown;
-  quarantine?: unknown;
-  entry_screening?: unknown;
-}
-interface HealthRecommended {
-  vaccines?: unknown;
-  malaria_prophylaxis?: unknown;
-  mosquito_protection?: unknown;
-  food_water_precautions?: unknown;
-}
-interface HealthRegionalRisks {
-  malaria_risk_areas?: unknown;
-  mosquito_borne_illness?: unknown;
-  other_advisories?: unknown;
-}
-interface HealthResponse {
-  summary?: HealthSummary | string;
-  required_for_entry?: HealthRequiredForEntry;
-  recommended?: HealthRecommended;
-  regional_risks?: HealthRegionalRisks;
-  source?: unknown;
-  last_updated?: unknown;
-  // Older intended shape — kept as fallback if the Edge Function changes back.
-  status?: unknown;
-}
-
-/** Guarantee a value is a non-empty trimmed string, else undefined. */
-function asString(v: unknown): string | undefined {
-  if (typeof v !== "string") return undefined;
-  const t = v.trim();
-  return t.length > 0 ? t : undefined;
-}
-
-export function HealthCard({ destination, passport, isLast }: HealthCardProps) {
-  const [data, setData] = React.useState<HealthResponse | null>(null);
-  const [loading, setLoading] = React.useState(false);
+export function HealthCard({ placeDetails, domestic, isLast }: HealthCardProps) {
+  const cc = placeDetails?.country_code?.toUpperCase() ?? null;
+  const [data, setData] = React.useState<CdcData | null>(null);
 
   React.useEffect(() => {
-    if (!destination) {
-      setData(null);
-      setLoading(false);
-      return;
-    }
     let cancelled = false;
-    setLoading(true);
-    const nationality = passport || "United States";
-
-    (async () => {
-      try {
-        const { data: resp, error } = await supabase.functions.invoke<HealthResponse>(
-          "health-data",
-          { body: { destination, passport: nationality } },
-        );
-        if (cancelled) return;
-        if (error) setData(null);
-        else setData(resp ?? null);
-      } catch {
-        if (!cancelled) setData(null);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-
+    loadCdc().then((d) => !cancelled && setData(d));
     return () => {
       cancelled = true;
     };
-  }, [destination, passport]);
+  }, []);
 
-  // Pull summary fields, handling both the object shape and the legacy string fallback.
-  const summary = data?.summary;
-  const summaryAsString = asString(summary);
-  const summaryAsObject =
-    summary && typeof summary === "object" && !Array.isArray(summary)
-      ? (summary as HealthSummary)
-      : null;
+  const entry = cc && data ? data.countries[cc] ?? null : null;
+  const yf = entry?.yellowFever ?? null;
 
-  const headlineRaw =
-    summaryAsString
-    ?? asString(summaryAsObject?.health_clearance)
-    ?? asString(data?.status);
+  // CDC phrases entry rules either per-origin ("Direct travel from United
+  // States: …") or for everyone ("Vaccine is required for all arriving travelers").
+  const requiredForUS =
+    !!yf &&
+    (/^Vaccine is required/i.test(yf.entryFromUS ?? "") ||
+      /^Vaccine is required for all/i.test(yf.entryAll ?? ""));
+  const conditional =
+    !!yf &&
+    !requiredForUS &&
+    (!!yf.entryFromRiskCountries || /^Vaccine is required/i.test(yf.entryAll ?? ""));
 
-  const subRaw = asString(summaryAsObject?.key_action);
-  const riskLevel = asString(summaryAsObject?.risk_level)?.toLowerCase();
+  // At-a-glance: headline = is anything required; sub = what to consider.
+  const vaccines = (entry?.travelVaccines ?? []).map((v) => v.replace(/^Hepatitis /, "Hep "));
+  const vaccineLine = vaccines.length
+    ? `Recommended: ${vaccines.slice(0, 2).join(", ")}${vaccines.length > 2 ? ` +${vaccines.length - 2}` : ""}`
+    : "Routine vaccines only";
 
-  const required = data?.required_for_entry;
-  const recommended = data?.recommended;
-  const regional = data?.regional_risks;
-
-  const vaccines = Array.isArray(recommended?.vaccines)
-    ? (recommended.vaccines as unknown[])
-        .map((v) => asString(v))
-        .filter((v): v is string => !!v)
-    : [];
-  const vaccinesValue = vaccines.length > 0 ? vaccines.join(", ") : undefined;
-
-  const requiresCovid =
-    required?.covid_vaccination === true || required?.covid_test === true;
-  const requiresDeclaration = required?.health_declaration_form === true;
-  const requiresQuarantine = required?.quarantine === true;
-
-  const covidValue = required
-    ? requiresCovid ? "Required" : "Not required"
-    : undefined;
-  const declarationValue = required
-    ? requiresDeclaration ? "Required" : "Not required"
+  const malaria = entry?.malaria
+    ? /certain areas|some areas/i.test(entry.malaria)
+      ? "Pills advised in some areas"
+      : "Pills advised"
     : undefined;
 
-  const regionalRiskValue =
-    asString(regional?.malaria_risk_areas)
-    ?? asString(regional?.mosquito_borne_illness)
-    ?? asString(regional?.other_advisories);
+  const kind: StatusKind = !entry
+    ? "note"
+    : requiredForUS
+      ? "attention"
+      : entry.malaria
+        ? "note"
+        : "cleared";
 
-  const detailRows: MustKnowDetailRow[] = [
-    { label: "Recommended vaccines", value: asString(vaccinesValue) },
-    { label: "Health declaration", value: asString(declarationValue) },
-    { label: "COVID entry rules", value: asString(covidValue) },
-    { label: "Regional risk", value: asString(regionalRiskValue) },
-  ];
+  const headline = domestic
+    ? "Domestic trip"
+    : !data
+    ? null
+    : !entry
+      ? "Not listed by CDC"
+      : requiredForUS
+        ? "Yellow fever shot required"
+        : "No vaccines required";
 
-  const sourceStr = asString(data?.source);
-  const lastUpdatedStr = asString(data?.last_updated);
-  const footnoteRaw =
-    sourceStr && lastUpdatedStr
-      ? `Source: ${sourceStr} · ${lastUpdatedStr}`
-      : sourceStr
-        ? `Source: ${sourceStr}`
-        : undefined;
+  const sub = domestic
+    ? "No entry health requirements"
+    : entry
+      ? vaccineLine : data ? "Check CDC Travelers' Health before you go" : undefined;
 
-  const kind: StatusKind = deriveKind({
-    riskLevel,
-    requiresCovid,
-    requiresDeclaration,
-    requiresQuarantine,
-    loading,
-  });
+  const retrieved = data
+    ? new Date(data._meta.retrieved + "T00:00:00").toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
+    : null;
 
   return (
     <MustKnowCard
-      kind={kind}
+      kind={domestic ? "cleared" : kind}
       label="Health"
-      headline={asString(loading && !headlineRaw ? null : headlineRaw)}
-      sub={asString(subRaw)}
-      details={detailRows}
-      footnote={asString(footnoteRaw) ?? "Source: WHO + CDC"}
+      headline={headline}
+      sub={sub}
+      details={[
+        ...(vaccines.length > 2 ? [{ label: "All recommended", value: vaccines.join(", ") }] : []),
+        { label: "Malaria", value: malaria },
+        ...(conditional ? [{ label: "Yellow fever", value: "Only if arriving from a risk country" }] : []),
+      ]}
+      footnote={
+        entry ? (
+          <>
+            <a href={entry.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
+              CDC Travelers' Health ↗
+            </a>
+            {retrieved && ` · checked ${retrieved}`}
+          </>
+        ) : undefined
+      }
       isLast={isLast}
     />
   );
-}
-
-function deriveKind(args: {
-  riskLevel: string | undefined;
-  requiresCovid: boolean;
-  requiresDeclaration: boolean;
-  requiresQuarantine: boolean;
-  loading: boolean;
-}): StatusKind {
-  if (args.loading) return "note";
-  if (args.requiresQuarantine) return "attention";
-  if (args.requiresCovid || args.requiresDeclaration) return "attention";
-  if (args.riskLevel === "high" || args.riskLevel === "elevated") return "attention";
-  if (args.riskLevel === "moderate" || args.riskLevel === "medium") return "note";
-  if (args.riskLevel === "low" || args.riskLevel === "none" || args.riskLevel === "minimal") {
-    return "cleared";
-  }
-  return "note";
 }

@@ -3,6 +3,9 @@ import { ArrowUp } from 'lucide-react';
 import { SelectedPlace } from '@/types/place';
 import { InsightsProvider } from '@/contexts/InsightsContext';
 import { useTravisInsights } from '@/hooks/useTravisInsights';
+import { useVerifiedTripFacts } from '@/hooks/useVerifiedTripFacts';
+import { entryVerdict } from '@/lib/entryVerdict';
+import { originLabel, passportLabel } from '@/lib/origins';
 import { useTravelContext } from '@/contexts/TravelContext';
 import { Topbar } from '@/components/travis/Topbar';
 import { ContextPicker } from '@/components/travis/ContextPicker';
@@ -35,16 +38,20 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   const countryName = destinationParts.length > 1 ? destinationParts[destinationParts.length - 1] : null;
   const countryCode = placeDetails?.country_code?.toUpperCase() || null;
 
-  const passportShort =
-    !passport || passport === 'United States'
-      ? 'US'
-      : passport.toUpperCase().slice(0, 3);
-  const originLabel = origin || 'NYC';
+  const passportShort = passportLabel(passport);
+  const originShort = originLabel(origin);
 
   const destCode = (countryCode ?? destinationName ?? 'DEST').toUpperCase().slice(0, 3);
 
-  // Travis AI insights — still calls @/lib/claude (client-side Anthropic).
-  // Moves to a Supabase Edge Function in step 6.5 so the key isn't bundled.
+  // The AI brief is grounded: it only receives (and may only restate) facts
+  // fetched from trusted sources. It fires once those facts are collected.
+  const { facts, ready: factsReady } = useVerifiedTripFacts({
+    place: placeDetails,
+    checkin: dates.checkin,
+    checkout: dates.checkout,
+    passport,
+  });
+
   const { insights, loading: insightsLoading, error: insightsError } = useTravisInsights({
     destination: {
       city: destinationName,
@@ -53,8 +60,8 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
       lng: placeDetails?.longitude || 0,
     },
     dates: { start: dates.checkin, end: dates.checkout },
-    widgetData: {},
-    enabled: !!destinationName,
+    widgetData: facts ?? {},
+    enabled: !!destinationName && factsReady,
   });
 
   // Scroll-top button — kept from legacy implementation.
@@ -78,7 +85,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
     <InsightsProvider value={{ insights, loading: insightsLoading, error: insightsError }}>
       <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
         <Topbar
-          context={{ clockLocal: localClock(), passport: passportShort, home: originLabel }}
+          context={{ clockLocal: localClock(), passport: passportShort, home: originShort ?? '—' }}
           onContextClick={() => setContextOpen(true)}
         />
 
@@ -87,13 +94,21 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
           country={countryName}
           checkin={dates.checkin}
           checkout={dates.checkout}
-          originCode={originLabel.toUpperCase().slice(0, 3)}
+          originCode={originShort ?? undefined}
           destCode={destCode}
           countryCode={countryCode}
           onNewQuery={onBack}
+          entryBadge={
+            factsReady
+              ? (() => {
+                  const v = entryVerdict(facts?.entry);
+                  return { text: v.badge, ok: !v.actionNeeded };
+                })()
+              : null
+          }
         />
 
-        <BriefBlock insights={insights} loading={insightsLoading} />
+        <BriefBlock insights={insights} loading={insightsLoading} facts={factsReady ? facts : null} />
 
         <main key={widgetKey} className="px-5 md:px-8 pb-16">
           <MustKnowSection

@@ -6,6 +6,8 @@ export interface CountryRef {
   code: string;   // ISO 3166-1 alpha-2 (e.g. "BR")
   name: string;   // Display name (e.g. "Brazil")
   city?: string;  // City from IP geolocation (e.g. "Rio de Janeiro")
+  lat?: number;   // Approximate coordinates from IP geolocation
+  lng?: number;
 }
 
 // Session-level cache — survives re-mounts but not full page reloads
@@ -105,7 +107,9 @@ export const TravelProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const cc2 = data.country_code;
       const name = data.country;
       const city = data.city || undefined;
-      if (cc2 && name) return { code: cc2, name, city };
+      const lat = Number.isFinite(data.latitude) ? data.latitude : undefined;
+      const lng = Number.isFinite(data.longitude) ? data.longitude : undefined;
+      if (cc2 && name) return { code: cc2, name, city, lat, lng };
       return null;
     };
 
@@ -122,7 +126,9 @@ export const TravelProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const cc2 = data.country_code;
       const name = data.country_name;
       const city = data.city || undefined;
-      if (cc2 && name) return { code: cc2, name, city };
+      const lat = Number.isFinite(data.latitude) ? data.latitude : undefined;
+      const lng = Number.isFinite(data.longitude) ? data.longitude : undefined;
+      if (cc2 && name) return { code: cc2, name, city, lat, lng };
       return null;
     };
 

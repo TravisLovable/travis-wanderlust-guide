@@ -1,8 +1,9 @@
 import * as React from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { MustKnowCard } from "./MustKnowCard";
+import { entryVerdict, shortPassportRule } from "@/lib/entryVerdict";
+import { toCountryCode } from "@/lib/countryCodes";
 import type { SelectedPlace } from "@/types/place";
-import type { StatusKind } from "../StatusPip";
 
 type EntryCardProps = {
   placeDetails: SelectedPlace | null;
@@ -94,54 +95,49 @@ export function EntryCard({ placeDetails, passport, isLast }: EntryCardProps) {
   const visa = resp?.data ?? null;
   const official = resp?.officialSource ?? null;
 
-  const kind = deriveKind(visa);
-  const headline = loading ? null : (visa?.statusLabel ?? null);
-  const sub = visa?.maxStayDays != null ? `Up to ${visa.maxStayDays} days` : null;
+  // Headline answers "do I need a visa?" in plain words; details stay ≤3 rows.
+  const domestic =
+    !!placeDetails?.country_code &&
+    toCountryCode(passport || "US") === placeDetails.country_code.toUpperCase();
+  const verdict = entryVerdict(domestic ? { status: "green", statusLabel: "Domestic trip" } : visa);
+  const applyLink = verdict.actionNeeded ? visa?.evisaLink ?? null : null;
 
   return (
     <MustKnowCard
-      kind={kind}
+      kind={loading ? "note" : verdict.kind}
       label="Entry"
-      headline={headline}
-      sub={sub}
+      headline={loading ? null : verdict.headline}
+      sub={loading ? undefined : verdict.sub || undefined}
       details={[
-        { label: "Passport validity", value: visa?.passportValidity ?? undefined },
-        { label: "Registration", value: visa?.registrationNote ?? undefined },
+        {
+          label: "Apply",
+          value: applyLink ? <ExtLink href={applyLink}>Apply online ↗</ExtLink> : undefined,
+        },
+        { label: "Passport", value: domestic ? undefined : shortPassportRule(visa?.passportValidity) ?? undefined },
+        { label: "Arrival form", value: domestic ? undefined : visa?.registrationNote ?? undefined },
         {
           label: "Official",
-          value: official ? (
-            <ExtLink href={official.url} title={official.notes ?? official.label}>
-              Verify ↗
-            </ExtLink>
-          ) : undefined,
+          value:
+            !domestic && !applyLink && official ? (
+              <ExtLink href={official.url} title={official.notes ?? official.label}>
+                Verify ↗
+              </ExtLink>
+            ) : undefined,
         },
       ]}
-      footnote={deriveFootnote(visa)}
+      footnote={domestic ? undefined : deriveFootnote(visa)}
       isLast={isLast}
     />
   );
 }
 
-function deriveKind(visa: VisaData | null): StatusKind {
-  if (!visa) return "note";
-  switch (visa.status) {
-    case "green":
-      return "cleared"; // visa-free
-    case "blue":
-      return "note"; // eVisa
-    case "yellow":
-      return "note"; // eTA / visa-on-arrival
-    case "red":
-      return "attention"; // visa required — action needed
-    default:
-      return "note";
-  }
-}
-
 function deriveFootnote(visa: VisaData | null): React.ReactNode {
   if (!visa?.source) return null;
-  const synced = visa.syncedAt ? ` · synced ${formatRelative(visa.syncedAt)}` : "";
-  return `${visa.source}${synced}`;
+  // Provider is "Travel Buddy AI" by name, but this is its visa database, not
+  // model output — label it plainly so it isn't mistaken for AI text.
+  const name = /travel buddy/i.test(visa.source) ? "Travel Buddy visa data" : visa.source;
+  const synced = visa.syncedAt ? ` · updated ${formatRelative(visa.syncedAt)}` : "";
+  return `Source: ${name}${synced}`;
 }
 
 function ExtLink({

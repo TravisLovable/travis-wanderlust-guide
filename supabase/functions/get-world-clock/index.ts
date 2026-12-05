@@ -179,12 +179,10 @@ serve(async (req) => {
     const result = {
       origin: originTime,
       destination: destinationTime,
-      timeDifferenceHours: Math.round(diffHours),
-      timeDifferenceText: diffHours === 0
-        ? 'Same time'
-        : diffHours > 0
-          ? `${Math.abs(Math.round(diffHours))}h behind`
-          : `${Math.abs(Math.round(diffHours))}h ahead`
+      // Positive diff = destination clock is AHEAD of origin. Keep fractional
+      // hours (India +5:30, Nepal +5:45) instead of rounding them away.
+      timeDifferenceHours: Math.round(diffHours * 100) / 100,
+      timeDifferenceText: formatDiff(Math.round(diffHours * 60))
     }
 
     console.log('World clock data fetched successfully:', result)
@@ -209,3 +207,12 @@ serve(async (req) => {
     )
   }
 })
+
+function formatDiff(minutes: number): string {
+  if (minutes === 0) return 'Same time'
+  const abs = Math.abs(minutes)
+  const h = Math.floor(abs / 60)
+  const m = abs % 60
+  const span = m ? (h ? `${h}h ${m}m` : `${m}m`) : `${h}h`
+  return `${span} ${minutes > 0 ? 'ahead' : 'behind'}`
+}

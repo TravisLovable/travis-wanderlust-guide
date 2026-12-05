@@ -35,6 +35,7 @@ function normalize(raw: unknown): TravisInsights {
   const r = (raw ?? {}) as Record<string, unknown>;
   return {
     greeting: asString(r.greeting),
+    summary: asString(r.summary),
     weather: asString(r.weather),
     localTime: asString(r.localTime),
     waterSafety: asString(r.waterSafety),
@@ -96,6 +97,8 @@ export function useTravisInsights({
                 firstName,
                 originCity,
                 originCountry,
+                // Traveler's local hour, so the greeting matches their clock (not the server's).
+                localHour: new Date().getHours(),
               },
               widgetData,
             }),

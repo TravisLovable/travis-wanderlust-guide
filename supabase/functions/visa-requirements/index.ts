@@ -13,13 +13,54 @@
 // unreachable OpenAI streaming path are all gone. Cache miss -> 200 with
 // data:null (UI shows "—"); only a real DB error returns 500.
 //
+// Cache misses / rows older than 7 days are filled on demand from Travel Buddy
+// (any passport × destination), then cached.
+//
 // Input body: { destinationCountryCode?, userNationality?, destination? }
 //   destinationCountryCode  ISO 3166-1 alpha-2 (preferred; EntryCard sends this)
-//   userNationality         ISO alpha-2 origin; defaults "US" (US-only for now)
+//   userNationality         passport: ISO alpha-2 or English country name;
+//                           missing → "US", unrecognised → no data (never guessed)
 //   destination             legacy free-text ("Paris, France") — resolved to a
 //                           code via NAME_TO_ISO2 for the deploy window only.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.54.0"
+import { fetchPair, mapResponse, toRow } from "../_shared/travelBuddy.ts"
+
+// Cache rows older than this are refreshed from Travel Buddy on read.
+const STALE_MS = 7 * 24 * 60 * 60 * 1000
+
+// ISO 3166-1 alpha-2 ⇄ English name, from the runtime's CLDR data (current
+// codes only — retired aliases like DD/YU/ZR are skipped).
+const REGION_NAMES = new Intl.DisplayNames(['en'], { type: 'region' })
+const NAME_TO_CODE = new Map<string, string>()
+const VALID_CODES = new Set<string>()
+{
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  for (const a of A) for (const b of A) {
+    const c = a + b
+    let n: string | undefined
+    try { n = REGION_NAMES.of(c) } catch { continue }
+    if (!n || n === c) continue
+    try { if (new Intl.Locale('und-' + c).maximize().region !== c) continue } catch { continue }
+    VALID_CODES.add(c)
+    NAME_TO_CODE.set(normName(n), c)
+  }
+  for (const [n, c] of Object.entries({ 'united states of america': 'US', usa: 'US', uk: 'GB', 'great britain': 'GB', 'south korea': 'KR', 'north korea': 'KP', russia: 'RU', 'czech republic': 'CZ', 'ivory coast': 'CI', turkey: 'TR', 'the bahamas': 'BS', 'the gambia': 'GM', burma: 'MM' })) {
+    NAME_TO_CODE.set(normName(n), c)
+  }
+}
+function normName(s: string) {
+  return s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z]/g, '')
+}
+
+/** Passport → ISO code. Missing → 'US' (legacy default); unrecognised → null (never guess). */
+function resolveOrigin(raw: unknown): string | null {
+  if (raw == null || (typeof raw === 'string' && !raw.trim())) return 'US'
+  if (typeof raw !== 'string') return null
+  const t = raw.trim()
+  if (/^[A-Za-z]{2}$/.test(t)) return VALID_CODES.has(t.toUpperCase()) ? t.toUpperCase() : null
+  return NAME_TO_CODE.get(normName(t)) ?? null
+}
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -75,14 +116,13 @@ Deno.serve(async (req: Request) => {
 
   const body = await req.json().catch(() => ({} as any))
 
-  const originRaw = body?.userNationality
-  const origin = (typeof originRaw === 'string' && /^[A-Za-z]{2}$/.test(originRaw.trim()))
-    ? originRaw.trim().toUpperCase()
-    : 'US'
+  // Previously any non-code passport ("United Kingdom") silently became 'US',
+  // showing US rules to non-US travelers. Names are now resolved; unknown → null.
+  const origin = resolveOrigin(body?.userNationality)
   const dest = resolveDestCode(body)
 
-  // Can't resolve a destination country -> nothing to look up. Honest empty.
-  if (!dest) {
+  // Can't resolve a destination or passport -> nothing to look up. Honest empty.
+  if (!dest || !origin || !VALID_CODES.has(dest)) {
     return json({ originCountryCode: origin, destinationCountryCode: null, data: null, officialSource: null })
   }
 
@@ -112,8 +152,33 @@ Deno.serve(async (req: Request) => {
   if (cacheRes.error) return json({ error: `visa cache lookup failed: ${cacheRes.error.message}` }, 500)
   if (srcRes.error) return json({ error: `official source lookup failed: ${srcRes.error.message}` }, 500)
 
-  const c = cacheRes.data
+  let c = cacheRes.data
   const s = srcRes.data
+
+  // On-demand fill: cache miss (any passport/destination pair) or stale row →
+  // fetch from Travel Buddy, cache it, serve it. Failures fall back to whatever
+  // the cache had (possibly nothing) — never to invented data.
+  const stale = c?.synced_at ? Date.now() - new Date(c.synced_at).getTime() > STALE_MS : false
+  const tbKey = Deno.env.get('TRAVELBUDDY_RAPIDAPI_KEY')
+  if ((!c || stale) && tbKey && origin !== dest) {
+    try {
+      const r = await fetchPair(tbKey, origin, dest)
+      const m = r.ok && r.parsed ? mapResponse(r.parsed) : null
+      if (m && m.status_label && m.status !== 'unknown') {
+        const row = toRow(origin, dest, m)
+        const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+        const { error: upErr } = await admin
+          .from('visa_requirements')
+          .upsert(row, { onConflict: 'origin_country_code,destination_country_code' })
+        if (upErr) console.error('[visa-requirements] cache write failed:', upErr.message)
+        c = row
+      } else {
+        console.error('[visa-requirements] Travel Buddy miss', origin, dest, r.status)
+      }
+    } catch (e) {
+      console.error('[visa-requirements] Travel Buddy error', origin, dest, String(e))
+    }
+  }
 
   return json({
     originCountryCode: origin,

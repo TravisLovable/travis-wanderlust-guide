@@ -39,6 +39,26 @@ async function fetchYear(year: number, cc: string): Promise<NagerHoliday[]> {
   }
 }
 
+let coverage: Promise<Set<string> | null> | null = null;
+
+/**
+ * Does Nager.Date publish holidays for this country? An unsupported country
+ * must read as "no data", never as "no holidays" (e.g. TH, AE, IN, NP).
+ * Returns null when the coverage list itself can't be fetched (unknown).
+ */
+export async function nagerCovers(countryCode: string): Promise<boolean | null> {
+  coverage ??= fetch("https://date.nager.at/api/v3/AvailableCountries", { signal: AbortSignal.timeout(8000) })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => (Array.isArray(d) ? new Set(d.map((x: { countryCode: string }) => x.countryCode)) : null))
+    .catch(() => null);
+  const set = await coverage;
+  if (!set) {
+    coverage = null; // retry next time
+    return null;
+  }
+  return set.has(countryCode.trim().toUpperCase());
+}
+
 export const nagerHolidaysProvider: EventProvider = {
   name: "Nager.Date",
 

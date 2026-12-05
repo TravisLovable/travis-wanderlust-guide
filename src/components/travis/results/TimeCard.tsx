@@ -2,6 +2,7 @@ import * as React from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { MustKnowCard } from "./MustKnowCard";
 import type { SelectedPlace } from "@/types/place";
+import { tzOffsetMinutes } from "@/hooks/useVerifiedTripFacts";
 
 type TimeCardProps = {
   placeDetails: SelectedPlace | null;
@@ -18,32 +19,23 @@ interface AstronomyData {
   timezone?: string | null;
 }
 
-interface WorldClockData {
-  origin?: { time?: string; time12?: string; abbreviation?: string };
-  destination?: { time?: string; time12?: string; abbreviation?: string };
-  timeDifferenceHours?: number;
-  timeDifferenceText?: string;
-}
 
 /**
  * Time cell of the Must Know strip.
  *
- * Two-stage fetch matching the legacy TimeZoneContainer pattern:
- *   1. `get-astronomy` (provides accurate IANA timezone for the destination)
- *   2. `get-world-clock` (uses the timezone to compute local time + diff)
+ * `get-astronomy` provides the destination's IANA timezone plus sun/moon data;
+ * local time and the difference are then computed on-device from tz data.
  *
- * If either fetch fails, the partial fields render and missing rows fall
+ * If the fetch fails, the partial fields render and missing rows fall
  * back to "—". We never mock.
  */
 export function TimeCard({ placeDetails, isLast }: TimeCardProps) {
   const [astro, setAstro] = React.useState<AstronomyData | null>(null);
-  const [clock, setClock] = React.useState<WorldClockData | null>(null);
   const [loading, setLoading] = React.useState(false);
 
   React.useEffect(() => {
     if (!placeDetails) {
       setAstro(null);
-      setClock(null);
       setLoading(false);
       return;
     }
@@ -60,30 +52,9 @@ export function TimeCard({ placeDetails, isLast }: TimeCardProps) {
             },
           });
         if (cancelled) return;
-        const astroData = astroErr ? null : astroResp ?? null;
-        setAstro(astroData);
-
-        const tz = astroData?.timezone;
-        if (tz) {
-          const originTimeZone =
-            Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-          const { data: clockResp, error: clockErr } =
-            await supabase.functions.invoke<WorldClockData>("get-world-clock", {
-              body: {
-                originTimeZone,
-                destinationTimeZone: tz,
-              },
-            });
-          if (cancelled) return;
-          setClock(clockErr ? null : clockResp ?? null);
-        } else {
-          setClock(null);
-        }
+        setAstro(astroErr ? null : astroResp ?? null);
       } catch {
-        if (!cancelled) {
-          setAstro(null);
-          setClock(null);
-        }
+        if (!cancelled) setAstro(null);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -94,8 +65,17 @@ export function TimeCard({ placeDetails, isLast }: TimeCardProps) {
     };
   }, [placeDetails]);
 
-  const diff = clock?.timeDifferenceText;
-  const tzShort = clock?.destination?.abbreviation;
+  // Difference and local time are computed on-device from IANA tz data
+  // (handles :30/:45 zones and DST); the clock re-renders every 30s.
+  const tz = astro?.timezone ?? null;
+  const [now, setNow] = React.useState(() => new Date());
+  React.useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const destOff = tz ? tzOffsetMinutes(tz, now) : null;
+  const diff = destOff == null ? null : formatDiff(destOff - -now.getTimezoneOffset());
+  const localNow = tz ? formatLocal(now, tz) : null;
   const utcOffset = astro?.timezone ? deriveUTCOffset(astro.timezone) : null;
 
   const headline = loading
@@ -104,26 +84,39 @@ export function TimeCard({ placeDetails, isLast }: TimeCardProps) {
       ? diff
       : null;
 
-  const sub = tzShort && utcOffset ? `${tzShort} · ${utcOffset}` : tzShort || undefined;
+  const sub = localNow ? `It's ${localNow} there` : undefined;
+  const daylight =
+    astro?.sunrise && astro?.sunset ? `${astro.sunrise} – ${astro.sunset}` : undefined;
 
   return (
     <MustKnowCard
-      kind="note"
+      kind={diff === "Same time" ? "cleared" : "note"}
       label="Time"
       headline={headline}
       sub={sub}
-      details={[
-        { label: "Local now", value: clock?.destination?.time12 ?? clock?.destination?.time },
-        { label: "Sunrise", value: astro?.sunrise },
-        { label: "Sunset", value: astro?.sunset },
-        { label: "Moon phase", value: astro?.moonPhase },
-      ]}
-      footnote={
-        astro?.timezone ? `Timezone ${astro.timezone}` : undefined
-      }
+      details={[{ label: "Daylight", value: daylight }]}
+      footnote={tz ? `${tz.replace(/_/g, " ")}${utcOffset ? ` · ${utcOffset}` : ""}` : undefined}
       isLast={isLast}
     />
   );
+}
+
+/** Minutes the destination is ahead (+) or behind (−) the traveler's device clock. */
+function formatDiff(minutes: number): string {
+  if (minutes === 0) return "Same time";
+  const abs = Math.abs(minutes);
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
+  const span = m ? (h ? `${h}h ${m}m` : `${m}m`) : `${h}h`;
+  return `${span} ${minutes > 0 ? "ahead" : "behind"}`;
+}
+
+function formatLocal(at: Date, timeZone: string): string | null {
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit", hour12: true }).format(at);
+  } catch {
+    return null;
+  }
 }
 
 function deriveUTCOffset(tz: string): string | null {

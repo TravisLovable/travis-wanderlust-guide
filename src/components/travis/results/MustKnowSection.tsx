@@ -1,6 +1,8 @@
 import * as React from "react";
 import { SectionHeader } from "./SectionHeader";
 import { SectionErrorBoundary } from "./SectionErrorBoundary";
+import { SHOW_CARD } from "@/config/cardSources";
+import { toCountryCode } from "@/lib/countryCodes";
 import { EntryCard } from "./EntryCard";
 import { HealthCard } from "./HealthCard";
 import { WeatherCard } from "./WeatherCard";
@@ -35,9 +37,12 @@ type MustKnowSectionProps = {
  */
 export function MustKnowSection({
   placeDetails,
-  destination,
+  dates,
   passport,
 }: MustKnowSectionProps) {
+  const domestic =
+    !!placeDetails?.country_code &&
+    toCountryCode(passport || "US") === placeDetails.country_code.toUpperCase();
   return (
     <>
       <SectionHeader
@@ -48,7 +53,7 @@ export function MustKnowSection({
       <SectionErrorBoundary label="Must Know">
         <div className="max-w-[1180px] mx-auto w-full px-5 md:px-0">
           <div
-            className="overflow-hidden grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4"
+            className={`overflow-hidden grid grid-cols-1 md:grid-cols-2 ${SHOW_CARD.health ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}
             style={{
               border: "1px solid var(--hair-strong)",
               borderRadius: 6,
@@ -56,8 +61,8 @@ export function MustKnowSection({
             }}
           >
             <EntryCard placeDetails={placeDetails} passport={passport} />
-            <HealthCard destination={destination} passport={passport} />
-            <WeatherCard placeDetails={placeDetails} />
+            {SHOW_CARD.health && <HealthCard placeDetails={placeDetails} domestic={domestic} />}
+            <WeatherCard placeDetails={placeDetails} dates={dates} />
             <TimeCard placeDetails={placeDetails} isLast />
           </div>
         </div>

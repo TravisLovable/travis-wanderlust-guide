@@ -97,14 +97,15 @@ const UVIndexCard: React.FC<UVIndexCardProps> = ({ placeDetails }) => {
   const nowIndex = hasNow ? Math.round(nowVal as number) : null;
   const maxIndex = hasMax ? Math.round(maxVal as number) : null;
 
-  // Headline reflects the current hour; if that one hour is unavailable but the
-  // day's peak is known, fall back to the peak rather than showing nothing.
-  const displayIndex = nowIndex ?? maxIndex;
+  // Headline = the day's PEAK (what matters for sun protection). The current
+  // hour is 0 all night, which made the card read "Low" for strong-sun places.
+  const displayIndex = maxIndex ?? nowIndex;
   const band = displayIndex != null ? uvBand(displayIndex) : null;
   const maxBand = maxIndex != null ? uvBand(maxIndex) : null;
 
-  const dailyMax =
-    maxIndex != null && maxBand ? `${maxIndex} · ${maxBand.label}` : undefined;
+  const nowBand = nowIndex != null ? uvBand(nowIndex) : null;
+  const rightNow =
+    nowIndex != null && nowBand ? `${nowIndex} · ${nowBand.label}` : undefined;
   const guidance = maxBand
     ? RECOMMENDATIONS[maxBand.label]
     : band
@@ -201,7 +202,8 @@ const UVIndexCard: React.FC<UVIndexCardProps> = ({ placeDetails }) => {
               })}
             </div>
 
-            <KeyValueRow label="Daily max" value={asString(dailyMax)} />
+            <KeyValueRow label="Peak" value="Today, around midday" mono={false} />
+            <KeyValueRow label="Right now" value={asString(rightNow)} />
             <KeyValueRow
               label="Guidance"
               value={asString(guidance)}
