@@ -1,6 +1,7 @@
 import * as React from "react";
 import { SectionHeader } from "./SectionHeader";
 import { SectionErrorBoundary } from "./SectionErrorBoundary";
+import { SHOW_CARD } from "@/config/cardSources";
 import { CulturalPostureCard } from "./CulturalPostureCard";
 import { EventsCard } from "./EventsCard";
 import { InsiderCard } from "./InsiderCard";
@@ -38,14 +39,22 @@ export function ContextSection({
       />
       <SectionErrorBoundary label="Context">
         <div className="max-w-[1180px] mx-auto w-full px-5 md:px-0">
-          <div className="grid grid-cols-1 md:grid-cols-[1.2fr_1fr_1fr] gap-4">
-            <CulturalPostureCard destination={destination} />
+          <div
+            className={`grid grid-cols-1 gap-4 ${
+              SHOW_CARD.insider && SHOW_CARD.culture
+                ? "md:grid-cols-[1.2fr_1fr_1fr]"
+                : SHOW_CARD.insider || SHOW_CARD.culture
+                  ? "md:grid-cols-2"
+                  : ""
+            }`}
+          >
+            {SHOW_CARD.culture && <CulturalPostureCard destination={destination} />}
             <EventsCard
               placeDetails={placeDetails}
               dates={dates}
               destination={destination}
             />
-            <InsiderCard insights={insights} loading={insightsLoading} />
+            {SHOW_CARD.insider && <InsiderCard insights={insights} loading={insightsLoading} />}
           </div>
         </div>
       </SectionErrorBoundary>

@@ -19,6 +19,8 @@ type ResultsHeaderProps = {
   countryCode?: string | null;
   /** Click handler for the "← New query" pill. */
   onNewQuery: () => void;
+  /** Entry verdict badge (same source as the Entry card). Hidden while unknown. */
+  entryBadge?: { text: string; ok: boolean } | null;
 };
 
 export function ResultsHeader({
@@ -30,6 +32,7 @@ export function ResultsHeader({
   destCode,
   countryCode,
   onNewQuery,
+  entryBadge,
 }: ResultsHeaderProps) {
   const start = toDate(checkin);
   const end = toDate(checkout);
@@ -71,25 +74,27 @@ export function ResultsHeader({
                 <ChevronLeftIcon width={11} height={11} />
                 New query
               </button>
-              <span
-                className="font-travis-mono uppercase inline-flex items-center gap-2"
-                style={{
-                  fontSize: 9,
-                  letterSpacing: "0.16em",
-                  color: "var(--signal-ok)",
-                }}
-              >
+              {entryBadge && (
                 <span
-                  aria-hidden
+                  className="font-travis-mono uppercase inline-flex items-center gap-2"
                   style={{
-                    display: "inline-block",
-                    width: 6,
-                    height: 6,
-                    background: "var(--signal-ok)",
+                    fontSize: 9,
+                    letterSpacing: "0.16em",
+                    color: entryBadge.ok ? "var(--signal-ok)" : "var(--signal-warn)",
                   }}
-                />
-                Cleared for departure
-              </span>
+                >
+                  <span
+                    aria-hidden
+                    style={{
+                      display: "inline-block",
+                      width: 6,
+                      height: 6,
+                      background: entryBadge.ok ? "var(--signal-ok)" : "var(--signal-warn)",
+                    }}
+                  />
+                  {entryBadge.text}
+                </span>
+              )}
             </div>
 
             <h1

@@ -57,6 +57,11 @@ export function MustKnowCard({
   headerAction,
   isLast = false,
 }: MustKnowCardProps) {
+  // Rows with no value are dropped, not shown as "—": these cards are meant to
+  // be read at a glance, so every visible line must carry information.
+  const rows = details.filter(
+    (r) => r.value !== null && r.value !== undefined && r.value !== "",
+  );
   const hasHeadline =
     headline !== null && headline !== undefined && headline !== "";
   const headlineColor =
@@ -134,17 +139,19 @@ export function MustKnowCard({
       </div>
 
       {/* Detail rows + footnote */}
-      <div className="flex-1" style={{ padding: "16px 22px 18px" }}>
-        <div className="grid" style={{ gap: 0 }}>
-          {details.map((row, i) => (
-            <KeyValueRow
-              key={i}
-              label={row.label}
-              value={row.value}
-              noBorder={i === details.length - 1}
-            />
-          ))}
-        </div>
+      <div className="flex-1" style={{ padding: rows.length ? "16px 22px 18px" : "0 22px 18px" }}>
+        {rows.length > 0 && (
+          <div className="grid" style={{ gap: 0 }}>
+            {rows.map((row, i) => (
+              <KeyValueRow
+                key={i}
+                label={row.label}
+                value={row.value}
+                noBorder={i === rows.length - 1}
+              />
+            ))}
+          </div>
+        )}
         {footnote && (
           <div
             className="font-travis-mono"

@@ -36,7 +36,7 @@ YOU SOUND LIKE:
 interface InsightRequestBody {
   destination?: { city?: string; country?: string; lat?: number; lng?: number };
   dates?: { start?: string; end?: string };
-  user?: { firstName?: string; originCity?: string; originCountry?: string };
+  user?: { firstName?: string; originCity?: string; originCountry?: string; localHour?: number };
   widgetData?: Record<string, unknown>;
 }
 
@@ -72,11 +72,78 @@ serve(async (req) => {
     const startDate = dates?.start ?? "";
     const endDate = dates?.end ?? "";
 
-    const currentHour = new Date().getHours();
+    // Prefer the traveler's own clock; the server runs on UTC.
+    const currentHour =
+      typeof user?.localHour === "number" && user.localHour >= 0 && user.localHour < 24
+        ? user.localHour
+        : new Date().getHours();
+    // Grounded mode: the app sends facts from trusted sources and the brief may
+    // only restate / interpret those. Older clients (no flag) keep the legacy prompt.
+    const grounded = (widgetData as { _grounded?: unknown })._grounded === true;
     const timeOfDay =
       currentHour < 12 ? "Morning" : currentHour < 17 ? "Afternoon" : "Evening";
 
-    const userPrompt = `
+    const groundedPrompt = `
+CONTEXT:
+- User: ${firstName}
+- Origin: ${originCity}, ${originCountry}
+- Destination: ${destination.city}, ${destination.country ?? ""}
+- Dates: ${startDate} to ${endDate}
+
+VERIFIED DATA (from trusted sources — the ONLY facts you may use):
+${JSON.stringify(widgetData, null, 2)}
+
+FIELD NOTES:
+- time.hoursVsTravelerNow: positive = destination clock is AHEAD of the traveler, negative = behind.
+- entry: null means no verified entry rule exists for this passport/destination.
+- weather.tripDaysInForecast is empty when the trip is beyond the forecast window.
+
+HARD RULES:
+- Every factual claim must come from VERIFIED DATA. Do not add facts from memory:
+  no visa/permit/ETA rules, stay lengths, vaccine or health requirements, safety
+  claims, prices, phone numbers, apps, transport options, or exchange-rate advice
+  that are not in the data.
+- If the data for a field is null or missing, set that field to null.
+- Never contradict the data. Interpretation is fine ("pack layers" from a forecast).
+- If weather.tripStartsBeyondForecast is true, say the trip is beyond the forecast
+  window; do not present current conditions as a seasonal or monthly average.
+- Power: name the plug types and voltage. Do not say a voltage converter is needed;
+  say to check the device's voltage label (most chargers are dual-voltage).
+- healthEntry, pharmacyIntel, transportation, culturalInsights, localEvents,
+  uvIndex: always null for now.
+- insiderAsides: always [].
+
+TASK:
+- summary: ONE sentence, max 18 words, plain words. The single thing that most
+  affects this trip (an entry action, a holiday closure, rough weather). Do not list
+  numbers the app already shows (temperatures, exchange rate, time difference).
+  No metaphors, no filler, no guesses about mood, crowds or atmosphere.
+  If entry requires any action (visa, eVisa, ETA/eTA, visa on arrival), the summary
+  MUST lead with that action. Only mention holidays whose date is within the trip.
+- For weather, localTime, waterSafety, powerAdapter, currency, visa, localHolidays:
+  one line (max 14 words) when the data supports it, else null.
+
+RESPONSE FORMAT (JSON only, no markdown, no code blocks):
+{
+  "greeting": "${timeOfDay}, ${firstName}.",
+  "summary": "string",
+  "weather": "string or null",
+  "localTime": "string or null",
+  "waterSafety": "string or null",
+  "uvIndex": null,
+  "pharmacyIntel": null,
+  "powerAdapter": "string or null",
+  "currency": "string or null",
+  "visa": "string or null",
+  "healthEntry": null,
+  "transportation": null,
+  "localHolidays": "string or null",
+  "localEvents": null,
+  "culturalInsights": null,
+  "insiderAsides": []
+}`;
+
+    const legacyPrompt = `
 CONTEXT:
 - User: ${firstName}
 - Origin: ${originCity}, ${originCountry}
@@ -140,7 +207,7 @@ RESPONSE FORMAT (JSON only, no markdown, no code blocks):
       body: JSON.stringify({
         model: ANTHROPIC_MODEL,
         max_tokens: 700,
-        temperature: 0.7,
+        temperature: grounded ? 0.3 : 0.7,
         system: [
           {
             type: "text",
@@ -148,7 +215,7 @@ RESPONSE FORMAT (JSON only, no markdown, no code blocks):
             cache_control: { type: "ephemeral" },
           },
         ],
-        messages: [{ role: "user", content: userPrompt }],
+        messages: [{ role: "user", content: grounded ? groundedPrompt : legacyPrompt }],
       }),
     });
 
@@ -186,6 +253,16 @@ RESPONSE FORMAT (JSON only, no markdown, no code blocks):
         JSON.stringify({ error: "AI returned malformed JSON" }),
         { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
+    }
+
+    // Defense in depth: in grounded mode, topics with no trusted source are
+    // never returned, whatever the model produced.
+    if (grounded && parsed && typeof parsed === "object") {
+      const out = parsed as Record<string, unknown>;
+      for (const k of ["healthEntry", "pharmacyIntel", "transportation", "culturalInsights", "localEvents", "uvIndex"]) {
+        out[k] = null;
+      }
+      out.insiderAsides = [];
     }
 
     console.log(

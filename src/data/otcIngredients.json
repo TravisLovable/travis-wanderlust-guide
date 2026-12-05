@@ -1,0 +1,83 @@
+{
+ "_meta": {
+  "source": "RxNorm \u2014 U.S. National Library of Medicine (brand \u2192 ingredient)",
+  "sourceUrl": "https://mor.nlm.nih.gov/RxNav/",
+  "retrieved": "2026-12-04",
+  "innNote": "International (WHO INN) name shown where it differs from the US name.",
+  "build": "scripts/build-otc-ingredients.py"
+ },
+ "brands": [
+  {
+   "brand": "Tylenol",
+   "rxcui": "202433",
+   "ingredient": "acetaminophen",
+   "internationalName": "paracetamol"
+  },
+  {
+   "brand": "Advil",
+   "rxcui": "153010",
+   "ingredient": "ibuprofen",
+   "internationalName": null
+  },
+  {
+   "brand": "Aleve",
+   "rxcui": "215101",
+   "ingredient": "naproxen",
+   "internationalName": null
+  },
+  {
+   "brand": "Benadryl",
+   "rxcui": "203457",
+   "ingredient": "diphenhydramine",
+   "internationalName": null
+  },
+  {
+   "brand": "Zyrtec",
+   "rxcui": "58930",
+   "ingredient": "cetirizine",
+   "internationalName": null
+  },
+  {
+   "brand": "Claritin",
+   "rxcui": "203576",
+   "ingredient": "loratadine",
+   "internationalName": null
+  },
+  {
+   "brand": "Sudafed",
+   "rxcui": "203302",
+   "ingredient": "pseudoephedrine",
+   "internationalName": null
+  },
+  {
+   "brand": "Mucinex",
+   "rxcui": "352777",
+   "ingredient": "guaifenesin",
+   "internationalName": null
+  },
+  {
+   "brand": "Pepto-Bismol",
+   "rxcui": "54536",
+   "ingredient": "bismuth subsalicylate",
+   "internationalName": null
+  },
+  {
+   "brand": "Imodium",
+   "rxcui": "151889",
+   "ingredient": "loperamide",
+   "internationalName": null
+  },
+  {
+   "brand": "Tums",
+   "rxcui": "220508",
+   "ingredient": "calcium carbonate",
+   "internationalName": null
+  },
+  {
+   "brand": "Dramamine",
+   "rxcui": "151666",
+   "ingredient": "dimenhydrinate",
+   "internationalName": null
+  }
+ ]
+}

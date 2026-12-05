@@ -3,12 +3,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import ResultsPage from '@/components/ResultsPage';
 import { Resolve } from '@/components/travis/Resolve';
 import { SelectedPlace } from '@/hooks/useGooglePlaces';
-import { useAuth } from '@/contexts/AuthContext';
+import { useTravelContext } from '@/contexts/TravelContext';
+import { originLabel, originLatLng, passportLabel } from '@/lib/origins';
 
 const SearchResults = () => {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
-    const { userProfile } = useAuth();
+    const travel = useTravelContext();
     const [showLoading, setShowLoading] = useState(false);
     const [placeDetails, setPlaceDetails] = useState<SelectedPlace | null>(null);
     const [dates, setDates] = useState({ checkin: '', checkout: '' });
@@ -83,11 +84,7 @@ const SearchResults = () => {
     }
 
     if (showLoading) {
-        const passportName = userProfile?.country_data?.name;
-        const passportShort =
-            !passportName || passportName === 'United States'
-                ? 'US'
-                : passportName.toUpperCase().slice(0, 3);
+        const passportShort = passportLabel(travel.passport);
         const destCode = (placeDetails.country_code ?? placeDetails.name.slice(0, 3))
             .toUpperCase()
             .slice(0, 3);
@@ -96,7 +93,8 @@ const SearchResults = () => {
                 destination={placeDetails.name}
                 destLatLng={[placeDetails.latitude, placeDetails.longitude]}
                 destCode={destCode}
-                originCode="NYC"
+                originCode={originLabel(travel.origin) ?? undefined}
+                originLatLng={originLatLng(travel.origin, travel.ipDetectedCountry)}
                 checkin={dates.checkin}
                 checkout={dates.checkout}
                 passport={passportShort}

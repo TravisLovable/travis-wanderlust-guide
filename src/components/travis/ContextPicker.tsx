@@ -1,3 +1,4 @@
+import { ORIGINS } from "@/lib/origins";
 import * as React from "react";
 import {
   Dialog,
@@ -49,23 +50,6 @@ const COUNTRIES: Array<{ name: string; code: string; region: string }> = [
   { name: "New Zealand",    code: "NZ", region: "Oceania" },
 ];
 
-const ORIGINS: Array<{ name: string; code: string }> = [
-  { name: "New York",     code: "NYC" },
-  { name: "Los Angeles",  code: "LAX" },
-  { name: "Chicago",      code: "ORD" },
-  { name: "San Francisco", code: "SFO" },
-  { name: "Miami",        code: "MIA" },
-  { name: "Boston",       code: "BOS" },
-  { name: "Seattle",      code: "SEA" },
-  { name: "Austin",       code: "AUS" },
-  { name: "Denver",       code: "DEN" },
-  { name: "Atlanta",      code: "ATL" },
-  { name: "London",       code: "LON" },
-  { name: "Paris",        code: "PAR" },
-  { name: "Tokyo",        code: "TYO" },
-  { name: "Singapore",    code: "SIN" },
-  { name: "Dubai",        code: "DXB" },
-];
 
 type Tab = "passport" | "origin";
 

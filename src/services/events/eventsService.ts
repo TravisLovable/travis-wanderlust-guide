@@ -1,6 +1,7 @@
 import type { EventProvider, EventQuery, TravisEvent } from "./types";
 import { nagerHolidaysProvider } from "./providers/nagerHolidays";
-import { ticketmasterProvider } from "./providers/ticketmaster";
+import { calendarificHolidaysProvider } from "./providers/calendarificHolidays";
+import { predicthqProvider } from "./providers/predicthq";
 
 // The provider-merge orchestrator.
 //
@@ -8,9 +9,13 @@ import { ticketmasterProvider } from "./providers/ticketmaster";
 // normalizes (each provider already returns TravisEvent), dedupes across
 // sources, and ranks chronologically. Adding a source = append to this array.
 
+// Product rule: events are ONLY sporting events and festivals (PredictHQ),
+// plus public holidays (Nager.Date, Calendarific where Nager has no data).
+// Ticketmaster (concerts, theatre, club nights) is intentionally not registered.
 const PROVIDERS: EventProvider[] = [
   nagerHolidaysProvider,
-  ticketmasterProvider,
+  calendarificHolidaysProvider,
+  predicthqProvider,
 ];
 
 /**
@@ -27,6 +32,12 @@ const PROVIDERS: EventProvider[] = [
  */
 function withinTripWindow(e: TravisEvent, query: EventQuery): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(e.startDate)) return false;
+  // Multi-day festivals already running when the traveler arrives count
+  // (e.g. Winter Wonderland, Nov–Jan). Only for PredictHQ, whose ranges are
+  // real festival runs, not flex-admission tickets.
+  if (e.source === "PredictHQ" && e.endDate && /^\d{4}-\d{2}-\d{2}$/.test(e.endDate)) {
+    return e.startDate <= query.endDate && e.endDate >= query.startDate;
+  }
   return e.startDate >= query.startDate && e.startDate <= query.endDate;
 }
 

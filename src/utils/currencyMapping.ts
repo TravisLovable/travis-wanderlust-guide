@@ -1,3 +1,4 @@
+import cldrCurrency from '@/data/countryCurrency.json';
 
 // Mapping of country codes (ISO 3166-1 alpha-2) to their currencies
 export const countryCodeToCurrency: { [key: string]: { code: string; symbol: string; name: string } } = {
@@ -91,12 +92,43 @@ export const countryToCurrency: { [key: string]: { code: string; symbol: string;
 };
 
 // Primary function: Get currency from country code (most reliable)
+/**
+ * Country → currency. The hand-made table above covers 44 countries; every
+ * other country used to fall back to USD (so Nepal, Iceland, Sri Lanka… showed
+ * "$100 → $100"). Now any country is resolved from Unicode CLDR data
+ * (src/data/countryCurrency.json); USD is only used when the code is unknown.
+ */
 export const getCurrencyFromCountryCode = (countryCode: string) => {
   if (!countryCode) return { code: 'USD', symbol: '$', name: 'US Dollar' };
 
   const upperCode = countryCode.toUpperCase();
-  return countryCodeToCurrency[upperCode] || { code: 'USD', symbol: '$', name: 'US Dollar' };
+  const curated = countryCodeToCurrency[upperCode];
+  if (curated) return curated;
+  const code = (cldrCurrency.countries as Record<string, string>)[upperCode];
+  if (code) return { code, symbol: currencySymbol(code), name: currencyName(code) };
+  return { code: 'USD', symbol: '$', name: 'US Dollar' };
 };
+
+function currencySymbol(code: string): string {
+  try {
+    return (
+      new Intl.NumberFormat('en-US', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' })
+        .formatToParts(0)
+        .find((p) => p.type === 'currency')?.value ?? code
+    );
+  } catch {
+    return code;
+  }
+}
+
+function currencyName(code: string): string {
+  try {
+    const n = new Intl.DisplayNames(['en'], { type: 'currency' }).of(code);
+    return n ? n.replace(/\b\w/g, (c) => c.toUpperCase()) : code;
+  } catch {
+    return code;
+  }
+}
 
 // Fallback function: Extract country from destination string
 export const extractCountryFromDestination = (destination: string): string => {

@@ -1,4 +1,5 @@
 import * as React from "react";
+import powerPlugs from "@/data/powerPlugs.json";
 import { SelectedPlace } from "@/types/place";
 import { useTravelContext } from "@/contexts/TravelContext";
 import { SubcardFrame } from "@/components/travis/results/SubcardFrame";
@@ -16,14 +17,20 @@ const asString = (v: unknown): string | undefined => {
 };
 
 // ── Per-country power info (ISO 3166-1 alpha-2) ─────────────────────────────
-// Source: IEC World Plugs / various — values stable enough not to fetch.
+// Two layers:
+//   CURATED — hand-checked against IEC World Plugs for common destinations; lists
+//             the plug a visitor actually needs (e.g. UK = G only).
+//   powerPlugs.json — every other country, built from a pinned Wikipedia
+//             revision that cites IEC (scripts/build-power-plugs.py). May list
+//             legacy socket types too.
+// CURATED wins where both exist.
 interface PowerInfo {
   plugTypes: string[];
   voltage: number;
-  frequency: number;
+  frequency: number | string | null;
 }
 
-const POWER: Record<string, PowerInfo> = {
+const CURATED: Record<string, PowerInfo> = {
   US: { plugTypes: ["A", "B"], voltage: 120, frequency: 60 },
   CA: { plugTypes: ["A", "B"], voltage: 120, frequency: 60 },
   MX: { plugTypes: ["A", "B"], voltage: 127, frequency: 60 },
@@ -73,16 +80,25 @@ const POWER: Record<string, PowerInfo> = {
   TR: { plugTypes: ["C", "F"], voltage: 230, frequency: 50 },
 };
 
+export const POWER: Record<string, PowerInfo> = {
+  ...(powerPlugs.countries as Record<string, PowerInfo>),
+  ...CURATED,
+};
+
 function compatible(home?: string, dest?: string): boolean | null {
   if (!home || !dest) return null;
   const h = POWER[home.toUpperCase()];
   const d = POWER[dest.toUpperCase()];
   if (!h || !d) return null;
-  // Compatible if plug types overlap AND voltage matches within tolerance.
-  const plugOverlap = h.plugTypes.some((t) => d.plugTypes.includes(t));
-  const voltageOk = Math.abs(h.voltage - d.voltage) <= 10;
-  // "needs adapter" === NOT compatible
-  return !(plugOverlap && voltageOk);
+  // An adapter is about PLUG SHAPE only. A voltage difference is a separate
+  // question (most chargers are 100–240 V), surfaced as its own status.
+  return !h.plugTypes.some((t) => d.plugTypes.includes(t));
+}
+
+function voltageDiffers(home?: string, dest?: string): boolean {
+  const h = home ? POWER[home.toUpperCase()] : undefined;
+  const d = dest ? POWER[dest.toUpperCase()] : undefined;
+  return !!h && !!d && Math.abs(h.voltage - d.voltage) > 10;
 }
 
 const PowerAdaptorWidget: React.FC<PowerAdaptorWidgetProps> = ({ placeDetails }) => {
@@ -93,14 +109,15 @@ const PowerAdaptorWidget: React.FC<PowerAdaptorWidgetProps> = ({ placeDetails })
   const homeCc = resolvedBaselineCountry?.code?.toUpperCase();
   const needs = compatible(homeCc, destCc);
 
+  const volts = voltageDiffers(homeCc, destCc);
   const pipColor =
-    needs === null ? "var(--ink-3)" : needs ? "var(--signal-warn)" : "var(--signal-ok)";
+    needs === null ? "var(--ink-3)" : needs || volts ? "var(--signal-warn)" : "var(--signal-ok)";
   const pipLabel =
-    needs === null ? "Unknown" : needs ? "Adapter needed" : "Compatible";
+    needs === null ? "Unknown" : needs ? "Adapter needed" : volts ? "Plugs fit · check voltage" : "Compatible";
 
   const plug = power ? `Type ${power.plugTypes.join(", ")}` : undefined;
   const voltage = power ? `${power.voltage} V` : undefined;
-  const frequency = power ? `${power.frequency} Hz` : undefined;
+  const frequency = power?.frequency ? `${power.frequency} Hz` : undefined;
 
   return (
     <SubcardFrame
@@ -122,7 +139,15 @@ const PowerAdaptorWidget: React.FC<PowerAdaptorWidgetProps> = ({ placeDetails })
       <div style={{ padding: "12px 20px" }}>
         <KeyValueRow label="Plug type" value={asString(plug)} />
         <KeyValueRow label="Voltage" value={asString(voltage)} />
-        <KeyValueRow label="Frequency" value={asString(frequency)} noBorder />
+        <KeyValueRow label="Frequency" value={asString(frequency)} noBorder={!volts} />
+        {volts && (
+          <KeyValueRow
+            label="Your devices"
+            value="Fine if the label says 100–240 V"
+            mono={false}
+            noBorder
+          />
+        )}
       </div>
     </SubcardFrame>
   );

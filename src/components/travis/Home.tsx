@@ -2,7 +2,8 @@ import * as React from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { SelectedPlace } from "@/hooks/useGooglePlaces";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import { useAuth } from "@/contexts/AuthContext";
+import { useTravelContext } from "@/contexts/TravelContext";
+import { originLabel, passportLabel } from "@/lib/origins";
 import type { PinnedLocationRow } from "@/hooks/usePinnedLocationsDb";
 
 import { Topbar } from "./Topbar";
@@ -20,7 +21,6 @@ export type HomeProps = {
 
 export function Home({ onSearch }: HomeProps) {
   const isDesktop = useMediaQuery("(min-width: 768px)");
-  const { userProfile } = useAuth();
 
   const [place, setPlace] = React.useState<SelectedPlace | null>(null);
   const [depart, setDepart] = React.useState<CalDate | null>(null);
@@ -48,14 +48,10 @@ export function Home({ onSearch }: HomeProps) {
     transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as const },
   };
 
-  const [passport, setPassport] = React.useState<string>(
-    () => userProfile?.country_data?.name ?? "United States",
-  );
-  const [origin, setOrigin] = React.useState<string>("NYC");
-
-  React.useEffect(() => {
-    if (userProfile?.country_data?.name) setPassport(userProfile.country_data.name);
-  }, [userProfile?.country_data?.name]);
+  // Passport + home come from the shared TravelContext (profile passport,
+  // detected or picked home city) so Home, loading and results always agree.
+  const { passport, setPassport, origin, setOrigin } = useTravelContext();
+  const originShort = originLabel(origin) ?? "—";
 
   // Single bar → single anchor for the desktop popovers + outside-click close.
   const barRef = React.useRef<HTMLDivElement | null>(null);
@@ -83,11 +79,10 @@ export function Home({ onSearch }: HomeProps) {
   };
 
   const canSubmit = !!place && !!depart && !!ret;
-  const passportShort =
-    passport === "United States" ? "US" : passport.toUpperCase().slice(0, 3);
+  const passportShort = passportLabel(passport);
   const dateLabel = formatRange(depart, ret) || "May 7 → May 21";
 
-  const systemContext = { clockLocal: localClock(), passport: passportShort, home: origin };
+  const systemContext = { clockLocal: localClock(), passport: passportShort, home: originShort };
 
   // A vaul bottom sheet locks body scroll while open (position:fixed) and
   // restores it on close; in the WKWebView that restore can leave the document
@@ -124,7 +119,7 @@ export function Home({ onSearch }: HomeProps) {
         {/* Mobile header — desktop uses the sticky Topbar above (hidden under md). */}
         <MobileHeader
           passport={passport}
-          origin={origin}
+          origin={originShort}
           onContextClick={() => setContextOpen(true)}
         />
       </div>
