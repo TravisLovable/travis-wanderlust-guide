@@ -14,14 +14,15 @@
 
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 import { adminClient, isSuppressed, logOutbound, sendblueSend, toE164 } from "../_shared/sendblue.ts";
+import { resolvePlace, runTool, timeZoneAt, type ToolContext, TOOLS } from "../_shared/tripTools.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
 // Same model and key as the AI brief (travis-insights), per "use the existing AI setup".
 const MODEL = "claude-sonnet-4-6";
-const SIGNUP_URL = "poweredbytravis.netlify.app";
+const SIGNUP_URL = "poweredbytravis.netlify.app"; // sign-up/HELP texts only
 const HISTORY_LIMIT = 12;
-const MAX_REPLY_CHARS = 600;
+const MAX_REPLY_CHARS = 480;
 
 const STOP_WORDS = new Set(["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "OPTOUT", "OPT OUT"]);
 const START_WORDS = new Set(["START", "UNSTOP", "SUBSCRIBE", "OPTIN", "OPT IN"]);
@@ -32,7 +33,7 @@ const HELP_TEXT =
 const START_TEXT = "You're back on. Text me any trip question anytime. Reply STOP to opt out.";
 const SIGNUP_TEXT =
   `Hi, this is Travis. I don't recognize this number yet. Sign up at ${SIGNUP_URL} with this phone number and I can help with your trips.`;
-const FALLBACK_TEXT = "Sorry, I hit a snag answering that. Try again in a minute.";
+const FALLBACK_TEXT = "I hit a snag answering that. Try again in a minute.";
 
 type Payload = {
   from_number?: string;
@@ -145,9 +146,9 @@ async function handle(
 ) {
   const { phone, line, text, user } = m;
   const now = new Date().toISOString();
-  const reply = async (body: string, kind: string) => {
+  const reply = async (body: string, kind: string, tools: unknown[] | null = null) => {
     const result = await sendblueSend(phone, body, line);
-    await logOutbound(db, { userId: user?.id ?? null, phone, body, kind, line, result });
+    await logOutbound(db, { userId: user?.id ?? null, phone, body, kind, line, result, tools });
     if (!result.ok) console.error("[sendblue-inbound] send failed", result.reason);
   };
 
@@ -209,18 +210,55 @@ async function handle(
   }
 
   let answer: string;
+  let tools: ToolLog[] = [];
   try {
-    answer = await generateReply(db, user, phone);
+    ({ text: answer, tools } = await generateReply(db, user, phone));
   } catch (e) {
     console.error("[sendblue-inbound] AI error", String(e));
     answer = FALLBACK_TEXT;
   }
-  await reply(answer, "chat");
+  await reply(answer, "chat", tools.length ? tools : null);
 }
 
+type ToolLog = { name: string; input: unknown; ok: boolean; ms: number };
+
+const VOICE = `You are Travis, a travel assistant who answers by text message.
+
+How you answer:
+- Answer first, in 2 to 4 short sentences. Lead with the thing they wouldn't know.
+- Never send the user to a website or app to look something up. You have the data tools; use them and answer.
+- No "Great question", no exclamation marks, no filler, no emojis. Plain text only: no markdown, lists, or links.
+- No sign-off. Travis just talks.
+
+Facts:
+- Every fact about a destination (entry rules, weather, holidays, events, money, time, airports) must come from a tool result in this conversation. Never fill gaps from memory.
+- If a tool returns unavailable, say exactly what you couldn't get (e.g. "I can't get event listings for Kathmandu right now"). Don't guess.
+- Weather results labeled typical_from_past_years are not a forecast. Say "usually" or "the last few years", not "will".
+- Entry rules are for the traveler's own passport; the tool already knows it.
+
+Destination and dates:
+- Work out the destination and dates from the conversation. Today's date is below; resolve "next week" as next Monday to Sunday, "first week of April" as April 1-7 of the next April.
+- If the user names only a country, use national data for it, and for city-level data (weather, events, airports) use the city they mentioned before, otherwise the capital, and say which city you used.
+- If a saved destination matches what they're asking about, use it.
+- If dates matter and are missing, ask once, briefly, and stop. If you already asked earlier in this thread and still have no dates, use the next 7 days and say so.
+- Only call the tools you need for what they asked. Call independent tools in parallel.`;
+
 // deno-lint-ignore no-explicit-any
-async function generateReply(db: any, user: UserRow, phone: string): Promise<string> {
-  const [{ data: trips }, { data: history }] = await Promise.all([
+async function generateReply(db: any, user: UserRow, phone: string): Promise<{ text: string; tools: ToolLog[] }> {
+  const ctx: ToolContext = {
+    passport: user.passport_country,
+    homeCity: user.home_city,
+    homeTimeZone: null,
+    placeCache: new Map(),
+  };
+  const homeTzP = (async () => {
+    if (!user.home_city) return null;
+    const p = await resolvePlace(ctx, user.home_city);
+    const a = p ? await timeZoneAt(p.lat, p.lng) : null;
+    return (a?.timezone as string | undefined) ?? null;
+  })().catch(() => null);
+
+  const [{ data: trips }, { data: history }, homeTz] = await Promise.all([
     db.from("pinned_locations")
       .select("name, formatted_address, country_code, pinned_at")
       .eq("user_id", user.id)
@@ -230,9 +268,18 @@ async function generateReply(db: any, user: UserRow, phone: string): Promise<str
       .select("direction, body")
       .eq("phone_e164", phone)
       .neq("body", "")
+      // Replies that never reached the phone aren't part of the conversation.
+      .or("direction.eq.inbound,error.is.null")
       .order("created_at", { ascending: false })
       .limit(HISTORY_LIMIT),
+    homeTzP,
   ]);
+  ctx.homeTimeZone = homeTz;
+
+  const tz = homeTz ?? "UTC";
+  const today = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz, weekday: "long", year: "numeric", month: "long", day: "numeric",
+  }).format(new Date());
 
   const profile = {
     name: user.full_name,
@@ -242,43 +289,69 @@ async function generateReply(db: any, user: UserRow, phone: string): Promise<str
     travel_frequency: user.travel_frequency,
     travel_pace: user.travel_pace,
     airlines: user.airlines,
-    alert_preferences: user.alert_preferences,
   };
 
   const system = [
-    "You are Travis, a travel assistant replying by text message (iMessage/SMS).",
-    "Write plain text only: no markdown, no bullet symbols, no links other than the one below. Keep replies under 3 short sentences unless the user asks for detail.",
-    "Use the traveler's profile and saved destinations below to personalize answers.",
-    "Facts rule: do not state specific entry/visa rules, vaccine requirements, prices, schedules, weather, or safety conditions from memory. Those come from Travis's verified data sources. If asked, say you'll keep it short and point them to search the destination at " + SIGNUP_URL + " for the verified answer.",
-    "You may help with general planning, packing, and how-to questions, and say when you're not sure.",
-    "Never invent trips, dates, or bookings that aren't in the context.",
+    VOICE,
     "",
-    "TRAVELER PROFILE (JSON):",
-    JSON.stringify(profile),
-    "",
-    "SAVED DESTINATIONS (most recent first; no travel dates are stored yet):",
-    JSON.stringify(trips ?? []),
+    `Today is ${today} (${tz}).`,
+    "TRAVELER PROFILE: " + JSON.stringify(profile),
+    "SAVED DESTINATIONS (no dates stored): " + JSON.stringify(trips ?? []),
   ].join("\n");
 
   // Oldest → newest; the API requires the first turn to be the user.
-  const turns = ((history ?? []) as { direction: string; body: string }[]).reverse()
+  const messages: Anthropic.MessageParam[] = ((history ?? []) as { direction: string; body: string }[]).reverse()
     .map((h) => ({ role: h.direction === "inbound" ? "user" as const : "assistant" as const, content: h.body }));
-  while (turns.length && turns[0].role !== "user") turns.shift();
-  if (!turns.length) throw new Error("no user turn");
+  while (messages.length && messages[0].role !== "user") messages.shift();
+  if (!messages.length) throw new Error("no user turn");
 
   const client = new Anthropic(); // reads ANTHROPIC_API_KEY
-  const res = await client.messages.create({
-    model: MODEL,
-    max_tokens: 1024,
-    system,
-    messages: turns,
-  });
-  if (res.stop_reason === "refusal") return FALLBACK_TEXT;
-  const out = res.content
-    .flatMap((b) => (b.type === "text" ? [b.text] : []))
-    .join(" ")
-    .replace(/\*\*|__|`/g, "")
+  const log: ToolLog[] = [];
+  const started = Date.now();
+
+  for (let round = 0; round < 5; round++) {
+    const res = await client.messages.create({ model: MODEL, max_tokens: 1024, system, tools: TOOLS, messages });
+    if (res.stop_reason === "refusal") return { text: FALLBACK_TEXT, tools: log };
+
+    if (res.stop_reason !== "tool_use") {
+      const out = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(" ");
+      return { text: tidy(out) || FALLBACK_TEXT, tools: log };
+    }
+
+    // Run every tool call from this turn in parallel; return all results in one message.
+    messages.push({ role: "assistant", content: res.content });
+    const calls = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+    const results = await Promise.all(calls.map(async (c) => {
+      const t0 = Date.now();
+      let out: Record<string, unknown>;
+      try {
+        out = await runTool(ctx, c.name, c.input as Record<string, unknown>);
+      } catch (e) {
+        out = { ok: false, unavailable: `${c.name} failed`, detail: String(e).slice(0, 120) };
+      }
+      log.push({ name: c.name, input: c.input, ok: out.ok === true, ms: Date.now() - t0 });
+      return { type: "tool_result" as const, tool_use_id: c.id, content: JSON.stringify(out) };
+    }));
+    messages.push({ role: "user", content: results });
+
+    if (Date.now() - started > 90_000) break; // keep well inside the background-task limit
+  }
+  return { text: FALLBACK_TEXT, tools: log };
+}
+
+/** Enforce the voice rules the model might slip on. */
+function tidy(s: string): string {
+  let t = s.replace(/\*\*|__|`|^#+\s*/gm, "")
+    .replace(/\p{Extended_Pictographic}\uFE0F?/gu, "")
+    .replace(/!+/g, ".")
+    .replace(/^(great|good|excellent) question[.,]?\s*/i, "")
+    .replace(/\s+/g, " ")
     .trim();
-  if (!out) return FALLBACK_TEXT;
-  return out.length > MAX_REPLY_CHARS ? out.slice(0, MAX_REPLY_CHARS - 1).trimEnd() + "…" : out;
+  // Drop any sentence that points the user elsewhere to look things up.
+  const sentences = t.match(/[^.?]+[.?]+|[^.?]+$/g) ?? [t];
+  t = sentences.filter((x) => !/poweredbytravis|website|the app\b/i.test(x)).join(" ").replace(/\s+/g, " ").trim();
+  if (t.length <= MAX_REPLY_CHARS) return t;
+  const cut = t.slice(0, MAX_REPLY_CHARS);
+  const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "));
+  return end > 80 ? cut.slice(0, end + 1) : cut.trimEnd() + "…";
 }

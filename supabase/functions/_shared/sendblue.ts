@@ -73,7 +73,15 @@ export async function sendblueSend(
 /** Log an outbound attempt (sent or blocked). */
 export async function logOutbound(
   db: SupabaseClient,
-  row: { userId: string | null; phone: string; body: string; kind: string; line?: string | null; result: SendResult },
+  row: {
+    userId: string | null;
+    phone: string;
+    body: string;
+    kind: string;
+    line?: string | null;
+    result: SendResult;
+    tools?: unknown[] | null;
+  },
 ) {
   await db.from("messages").insert({
     user_id: row.userId,
@@ -85,6 +93,7 @@ export async function logOutbound(
     sendblue_message_id: row.result.ok ? row.result.messageId : null,
     status: row.result.ok ? row.result.status : "failed",
     error: row.result.ok ? null : row.result.reason,
+    tools: row.tools ?? null,
   });
 }
 
