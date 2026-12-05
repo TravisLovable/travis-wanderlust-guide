@@ -92,13 +92,13 @@ export function ResultsHeader({
       </div>
 
       <h1
-        className="font-travis-display uppercase whitespace-nowrap overflow-hidden text-ellipsis"
+        className="font-travis-display uppercase whitespace-nowrap"
         style={{
           fontWeight: 500,
           fontSize: cityFont,
           letterSpacing: "-0.035em",
           lineHeight: 0.9,
-          margin: "var(--rs-h1-gap, 14px) 0 8px",
+          margin: "16px 0 8px",
           color: "rgba(255,255,255,0.92)",
         }}
       >

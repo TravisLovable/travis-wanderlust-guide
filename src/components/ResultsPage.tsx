@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SelectedPlace } from '@/types/place';
 import { InsightsProvider } from '@/contexts/InsightsContext';
 import { useTravisInsights } from '@/hooks/useTravisInsights';
 import { useVerifiedTripFacts } from '@/hooks/useVerifiedTripFacts';
-import { entryVerdict } from '@/lib/entryVerdict';
 import { originLabel, passportLabel } from '@/lib/origins';
 import { useTravelContext } from '@/contexts/TravelContext';
 import { Topbar } from '@/components/travis/Topbar';
@@ -12,6 +11,9 @@ import { ResultsHeader } from '@/components/travis/results/ResultsHeader';
 import { BriefBlock } from '@/components/travis/results/BriefBlock';
 import { WatchTripBar } from '@/components/travis/results/WatchTripBar';
 import { TripSections } from '@/components/travis/results/TripSections';
+import { beforeYouGo } from '@/lib/beforeYouGo';
+import { useTempUnit } from '@/lib/tempUnit';
+import { loadCdc, yellowFeverRequiredFromUS } from '@/lib/cdcHealth';
 
 interface ResultsPageProps {
   placeDetails: SelectedPlace | null;
@@ -59,6 +61,27 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
     enabled: !!destinationName && factsReady,
   });
 
+  // When the verified facts arrived ("Checked X min ago").
+  const [checkedAt, setCheckedAt] = useState<number | null>(null);
+  useEffect(() => {
+    setCheckedAt(factsReady ? Date.now() : null);
+  }, [factsReady, dates.checkin, dates.checkout, placeDetails?.latitude, placeDetails?.longitude]);
+
+  // CDC: is a yellow fever vaccine required to enter from the US?
+  const [yellowFever, setYellowFever] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    setYellowFever(false);
+    if (countryCode && /^(us|united states)/i.test(passport || 'US'))
+      loadCdc().then((d) => !cancelled && setYellowFever(yellowFeverRequiredFromUS(d.countries[countryCode])));
+    return () => {
+      cancelled = true;
+    };
+  }, [countryCode, passport]);
+
+  const unit = useTempUnit();
+  const items = factsReady ? beforeYouGo(facts, { unit, yellowFeverRequired: yellowFever }) : [];
+
   // Context changes refresh the widget grid by remounting via key bump.
   const handleSetPassport = (next: string) => {
     setPassport(next);
@@ -81,11 +104,11 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
 
         <main
           key={widgetKey}
-          className="flex-1 min-h-0 w-full max-w-[560px] mx-auto px-5 flex flex-col"
+          className="flex-1 min-h-0 w-full max-w-[560px] mx-auto px-5 flex flex-col justify-between overflow-y-auto rs-main"
           style={{
-            paddingTop: 'calc(var(--sat) + var(--rs-top, 14px))',
-            paddingBottom: 'calc(var(--sab) + var(--rs-bottom, 14px))',
-            gap: 'var(--rs-gap, clamp(14px, 2.6dvh, 26px))',
+            paddingTop: 'calc(var(--sat) + var(--rs-top, 16px))',
+            paddingBottom: 'calc(var(--sab) + var(--rs-bottom, 16px))',
+            rowGap: 'var(--rs-gap, 24px)',
           }}
         >
           <ResultsHeader
@@ -96,10 +119,12 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             onNewQuery={onBack}
             entryBadge={
               factsReady
-                ? (() => {
-                    const v = entryVerdict(facts?.entry);
-                    return { text: v.badge, ok: !v.actionNeeded };
-                  })()
+                ? {
+                    text: items.length
+                      ? `${items.length} thing${items.length === 1 ? '' : 's'} before you go`
+                      : 'Clear to go',
+                    ok: true,
+                  }
                 : null
             }
           />
@@ -110,9 +135,16 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             destination={destination}
             passport={passport}
             facts={factsReady ? facts : null}
+            yellowFeverRequired={yellowFever}
           />
 
-          <BriefBlock insights={insights} loading={insightsLoading} facts={factsReady ? facts : null} />
+          <BriefBlock
+            insights={insights}
+            loading={insightsLoading}
+            factsReady={factsReady}
+            items={items}
+            checkedAt={checkedAt}
+          />
 
           <WatchTripBar
             placeDetails={placeDetails}

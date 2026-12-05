@@ -1,6 +1,6 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Banknote, CalendarDays, Clock, CloudSun, MapPin, PlaneLanding, Stamp, X, type LucideIcon } from "lucide-react";
+import { Banknote, CalendarDays, Clock, CloudSun, MapPin, Pill, PlaneLanding, Stamp, Syringe, X, type LucideIcon } from "lucide-react";
 import { SHOW_CARD } from "@/config/cardSources";
 import { toCountryCode } from "@/lib/countryCodes";
 import { useEvents } from "@/hooks/useEvents";
@@ -21,7 +21,7 @@ import PharmacyIntelCard from "@/components/PharmacyIntelCard";
 import PowerAdaptorWidget from "@/components/PowerAdaptorWidget";
 import EmergencyContactsCard from "@/components/EmergencyContactsCard";
 
-export type SectionKey = "entry" | "weather" | "events" | "transfer" | "money" | "time" | "local";
+export type SectionKey = "entry" | "health" | "weather" | "events" | "transfer" | "money" | "time" | "pharmacy" | "local";
 
 type Props = {
   placeDetails: SelectedPlace | null;
@@ -29,15 +29,20 @@ type Props = {
   destination: string;
   passport: string;
   facts: VerifiedTripFacts | null;
+  /** CDC: yellow fever vaccine required for entry from the US. */
+  yellowFeverRequired?: boolean;
 };
 
+// Fixed order. `show: false` renders the icon disabled (no data source yet).
 const SECTIONS: { key: SectionKey; label: string; title: string; Icon: LucideIcon; show: boolean }[] = [
-  { key: "entry", label: "Entry", title: "Entry & health", Icon: Stamp, show: true },
+  { key: "entry", label: "Entry", title: "Entry", Icon: Stamp, show: true },
+  { key: "health", label: "Health", title: "Health", Icon: Syringe, show: SHOW_CARD.health },
   { key: "weather", label: "Weather", title: "Weather", Icon: CloudSun, show: true },
   { key: "events", label: "Events", title: "Holidays & events", Icon: CalendarDays, show: true },
   { key: "transfer", label: "Transfer", title: "Airport transfer", Icon: PlaneLanding, show: SHOW_CARD.transit },
   { key: "money", label: "Money", title: "Money", Icon: Banknote, show: true },
   { key: "time", label: "Time", title: "Time", Icon: Clock, show: true },
+  { key: "pharmacy", label: "Pharmacy", title: "Pharmacy", Icon: Pill, show: SHOW_CARD.pharmacy },
   { key: "local", label: "Local", title: "Water, power & help", Icon: MapPin, show: true },
 ];
 
@@ -49,7 +54,11 @@ const WET = /rain|drizzle|shower|storm|thunder|snow|sleet|blizzard/i;
  * Which sections have something the traveler should act on. Data-driven and
  * deliberately simple; every rule reads verified facts or listed events.
  */
-export function sectionBadges(f: VerifiedTripFacts | null, events: TravisEvent[]): Partial<Record<SectionKey, string>> {
+export function sectionBadges(
+  f: VerifiedTripFacts | null,
+  events: TravisEvent[],
+  yellowFeverRequired = false,
+): Partial<Record<SectionKey, string>> {
   const out: Partial<Record<SectionKey, string>> = {};
   if (f?.entry) {
     // Travel Buddy colour "green" = no visa needed. Anything else (visa on
@@ -58,24 +67,16 @@ export function sectionBadges(f: VerifiedTripFacts | null, events: TravisEvent[]
       out.entry = f.entry.statusLabel ?? "Entry needs action";
     }
   }
+  if (yellowFeverRequired) out.health = "Vaccine required to enter";
   const wet = f?.weather?.tripDaysInForecast.filter((d) => WET.test(d.condition)).length ?? 0;
   if (wet) out.weather = `Rain or snow on ${wet} day${wet === 1 ? "" : "s"}`;
   const holidays = (f?.holidaysDuringTrip?.length ?? 0) + events.filter((e) => e.category === "holiday").length;
   const big = events.filter((e) => (e.attendance ?? 0) >= BIG_EVENT).length;
   if (holidays || big) out.events = holidays ? "Public holiday during your trip" : "Major event during your trip";
-  if (f?.time) {
-    const m = Math.round(f.time.hoursVsTravelerNow * 60);
-    if (m % 60 !== 0 || Math.abs(m) >= 360) out.time = "Big time difference";
-  }
-  const water = f?.water && f.water.safelyManagedPct < 50;
-  const plugs = f?.power?.homePlugTypes?.length
-    ? !f.power.plugTypes.some((p) => f.power!.homePlugTypes!.includes(p))
-    : false;
-  if (water || plugs) out.local = water ? "Tap water not safe to drink" : "You'll need a plug adapter";
   return out;
 }
 
-export function TripSections({ placeDetails, dates, destination, passport, facts }: Props) {
+export function TripSections({ placeDetails, dates, destination, passport, facts, yellowFeverRequired }: Props) {
   const [open, setOpen] = React.useState<SectionKey | null>(null);
 
   const city = placeDetails?.name ?? destination.split(",")[0];
@@ -92,50 +93,43 @@ export function TripSections({ placeDetails, dates, destination, passport, facts
         }
       : null,
   );
-  const badges = sectionBadges(facts, events);
-  const visible = SECTIONS.filter((s) => s.show);
-  const current = visible.find((s) => s.key === open) ?? null;
+  const badges = sectionBadges(facts, events, yellowFeverRequired);
+  const current = SECTIONS.find((s) => s.show && s.key === open) ?? null;
 
   return (
     <>
-      <nav aria-label="Trip details" className="flex justify-between gap-1">
-        {visible.map(({ key, label, Icon }) => (
+      {/* Bleeds to the right edge so the last visible icon peeks as a scroll hint. */}
+      <nav aria-label="Trip details" className="trip-icons -mr-5 md:mr-0">
+        {SECTIONS.map(({ key, label, Icon, show }) => (
           <button
             key={key}
             type="button"
+            disabled={!show}
             onClick={() => setOpen(key)}
-            aria-label={badges[key] ? `${label}: ${badges[key]}` : label}
-            className="flex flex-col items-center gap-1.5 bg-transparent border-0 cursor-pointer p-0 min-w-0 flex-1"
+            aria-label={badges[key] ? `${label}: ${badges[key]}` : show ? label : `${label} (not available yet)`}
+            className="trip-icon flex flex-col items-center bg-transparent border-0 p-0 cursor-pointer disabled:cursor-default"
+            style={{ gap: 8, opacity: show ? 1 : 0.3 }}
           >
-            <span
-              className="relative inline-flex items-center justify-center trip-icon"
-              style={{
-                border: "1px solid var(--hair-strong)",
-                borderRadius: 10,
-                background: "var(--bg-raised)",
-                color: "var(--ink-2)",
-              }}
-            >
-              <Icon strokeWidth={1.5} className="trip-icon-glyph" aria-hidden />
+            <span className="relative inline-flex" style={{ color: "var(--ink-2)" }}>
+              <Icon size={24} strokeWidth={1.25} aria-hidden />
               {badges[key] && (
                 <span
                   aria-hidden
                   style={{
                     position: "absolute",
-                    top: -3,
-                    right: -3,
-                    width: 9,
-                    height: 9,
+                    top: -2,
+                    right: -5,
+                    width: 7,
+                    height: 7,
                     borderRadius: 999,
-                    background: "var(--signal-warn)",
-                    boxShadow: "0 0 0 2px var(--bg)",
+                    background: "var(--signal-ok)",
                   }}
                 />
               )}
             </span>
             <span
-              className="font-travis-mono uppercase"
-              style={{ fontSize: 8.5, letterSpacing: "0.1em", color: "var(--ink-3)" }}
+              className="font-travis-mono uppercase whitespace-nowrap"
+              style={{ fontSize: 9, letterSpacing: "0.1em", color: "var(--ink-3)" }}
             >
               {label}
             </span>
@@ -183,9 +177,12 @@ function SectionBody({
       return (
         <div className="grid gap-3">
           {framed(<EntryCard placeDetails={placeDetails} passport={passport} />)}
-          {SHOW_CARD.health && framed(<HealthCard placeDetails={placeDetails} domestic={domestic} />)}
         </div>
       );
+    case "health":
+      return framed(<HealthCard placeDetails={placeDetails} domestic={domestic} isLast />);
+    case "pharmacy":
+      return <PharmacyIntelCard placeDetails={placeDetails} />;
     case "weather":
       return (
         <div className="grid gap-3">
@@ -206,7 +203,6 @@ function SectionBody({
         <div className="grid gap-3">
           <WaterSafetyWidget placeDetails={placeDetails} />
           <PowerAdaptorWidget placeDetails={placeDetails} />
-          {SHOW_CARD.pharmacy && <PharmacyIntelCard placeDetails={placeDetails} />}
           {SHOW_CARD.emergency && <EmergencyContactsCard placeDetails={placeDetails} />}
         </div>
       );

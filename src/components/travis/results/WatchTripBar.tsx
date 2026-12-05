@@ -110,7 +110,7 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
   const watching = state.kind === "watching";
 
   return (
-    <section className="mt-auto">
+    <section>
       <div className="w-full">
         {watching ? (
           <div
@@ -154,7 +154,7 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
           </p>
         )}
         {!watching && state.kind !== "error" && (
-          <p className="font-travis mt-2 text-center rs-hide-short" style={{ fontSize: 12, color: "var(--ink-4)" }}>
+          <p className="font-travis text-center rs-hide-short" style={{ marginTop: 8, fontSize: 12, color: "var(--ink-4)" }}>
             Travis texts you if entry rules, weather or events change before {startLabel}.
           </p>
         )}
