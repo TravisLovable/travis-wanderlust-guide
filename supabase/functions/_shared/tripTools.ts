@@ -119,7 +119,7 @@ export const TOOLS: Anthropic.Tool[] = [
   {
     name: "get_weather",
     description:
-      "Weather for a destination and date range. Returns a daily forecast if the dates are within ~16 days; otherwise what the same dates were like in each of the last 3 years (label it as typical, not a forecast).",
+      "Weather for a destination and date range, calculated exactly as the Travis results page does (WeatherAPI 7-day forecast, rain/snow day counts from the daily conditions). If the dates are past the forecast window it says so and gives what the same dates were like in the last 3 years (typical, not a forecast).",
     input_schema: {
       type: "object",
       properties: { destination: DEST, start_date: DATE, end_date: DATE },
@@ -129,7 +129,7 @@ export const TOOLS: Anthropic.Tool[] = [
   {
     name: "get_events",
     description:
-      "Public holidays (country-wide) plus major sporting events and festivals (2,000+ attendees, within 20 km of the city) during the dates. Needs a city for events.",
+      "Public holidays (country-wide) plus major sporting events and festivals (2,000+ attendees, within 20 km of the city) during the dates, same sources and date window as the results page. Each item says whether it affects the trip and how. Needs a city for events.",
     input_schema: {
       type: "object",
       properties: { destination: DEST, start_date: DATE, end_date: DATE },
@@ -199,47 +199,59 @@ async function entry(ctx: ToolContext, p: Place): Promise<Json> {
     passport_validity: d.passportValidity,
     arrival_form: d.registrationNote,
     evisa_link: d.evisaLink,
+    // Travel Buddy has no fee or payment fields; never state an amount or method.
+    fee: null,
+    fee_note: "fee amount and payment method are not in this data",
+    ...(await timeDifference(ctx, p)),
     data_updated: d.syncedAt,
   };
 }
 
-const WMO: Record<number, string> = {
-  0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "overcast", 45: "fog", 48: "fog",
-  51: "light drizzle", 53: "drizzle", 55: "heavy drizzle", 61: "light rain", 63: "rain", 65: "heavy rain",
-  71: "light snow", 73: "snow", 75: "heavy snow", 80: "rain showers", 81: "rain showers", 82: "violent showers",
-  95: "thunderstorms", 96: "thunderstorms with hail", 99: "thunderstorms with hail",
-};
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+
+// Same rules as src/components/travis/results/WeatherCard.tsx — keep in sync.
+const WET = /rain|drizzle|shower|storm|thunder/i;
+const SNOW = /snow|sleet|blizzard|ice pellets/i;
+const FORECAST_DAYS = 7; // what useWeatherData requests
 
 async function weather(ctx: ToolContext, p: Place, start: string, end: string): Promise<Json> {
   if (!isDate(start) || !isDate(end) || end < start) return { ok: false, unavailable: "valid trip dates" };
   const today = new Date().toISOString().slice(0, 10);
-  const horizon = addDays(today, 15);
   const daily = "temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code";
-  if (start <= horizon) {
-    const s = start < today ? today : start;
-    const e = end > horizon ? horizon : end;
-    const d = await getJson(
-      `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lng}&daily=${daily},precipitation_probability_max&timezone=auto&start_date=${s}&end_date=${e}`,
-    ) as { daily?: Record<string, (number | string)[]> } | null;
-    if (!d?.daily?.time) return { ok: false, unavailable: "weather forecast" };
-    const t = d.daily;
-    return {
-      ok: true,
-      source: "Open-Meteo forecast",
-      kind: "forecast",
-      ...placeSummary(p),
-      unit: unit(ctx),
-      note: end > horizon ? `forecast only goes to ${horizon}` : undefined,
-      days: (t.time as string[]).map((date, i) => ({
-        date,
-        high: temp(ctx, Number(t.temperature_2m_max[i])),
-        low: temp(ctx, Number(t.temperature_2m_min[i])),
-        rain_chance_pct: t.precipitation_probability_max?.[i],
-        conditions: WMO[Number(t.weather_code[i])] ?? "mixed",
-      })),
-    };
+  const tripLen = Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1;
+
+  // 1) The results page's forecast: get-weather-low-tier (WeatherAPI), 7 days.
+  if (start <= addDays(today, FORECAST_DAYS)) {
+    const r = await callFn("get-weather-low-tier", {
+      days: FORECAST_DAYS, latitude: p.lat, longitude: p.lng, location: p.name,
+    });
+    const all = (r?.forecast as { date: string; high: number; low: number; condition: string }[] | undefined) ?? null;
+    if (!all) return { ok: false, unavailable: "weather forecast" };
+    const days = all.filter((d) => d.date >= start && d.date <= end);
+    if (days.length) {
+      const n = days.length;
+      const wet = days.filter((d) => WET.test(d.condition ?? "")).length;
+      const snow = days.filter((d) => SNOW.test(d.condition ?? "")).length;
+      const skies = snow
+        ? snow === n ? "Snow likely" : `Snow on ${snow} of ${n} days`
+        : wet
+        ? wet === n ? "Rain likely" : `Rain on ${wet} of ${n} days`
+        : "Dry";
+      const lo = Math.min(...days.map((d) => d.low));
+      const hi = Math.max(...days.map((d) => d.high));
+      return {
+        ok: true,
+        source: "WeatherAPI forecast (same as the results page)",
+        kind: "forecast",
+        ...placeSummary(p),
+        unit: unit(ctx),
+        // The results page's headline and summary line, verbatim.
+        summary: n < tripLen ? `${skies} · first ${n} of ${tripLen} days forecast` : skies,
+        temp_range: lo === hi ? `${temp(ctx, hi)}` : `${temp(ctx, lo)}-${temp(ctx, hi)}`,
+        days: days.map((d) => ({ date: d.date, high: temp(ctx, d.high), low: temp(ctx, d.low), conditions: d.condition })),
+      };
+    }
   }
   // Beyond the forecast: the same calendar dates in the 3 most recent years
   // that are fully in the past (the archive lags ~5 days).
@@ -270,6 +282,7 @@ async function weather(ctx: ToolContext, p: Place, start: string, end: string): 
     ok: true,
     source: "Open-Meteo historical archive",
     kind: "typical_from_past_years (not a forecast)",
+    note: "The results page shows 'Forecast not out yet' for these dates; this is what they were like in past years.",
     ...placeSummary(p),
     unit: unit(ctx),
     // Precomputed so the reply quotes the true spread, not one year.
@@ -296,6 +309,9 @@ async function nagerCovers(cc: string): Promise<boolean | null> {
   return s ? s.has(cc) : null;
 }
 
+/** Attendance at which an event visibly affects a visitor (crowds, transport). */
+const BIG_EVENT = 20_000;
+
 async function events(p: Place, start: string, end: string): Promise<Json> {
   if (!isDate(start) || !isDate(end) || end < start) return { ok: false, unavailable: "valid trip dates" };
   const cc = p.country_code;
@@ -321,10 +337,31 @@ async function events(p: Place, start: string, end: string): Promise<Json> {
     : callFn("predicthq-events", { latitude: p.lat, longitude: p.lng, startDate: start, endDate: end });
   const [hol, sp] = await Promise.all([holidaysP, sportsP]);
   const out: Json = { ok: true, ...placeSummary(p) };
-  out.public_holidays = hol ? { source: hol.source, list: hol.list } : { unavailable: "public holiday dates for this country" };
+  out.public_holidays = hol
+    ? {
+      source: hol.source,
+      list: (hol.list as Json[]).map((h) => ({
+        ...h,
+        affects_trip: true,
+        impact: "national public holiday: government offices and banks may be closed",
+      })),
+    }
+    : { unavailable: "public holiday dates for this country" };
   if (sp === "country") out.sports_and_festivals = { unavailable: "needs a city, not a whole country" };
   else if (sp && Array.isArray((sp as Json).events)) {
-    out.sports_and_festivals = { source: "PredictHQ", list: (sp as Json).events };
+    out.sports_and_festivals = {
+      source: "PredictHQ",
+      list: ((sp as Json).events as Json[]).map((e) => {
+        const big = Number(e.attendance ?? 0) >= BIG_EVENT;
+        return {
+          ...e,
+          affects_trip: big,
+          impact: big
+            ? `about ${Number(e.attendance).toLocaleString("en-US")} expected${e.venue ? ` at ${e.venue}` : ""}: crowds and busier transport nearby`
+            : "small enough not to affect a visitor",
+        };
+      }),
+    };
   } else out.sports_and_festivals = { unavailable: "sports and festival listings" };
   return out;
 }
@@ -387,6 +424,23 @@ function offsetMinutes(tz: string, at = new Date()): number | null {
 
 export async function timeZoneAt(lat: number, lng: number): Promise<Json | null> {
   return await callFn("get-astronomy", { latitude: lat, longitude: lng });
+}
+
+/** Offset vs home, plus whether it's worth a clause (not whole-hour, or 6h+). */
+async function timeDifference(ctx: ToolContext, p: Place): Promise<Json> {
+  if (p.is_country) return {};
+  const a = await timeZoneAt(p.lat, p.lng).catch(() => null);
+  const tz = a?.timezone as string | undefined;
+  const dest = tz ? offsetMinutes(tz) : null;
+  const home = ctx.homeTimeZone ? offsetMinutes(ctx.homeTimeZone) : null;
+  if (dest == null || home == null) return {};
+  const diff = dest - home;
+  const h = Math.floor(Math.abs(diff) / 60);
+  const m = Math.abs(diff) % 60;
+  const text = diff === 0
+    ? `same time as ${ctx.homeCity}`
+    : `${h}h${m ? ` ${m}m` : ""} ${diff > 0 ? "ahead of" : "behind"} ${ctx.homeCity}`;
+  return { time_difference: text, mention_time_difference: diff % 60 !== 0 || Math.abs(diff) >= 360 };
 }
 
 async function localTime(ctx: ToolContext, p: Place): Promise<Json> {

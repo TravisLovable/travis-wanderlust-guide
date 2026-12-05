@@ -13,7 +13,7 @@
 // secret SENDBLUE_WEBHOOK_SECRET, fail-closed.
 
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
-import { adminClient, isSuppressed, logOutbound, sendblueSend, toE164 } from "../_shared/sendblue.ts";
+import { adminClient, isSuppressed, logOutbound, sendblueSend, sendblueSetOptOut, toE164 } from "../_shared/sendblue.ts";
 import { resolvePlace, runTool, timeZoneAt, type ToolContext, TOOLS } from "../_shared/tripTools.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
@@ -23,7 +23,7 @@ const MODEL = "claude-sonnet-4-6";
 const SIGNUP_URL = "poweredbytravis.netlify.app"; // sign-up/HELP texts only
 const HISTORY_LIMIT = 12;
 const HISTORY_HOURS = 6; // older texts are a different conversation
-const MAX_REPLY_CHARS = 480;
+const MAX_REPLY_CHARS = 320; // one bubble
 
 const STOP_WORDS = new Set(["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "OPTOUT", "OPT OUT"]);
 const START_WORDS = new Set(["START", "UNSTOP", "SUBSCRIBE", "OPTIN", "OPT IN"]);
@@ -31,6 +31,7 @@ const HELP_WORDS = new Set(["HELP", "INFO"]);
 
 const HELP_TEXT =
   `Travis: your trip assistant. Text me any trip question. Reply STOP to stop texts, START to turn them back on. More at ${SIGNUP_URL}`;
+const STOP_TEXT = "You're unsubscribed from Travis texts and won't get any more. Reply START to turn them back on.";
 const START_TEXT = "You're back on. Text me any trip question anytime. Reply STOP to opt out.";
 const SIGNUP_TEXT =
   `Hi, this is Travis. I don't recognize this number yet. Sign up at ${SIGNUP_URL} with this phone number and I can help with your trips.`;
@@ -155,10 +156,24 @@ async function handle(
 
   const kw = keyword(text);
 
-  // STOP: record opt-out at the phone level and on the profile. Send nothing.
+  // STOP: record opt-out at the phone level and on the profile, send one
+  // confirmation, then silence. Repeat STOPs don't re-confirm.
   if (kw === "stop") {
+    const already = await isSuppressed(db, phone);
     await db.from("sms_suppressions").upsert({ phone_e164: phone, opted_out_at: now, source: "keyword_stop" });
     if (user) await db.from("users").update({ sms_opt_in: false, sms_opted_out_at: now }).eq("id", user.id);
+    if (already) return;
+    let result = await sendblueSend(phone, STOP_TEXT, line);
+    // Sendblue applies its own STOP suppression before we see the text, which
+    // blocks the confirmation. Lift it for this one message, then restore it.
+    if (!result.ok && /OPTED_OUT/i.test(result.reason)) {
+      if (await sendblueSetOptOut(phone, false)) {
+        result = await sendblueSend(phone, STOP_TEXT, line);
+        await sendblueSetOptOut(phone, true);
+      }
+    }
+    await logOutbound(db, { userId: user?.id ?? null, phone, body: STOP_TEXT, kind: "keyword", line, result });
+    if (!result.ok) console.error("[sendblue-inbound] STOP confirmation failed", result.reason);
     return;
   }
 
@@ -173,6 +188,7 @@ async function handle(
         sms_opted_out_at: null,
       }).eq("id", user.id);
     }
+    await sendblueSetOptOut(phone, false); // keep Sendblue's list in step (it also honors START itself)
     await reply(START_TEXT, "keyword");
     return;
   }
@@ -227,10 +243,13 @@ const VOICE = `You are Travis, a travel assistant who answers by text message.
 
 How you answer:
 - Reply to their latest message only; earlier messages are context. If it's thanks, "ok" or small talk, answer in a few words and call no tools.
-- Answer first, in 2 to 4 short sentences, under 320 characters. No opener like "Here is everything" or "Here's what you need to know". Start with the answer.
+- Answer first, in 2 to 4 short sentences, 300 characters at most (hard limit: one text bubble). No opener like "Here is everything" or "Here's what you need to know". Start with the answer.
 - Lead with the thing they wouldn't know or might need to act on: entry that needs action (visa on arrival, e-visa, fee, arrival form, passport validity), a public holiday or big event during their dates, an unusual time difference. Routine weather comes after, if at all.
-- Pick the 2 or 3 facts that matter most and leave the rest out; they can ask.
-- Quote temperatures exactly as the weather tool gives them, in its unit; never convert. For typical weather, use the given ranges.
+- Pick the 2 or 3 facts that matter most and leave the rest out; they can ask. No padding or commentary ("expect some activity", "should be fine", "worth noting").
+- Events: mention only items with affects_trip true, using their impact. Leave out the rest. If none affect the trip and they asked about events, say none are listed that would affect the trip.
+- Visa on arrival: the entry data has no fee or payment method. Never state a fee amount or how to pay, and don't tell them to bring cash. If they ask about the fee, say it isn't in your entry data.
+- Time difference: when a tool result has mention_time_difference true, add time_difference as a short clause (e.g. "10h 45m ahead of New York"). Otherwise leave it out.
+- Weather: use the tool's summary and temp_range as given (they match the results page), in its unit; never convert or re-count rain days. For typical weather, use the given ranges and say it's from past years.
 - Never send the user to a website or app to look something up. You have the data tools; use them and answer.
 - No "Great question", no exclamation marks, no filler, no emojis. Plain text only: no markdown, lists, or links.
 - No sign-off. Travis just talks.
@@ -245,7 +264,7 @@ Facts:
 Destination and dates:
 - Work out the destination and dates from the conversation. Today's date is below; resolve "next week" as next Monday to Sunday, "first week of April" as April 1-7 of the next April.
 - If the user names only a country, use national data for it, and for city-level data (weather, events, airports) use the city they mentioned before, otherwise the capital, and say which city you used.
-- If a saved destination matches what they're asking about, use it.
+- Saved destinations have no dates. Use the dates in the user's text.
 - If dates matter and are missing, ask once, briefly, and stop. If you already asked earlier in this thread and still have no dates, use the next 7 days and say so.
 - Only call the tools you need for what they asked. For a broad "what should I know" question, get entry, events and weather; add others only if asked. Call independent tools in parallel.`;
 

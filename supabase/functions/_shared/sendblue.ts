@@ -70,6 +70,34 @@ export async function sendblueSend(
   }
 }
 
+/**
+ * Set Sendblue's own opt-out flag for a number (POST /api/v2/contacts/opt-out,
+ * docs.sendblue.com, checked 2026-12-05). Sendblue suppresses on STOP by itself;
+ * this keeps its list in step with ours. Returns true on success.
+ */
+export async function sendblueSetOptOut(number: string, optedOut: boolean): Promise<boolean> {
+  const keyId = Deno.env.get("SENDBLUE_API_KEY_ID");
+  const secret = Deno.env.get("SENDBLUE_API_SECRET");
+  if (!keyId || !secret) return false;
+  try {
+    const r = await fetch(`${API_BASE}/api/v2/contacts/opt-out`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "sb-api-key-id": keyId, "sb-api-secret-key": secret },
+      body: JSON.stringify({ number, opted_out: optedOut }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j?.opted_out !== optedOut) {
+      console.error("[sendblue] opt-out update failed", r.status, JSON.stringify(j).slice(0, 200));
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.error("[sendblue] opt-out update failed", String(e).slice(0, 120));
+    return false;
+  }
+}
+
 /** Log an outbound attempt (sent or blocked). */
 export async function logOutbound(
   db: SupabaseClient,
