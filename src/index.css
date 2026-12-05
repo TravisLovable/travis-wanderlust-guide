@@ -597,3 +597,43 @@
 }
 
 
+
+/* ---- Results page: one screen, no scroll. Spacing scale: 8 / 16 / 24 / 32 / 48. ---- */
+.results-screen { --rs-gap: 24px; --rs-cell-pad: 16px; }
+/* Blocks never shrink below their content (no clipped labels or text); the
+   page's spare height is shared out as equal gaps instead. */
+.results-screen main > * { flex: none; }
+.results-screen .trip-icons {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  padding-right: 20px;
+}
+.results-screen .trip-icons::-webkit-scrollbar { display: none; }
+/* Exactly 5.5 columns fit at any phone width, so the 6th icon always peeks. */
+.results-screen .trip-icon { flex: 0 0 calc((100vw - 20px) / 5.5); scroll-snap-align: start; }
+@media (min-width: 768px) {
+  .results-screen .trip-icons { padding-right: 0; justify-content: space-between; }
+  .results-screen .trip-icon { flex-basis: auto; }
+}
+/* Spacing by screen height, on the 8/16/24/32/48 scale. --rs-gap is the
+   minimum between blocks; spare height is shared equally (justify-between).
+   If a long brief ever overflows, the page scrolls rather than clipping. */
+.results-screen .rs-main { scrollbar-width: none; }
+.results-screen .rs-main::-webkit-scrollbar { display: none; }
+@media (min-height: 700px) {
+  .results-screen { --rs-gap: 32px; --rs-brief-size: 19px; --rs-cell-pad: 16px; --rs-cell-size: 19px; }
+}
+@media (max-height: 620px) {
+  .results-screen {
+    --rs-top: 8px;
+    --rs-bottom: 8px;
+    --rs-gap: 16px;
+    --rs-brief-size: 16px;
+    --rs-cell-pad: 8px 16px;
+    --rs-btn-pad: 12px 16px;
+  }
+  .results-screen .rs-hide-short { display: none; }
+}

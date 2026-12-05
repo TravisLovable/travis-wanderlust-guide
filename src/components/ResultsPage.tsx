@@ -1,20 +1,17 @@
-import React, { useState, useEffect } from 'react';
-import { ArrowUp } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
 import { SelectedPlace } from '@/types/place';
 import { InsightsProvider } from '@/contexts/InsightsContext';
 import { useTravisInsights } from '@/hooks/useTravisInsights';
 import { useVerifiedTripFacts } from '@/hooks/useVerifiedTripFacts';
-import { entryVerdict } from '@/lib/entryVerdict';
 import { originLabel, passportLabel } from '@/lib/origins';
 import { useTravelContext } from '@/contexts/TravelContext';
 import { Topbar } from '@/components/travis/Topbar';
 import { ContextPicker } from '@/components/travis/ContextPicker';
 import { ResultsHeader } from '@/components/travis/results/ResultsHeader';
 import { BriefBlock } from '@/components/travis/results/BriefBlock';
-import { MustKnowSection } from '@/components/travis/results/MustKnowSection';
-import { LogisticsSection } from '@/components/travis/results/LogisticsSection';
-import { ContextSection } from '@/components/travis/results/ContextSection';
-import { DetailsSection } from '@/components/travis/results/DetailsSection';
+import { WatchTripBar } from '@/components/travis/results/WatchTripBar';
+import { TripSections } from '@/components/travis/results/TripSections';
+import { loadCdc, yellowFeverRequiredFromUS } from '@/lib/cdcHealth';
 
 interface ResultsPageProps {
   placeDetails: SelectedPlace | null;
@@ -30,7 +27,6 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   const { passport, origin, setPassport, setOrigin } = useTravelContext();
   const [contextOpen, setContextOpen] = useState(false);
   const [widgetKey, setWidgetKey] = useState(0);
-  const [showScrollTop, setShowScrollTop] = useState(false);
 
   const destination = placeDetails?.formatted_address || placeDetails?.name || 'Unknown Destination';
   const destinationParts = destination.split(',').map((s: string) => s.trim());
@@ -41,7 +37,6 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   const passportShort = passportLabel(passport);
   const originShort = originLabel(origin);
 
-  const destCode = (countryCode ?? destinationName ?? 'DEST').toUpperCase().slice(0, 3);
 
   // The AI brief is grounded: it only receives (and may only restate) facts
   // fetched from trusted sources. It fires once those facts are collected.
@@ -64,12 +59,26 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
     enabled: !!destinationName && factsReady,
   });
 
-  // Scroll-top button — kept from legacy implementation.
+  // When the verified facts arrived ("Checked X min ago").
+  const [checkedAt, setCheckedAt] = useState<number | null>(null);
   useEffect(() => {
-    const onScroll = () => setShowScrollTop(window.scrollY > 400);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+    setCheckedAt(factsReady ? Date.now() : null);
+  }, [factsReady, dates.checkin, dates.checkout, placeDetails?.latitude, placeDetails?.longitude]);
+
+  // CDC: is a yellow fever vaccine required to enter from the US?
+  const [yellowFever, setYellowFever] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    setYellowFever(false);
+    if (countryCode && /^(us|united states)/i.test(passport || 'US'))
+      loadCdc().then((d) => !cancelled && setYellowFever(yellowFeverRequiredFromUS(d.countries[countryCode])));
+    return () => {
+      cancelled = true;
+    };
+  }, [countryCode, passport]);
+
+  // Verdict kicker counts the badged section icons, so it refers to dots on screen.
+  const [badgeCount, setBadgeCount] = useState<number | null>(null);
 
   // Context changes refresh the widget grid by remounting via key bump.
   const handleSetPassport = (next: string) => {
@@ -83,71 +92,64 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
 
   return (
     <InsightsProvider value={{ insights, loading: insightsLoading, error: insightsError }}>
-      <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
+      {/* One screen, no scrolling: every section's full card opens as an
+          overlay from the icon row instead of living below the fold. */}
+      <div className="results-screen h-[100dvh] overflow-hidden flex flex-col" style={{ background: 'var(--bg)' }}>
         <Topbar
           context={{ clockLocal: localClock(), passport: passportShort, home: originShort ?? '—' }}
           onContextClick={() => setContextOpen(true)}
         />
 
-        <ResultsHeader
-          city={destinationName}
-          country={countryName}
-          checkin={dates.checkin}
-          checkout={dates.checkout}
-          originCode={originShort ?? undefined}
-          destCode={destCode}
-          countryCode={countryCode}
-          onNewQuery={onBack}
-          entryBadge={
-            factsReady
-              ? (() => {
-                  const v = entryVerdict(facts?.entry);
-                  return { text: v.badge, ok: !v.actionNeeded };
-                })()
-              : null
-          }
-        />
+        <main
+          key={widgetKey}
+          className="flex-1 min-h-0 w-full max-w-[560px] mx-auto px-5 flex flex-col justify-between overflow-y-auto rs-main"
+          style={{
+            paddingTop: 'calc(var(--sat) + var(--rs-top, 16px))',
+            paddingBottom: 'calc(var(--sab) + var(--rs-bottom, 16px))',
+            rowGap: 'var(--rs-gap, 24px)',
+          }}
+        >
+          <ResultsHeader
+            city={destinationName}
+            country={countryName}
+            checkin={dates.checkin}
+            checkout={dates.checkout}
+            onNewQuery={onBack}
+            entryBadge={
+              factsReady && badgeCount !== null
+                ? {
+                    text: badgeCount
+                      ? `${badgeCount} thing${badgeCount === 1 ? '' : 's'} before you go`
+                      : 'Clear to go',
+                    ok: true,
+                  }
+                : null
+            }
+          />
 
-        <BriefBlock insights={insights} loading={insightsLoading} facts={factsReady ? facts : null} />
-
-        <main key={widgetKey} className="px-5 md:px-8 pb-16">
-          <MustKnowSection
+          <TripSections
             placeDetails={placeDetails}
             dates={dates}
             destination={destination}
             passport={passport}
-            insights={insights}
-            insightsLoading={insightsLoading}
+            facts={factsReady ? facts : null}
+            yellowFeverRequired={yellowFever}
+            onBadgeCount={setBadgeCount}
           />
 
-          <LogisticsSection
-            placeDetails={placeDetails}
+          <BriefBlock
             insights={insights}
-            insightsLoading={insightsLoading}
+            loading={insightsLoading}
+            factsReady={factsReady}
+            facts={factsReady ? facts : null}
+            checkedAt={checkedAt}
           />
 
-          <ContextSection
+          <WatchTripBar
             placeDetails={placeDetails}
             dates={dates}
-            destination={destination}
-            insights={insights}
-            insightsLoading={insightsLoading}
+            briefText={[insights?.greeting, insights?.summary].filter(Boolean).join('\n\n') || null}
           />
-
-          <DetailsSection placeDetails={placeDetails} />
-
-          <footer
-            className="max-w-[1180px] mx-auto w-full mt-16 md:mt-20 pt-5 border-t flex flex-col md:flex-row md:justify-between gap-2 font-travis-mono uppercase"
-            style={{
-              borderColor: 'var(--hair)',
-              fontSize: 10.5,
-              letterSpacing: '0.12em',
-              color: 'var(--ink-4)',
-            }}
-          >
-            <span>Travis will re-verify before departure</span>
-            <span>Not a booking tool</span>
-          </footer>
         </main>
 
         <ContextPicker
@@ -159,15 +161,6 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
           setOrigin={handleSetOrigin}
         />
 
-        <button
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          className={`fixed bottom-[calc(1.5rem+var(--sab))] right-6 z-50 h-10 w-10 rounded-full bg-foreground/80 text-background flex items-center justify-center shadow-lg backdrop-blur-sm transition-all duration-300 hover:bg-foreground ${
-            showScrollTop ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4 pointer-events-none'
-          }`}
-          aria-label="Return to top"
-        >
-          <ArrowUp className="w-4 h-4" />
-        </button>
       </div>
     </InsightsProvider>
   );

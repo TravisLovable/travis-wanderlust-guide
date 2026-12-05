@@ -17,3 +17,12 @@ verify_jwt = false
 
 [functions.health-check-visa-sources]
 verify_jwt = false
+
+# Sendblue webhook: Sendblue can't send a Supabase JWT. Authenticated instead by
+# the shared secret in the sb-signing-secret header (SENDBLUE_WEBHOOK_SECRET).
+[functions.sendblue-inbound]
+verify_jwt = false
+
+[functions.watch-trip]
+# Signed-in users only (Supabase checks the JWT); the function also resolves the profile from it.
+verify_jwt = true

@@ -3,6 +3,7 @@ import { MustKnowCard } from "./MustKnowCard";
 import { useWeatherData } from "@/hooks/useWeatherData";
 import type { SelectedPlace } from "@/types/place";
 import type { StatusKind } from "../StatusPip";
+import { useTempUnit, type TempUnit } from "@/lib/tempUnit";
 
 type WeatherCardProps = {
   placeDetails: SelectedPlace | null;
@@ -14,33 +15,18 @@ type WeatherCardProps = {
 const WET = /rain|drizzle|shower|storm|thunder/i;
 const SNOW = /snow|sleet|blizzard|ice pellets/i;
 
-type TempUnit = "C" | "F";
-const UNIT_KEY = "travis.tempUnit";
-
-function readUnit(): TempUnit {
-  if (typeof window === "undefined") return "C";
-  return window.localStorage.getItem(UNIT_KEY) === "F" ? "F" : "C";
-}
-
 /**
  * Weather cell of the Must Know strip.
  *
- * Temps arrive from useWeatherData in Celsius (WeatherAPI temp_c). A °C/°F
- * toggle in the card header (persisted in localStorage as `travis.tempUnit`)
- * converts at render time. Renders "—" on error/missing data; no fabrication.
+ * Temps arrive from useWeatherData in Celsius (WeatherAPI temp_c) and show in
+ * the traveler's home unit (°F for US homes, like the texting assistant). The
+ * °C/°F toggle switches this card only, for this visit. Renders "—" on error/missing data; no fabrication.
  */
 export function WeatherCard({ placeDetails, dates, isLast }: WeatherCardProps) {
   const { weatherData, isLoading, error } = useWeatherData(placeDetails ?? undefined);
-  const [unit, setUnit] = React.useState<TempUnit>(readUnit);
-
-  const setUnitPersist = (u: TempUnit) => {
-    setUnit(u);
-    try {
-      window.localStorage.setItem(UNIT_KEY, u);
-    } catch {
-      /* ignore (private mode / unavailable) */
-    }
-  };
+  const homeUnit = useTempUnit();
+  const [picked, setUnitPersist] = React.useState<TempUnit | null>(null);
+  const unit = picked ?? homeUnit;
 
   // On error the hook clears weatherData; guard defensively so no stale/fake
   // numbers ever render under a failure.
