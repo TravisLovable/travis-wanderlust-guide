@@ -2,6 +2,8 @@ import * as React from "react";
 import type { TravisInsights } from "@/types/insights";
 import type { VerifiedTripFacts } from "@/hooks/useVerifiedTripFacts";
 import { entryVerdict } from "@/lib/entryVerdict";
+import { useAuth } from "@/contexts/AuthContext";
+import { SectionOverlay } from "./TripSections";
 
 type BriefBlockProps = {
   insights: TravisInsights | null;
@@ -37,137 +39,158 @@ const SKELETON_LINE = (
  * skeleton or "—" rather than the design's example strings.
  */
 export function BriefBlock({ insights, loading, facts }: BriefBlockProps) {
+  const { isAuthenticated, loading: authLoading, openAuthModal } = useAuth();
   const greeting = insights?.greeting?.trim() ?? "";
   const summary = insights?.summary?.trim() ?? "";
-  const busy = loading || !facts;
+  const text = [greeting, summary].filter(Boolean).join(" ");
+  const busy = loading || !facts || authLoading;
+  const [expanded, setExpanded] = React.useState(false);
+  // Fade + "tap to read" only when the paragraph doesn't fit its space.
+  const box = React.useRef<HTMLDivElement>(null);
+  const [clipped, setClipped] = React.useState(false);
+  React.useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const check = () => setClipped(el.scrollHeight > el.clientHeight + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text]);
 
   // Cells are built straight from the verified facts — no AI wording — as a
   // one-glance answer plus a few words of detail. Entry always comes first.
   const all = facts ? factCells(facts) : [];
-  const cells: Cell[] = busy
+  const cells: Cell[] = !facts
     ? ["Entry", "Weather", "Currency", "Time"].map((k) => ({ k, a: "", d: "", tone: "plain" }))
     : all.slice(0, 4);
 
-  return (
-    <section
-      className="px-5 md:px-8 py-8 md:py-12"
-      style={{ background: "var(--bg)", color: "var(--ink)" }}
+  const paragraph = (
+    <p
+      className="font-travis"
+      style={{
+        fontSize: "var(--rs-brief-size, 17px)",
+        lineHeight: 1.42,
+        letterSpacing: "-0.005em",
+        margin: 0,
+        color: "rgba(255,255,255,0.75)",
+        fontWeight: 400,
+        textWrap: "pretty",
+      }}
     >
-      <div className="max-w-[1180px] mx-auto w-full grid grid-cols-1 md:grid-cols-[220px_1fr] gap-6 md:gap-12">
-        <div>
-          <div
-            className="font-travis-mono uppercase"
-            style={{
-              fontSize: 10,
-              letterSpacing: "0.16em",
-              color: "var(--signal-ok)",
-              marginBottom: 8,
-            }}
-          >
-            AI brief
+      {text}
+    </p>
+  );
+
+  return (
+    <section className="flex flex-col min-h-0" style={{ color: "var(--ink)", flex: "0 1 auto" }}>
+      <div
+        className="font-travis-mono uppercase"
+        style={{ fontSize: 10, letterSpacing: "0.16em", color: "var(--signal-ok)", marginBottom: 8 }}
+      >
+        AI brief
+      </div>
+
+      {/* The paragraph takes whatever height is left; if it doesn't fit, it
+          fades out and a tap opens the full text. */}
+      <div ref={box} className="relative min-h-0 overflow-hidden" style={{ flex: "0 1 auto", marginBottom: "var(--rs-gap, 16px)" }}>
+        {!isAuthenticated && !authLoading ? (
+          <p className="font-travis" style={{ fontSize: 15, lineHeight: 1.45, color: "var(--ink-3)", margin: 0 }}>
+            <button
+              type="button"
+              onClick={openAuthModal}
+              className="bg-transparent border-0 p-0 cursor-pointer font-travis underline underline-offset-4"
+              style={{ fontSize: 15, color: "var(--ink)" }}
+            >
+              Sign in
+            </button>{" "}
+            and Travis writes a brief for this trip, using your passport and home city.
+          </p>
+        ) : busy && !text ? (
+          <div className="grid gap-2">
+            {SKELETON_LINE}
+            {SKELETON_LINE}
+            <span style={{ width: "60%" }}>{SKELETON_LINE}</span>
           </div>
-          <p
-            className="font-travis"
-            style={{
-              fontSize: 12,
-              color: "var(--ink-3)",
-              lineHeight: 1.55,
-              maxWidth: 220,
-            }}
-          >
-            What Travis would tell a colleague in one paragraph.
-          </p>
-        </div>
-
-        <div>
-          <p
-            className="font-travis"
-            style={{
-              fontSize: "clamp(17px, 2.6vw, 22px)",
-              lineHeight: 1.45,
-              letterSpacing: "-0.005em",
-              margin: "0 0 22px 0",
-              color: "rgba(255,255,255,0.75)",
-              fontWeight: 400,
-              textWrap: "pretty",
-            }}
-          >
-            {busy && !greeting ? (
-              <span className="inline-block w-full">{SKELETON_LINE}</span>
-            ) : greeting ? (
-              <>
-                {greeting}
-                {summary && <> {summary}</>}
-              </>
-            ) : (
-              <span style={{ color: "var(--ink-4)" }}>
-                Brief unavailable. Travis will retry on next page load.
-              </span>
-            )}
-          </p>
-
+        ) : text ? (
           <div
-            className="grid grid-cols-2 md:grid-cols-4"
+            role="button"
+            tabIndex={0}
+            onClick={() => setExpanded(true)}
+            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setExpanded(true)}
+            className="block w-full h-full text-left cursor-pointer"
+            aria-label="Read the full brief"
+            style={
+              clipped
+                ? {
+                    maskImage: "linear-gradient(to bottom, black calc(100% - 28px), transparent)",
+                    WebkitMaskImage: "linear-gradient(to bottom, black calc(100% - 28px), transparent)",
+                  }
+                : undefined
+            }
+          >
+            {paragraph}
+          </div>
+        ) : (
+          <p className="font-travis" style={{ fontSize: 15, color: "var(--ink-4)", margin: 0 }}>
+            Brief unavailable right now. The facts below are live.
+          </p>
+        )}
+      </div>
+
+      <div
+        className="grid grid-cols-2"
+        style={{ border: "1px solid var(--hair)", borderRadius: 4, background: "var(--bg-inset)" }}
+      >
+        {cells.map((c, i) => (
+          <div
+            key={c.k}
             style={{
-              border: "1px solid var(--hair)",
-              borderRadius: 4,
-              background: "var(--bg-inset)",
+              padding: "var(--rs-cell-pad, 12px 14px)",
+              borderRight: i % 2 === 0 ? "1px solid var(--hair)" : 0,
+              borderBottom: i < 2 && cells.length > 2 ? "1px solid var(--hair)" : 0,
+              minWidth: 0,
             }}
           >
-            {cells.map((c, i) => (
-              <div
-                key={c.k}
-                style={{
-                  padding: "14px 18px",
-                  borderRight:
-                    i < cells.length - 1 ? "1px solid var(--hair)" : 0,
-                  borderBottom:
-                    cells.length > 2 && i < 2 ? "1px solid var(--hair)" : 0,
-                }}
-                className="md:border-b-0"
-              >
+            <div
+              className="font-travis-mono uppercase"
+              style={{ fontSize: 9, letterSpacing: "0.16em", color: "var(--ink-3)", marginBottom: 5 }}
+            >
+              {c.k}
+            </div>
+            {!facts ? (
+              SKELETON_LINE
+            ) : (
+              <>
                 <div
-                  className="font-travis-mono uppercase"
+                  className="font-travis truncate"
                   style={{
-                    fontSize: 9,
-                    letterSpacing: "0.16em",
-                    color: "var(--ink-3)",
-                    marginBottom: 6,
+                    fontSize: "var(--rs-cell-size, 17px)",
+                    fontWeight: 500,
+                    lineHeight: 1.2,
+                    letterSpacing: "-0.01em",
+                    color: TONE[c.tone],
                   }}
                 >
-                  {c.k}
+                  {c.a}
                 </div>
-                {busy ? (
-                  SKELETON_LINE
-                ) : (
-                  <>
-                    <div
-                      className="font-travis"
-                      style={{
-                        fontSize: 17,
-                        fontWeight: 500,
-                        lineHeight: 1.2,
-                        letterSpacing: "-0.01em",
-                        color: TONE[c.tone],
-                      }}
-                    >
-                      {c.a}
-                    </div>
-                    {c.d && (
-                      <div
-                        className="font-travis"
-                        style={{ fontSize: 11.5, lineHeight: 1.35, color: "var(--ink-3)", marginTop: 3 }}
-                      >
-                        {c.d}
-                      </div>
-                    )}
-                  </>
+                {c.d && (
+                  <div
+                    className="font-travis truncate"
+                    style={{ fontSize: 11.5, lineHeight: 1.35, color: "var(--ink-3)", marginTop: 3 }}
+                  >
+                    {c.d}
+                  </div>
                 )}
-              </div>
-            ))}
+              </>
+            )}
           </div>
-        </div>
+        ))}
       </div>
+
+      <SectionOverlay open={expanded} onClose={() => setExpanded(false)} title="AI brief">
+        <div style={{ padding: "4px 6px 6px" }}>{paragraph}</div>
+      </SectionOverlay>
     </section>
   );
 }

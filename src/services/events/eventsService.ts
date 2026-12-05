@@ -172,7 +172,21 @@ function distributeAcrossWindow(
  * own errors, and we guard again here). An all-empty result is a valid,
  * honest "no events" — callers render an empty state, never a fabrication.
  */
-export async function getEvents(query: EventQuery): Promise<TravisEvent[]> {
+// The results page asks twice (icon badge + Events overlay); share one lookup.
+const cache = new Map<string, { at: number; p: Promise<TravisEvent[]> }>();
+const CACHE_MS = 10 * 60_000;
+
+export function getEvents(query: EventQuery): Promise<TravisEvent[]> {
+  const key = JSON.stringify([query.city, query.countryCode, query.latitude, query.longitude, query.startDate, query.endDate]);
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.p;
+  const p = fetchEvents(query);
+  cache.set(key, { at: Date.now(), p });
+  p.catch(() => cache.delete(key));
+  return p;
+}
+
+async function fetchEvents(query: EventQuery): Promise<TravisEvent[]> {
   const relevant = PROVIDERS.filter((p) => {
     try {
       return p.covers(query);

@@ -110,8 +110,8 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
   const watching = state.kind === "watching";
 
   return (
-    <section className="px-5 md:px-8 -mt-2 md:-mt-6 pb-8" style={{ background: "var(--bg)" }}>
-      <div className="max-w-[1180px] mx-auto w-full md:pl-[268px]">
+    <section className="mt-auto">
+      <div className="w-full">
         {watching ? (
           <div
             role="status"
@@ -119,7 +119,7 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
             style={{
               border: "1px solid var(--hair-strong)",
               borderRadius: 8,
-              padding: "14px 18px",
+              padding: "var(--rs-btn-pad, 15px 18px)",
               fontSize: 14,
               color: "var(--ink-2)",
             }}
@@ -135,11 +135,11 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
             type="button"
             onClick={watch}
             disabled={state.kind === "saving"}
-            className="w-full md:w-auto cursor-pointer border-0 font-travis inline-flex items-center justify-center gap-2.5"
+            className="w-full cursor-pointer border-0 font-travis inline-flex items-center justify-center gap-2.5"
             style={{
               background: "var(--ink)",
               color: "var(--bg)",
-              padding: "14px 22px",
+              padding: "var(--rs-btn-pad, 15px 22px)",
               fontSize: 15,
               borderRadius: 8,
               opacity: state.kind === "saving" ? 0.6 : 1,
@@ -154,7 +154,7 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
           </p>
         )}
         {!watching && state.kind !== "error" && (
-          <p className="font-travis mt-2" style={{ fontSize: 12, color: "var(--ink-4)" }}>
+          <p className="font-travis mt-2 text-center rs-hide-short" style={{ fontSize: 12, color: "var(--ink-4)" }}>
             Travis texts you if entry rules, weather or events change before {startLabel}.
           </p>
         )}

@@ -597,3 +597,22 @@
 }
 
 
+
+/* ---- Results page: one screen, no scroll (sizes tighten on short phones) ---- */
+.results-screen .trip-icon { width: 44px; height: 44px; }
+.results-screen .trip-icon-glyph { width: 20px; height: 20px; }
+@media (max-height: 760px) {
+  .results-screen {
+    --rs-top: 10px;
+    --rs-bottom: 10px;
+    --rs-gap: 12px; /* fixed on short phones */
+    --rs-h1-gap: 10px;
+    --rs-brief-size: 15.5px;
+    --rs-cell-pad: 9px 12px;
+    --rs-cell-size: 15.5px;
+    --rs-btn-pad: 12px 18px;
+  }
+  .results-screen .trip-icon { width: 40px; height: 40px; }
+  .results-screen .trip-icon-glyph { width: 18px; height: 18px; }
+  .results-screen .rs-hide-short { display: none; }
+}
