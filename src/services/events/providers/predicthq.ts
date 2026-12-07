@@ -13,6 +13,7 @@ type Row = {
   startDate?: string;
   endDate?: string;
   venue?: string;
+  attendance?: number | null;
 };
 
 /**
@@ -47,6 +48,7 @@ export const predicthqProvider: EventProvider = {
               startDate: e.startDate,
               endDate: e.endDate || undefined,
               venue: e.venue || undefined,
+              attendance: typeof e.attendance === "number" ? e.attendance : undefined,
               city: q.city,
               country: q.countryCode?.toUpperCase() ?? "",
               source: "PredictHQ",

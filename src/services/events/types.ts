@@ -26,6 +26,8 @@ export interface TravisEvent {
   url?: string;
   /** Human-readable provider name, e.g. 'Nager.Date' | 'Ticketmaster'. */
   source: string;
+  /** Predicted attendance (PredictHQ only). */
+  attendance?: number;
 }
 
 /** A destination + date window to look up events for. */

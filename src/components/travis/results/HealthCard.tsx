@@ -1,3 +1,4 @@
+import { loadCdc, type CdcData } from "@/lib/cdcHealth";
 import * as React from "react";
 import { MustKnowCard } from "./MustKnowCard";
 import type { StatusKind } from "../StatusPip";
@@ -12,25 +13,6 @@ import type { SelectedPlace } from "@/types/place";
  * vaccines CDC lists for the destination, and CDC's malaria advice. Anything
  * CDC does not state is not shown. The dataset is lazy-loaded (≈130 KB).
  */
-
-type YellowFever = {
-  cdcRecommendation: string | null;
-  entryFromUS: string | null;
-  entryFromRiskCountries: string | null;
-  entryAll: string | null;
-};
-type CdcCountry = {
-  name: string;
-  url: string;
-  travelVaccines: string[];
-  malaria: string | null;
-  yellowFever: YellowFever | null;
-};
-type CdcData = { _meta: { retrieved: string }; countries: Record<string, CdcCountry> };
-
-let cache: Promise<CdcData> | null = null;
-const loadCdc = () =>
-  (cache ??= import("@/data/cdcHealth.json").then((m) => m.default as unknown as CdcData));
 
 type HealthCardProps = {
   placeDetails: SelectedPlace | null;
