@@ -15,13 +15,17 @@ serve(async (req) => {
     const url = new URL(req.url)
     let input = url.searchParams.get('input')
     let mode = url.searchParams.get('mode') // 'city' | 'destination' (default)
-    if (!input || !mode) {
+    // Places session token: the app sends one per search so Google bills the
+    // keystrokes + the closing details call as one session.
+    let sessionToken = url.searchParams.get('sessiontoken')
+    if (!input || !mode || !sessionToken) {
       try {
         const text = await req.text()
         if (text) {
           const body = JSON.parse(text)
           if (!input) input = body?.input ?? body?.query ?? null
           if (!mode) mode = body?.mode ?? null
+          if (!sessionToken) sessionToken = body?.sessiontoken ?? null
         }
       } catch (_) { /* ignore */ }
     }
@@ -52,7 +56,10 @@ serve(async (req) => {
     // a tiebreaker on ambiguous queries; kept wide so it doesn't dominate over an
     // exact match elsewhere (e.g. "Paris" should still surface Paris, France).
     const US_BIAS = 'location=39.8283,-98.5795&radius=2500000'
-    const baseUrl = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(input)}&key=${apiKey}&${US_BIAS}`
+    const SESSION = typeof sessionToken === 'string' && /^[\w-]{8,64}$/.test(sessionToken)
+      ? `&sessiontoken=${encodeURIComponent(sessionToken)}`
+      : ''
+    const baseUrl = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(input)}&key=${apiKey}&${US_BIAS}${SESSION}`
 
     // Home City (mode=city): Google's own `(cities)` collection excludes businesses
     // entirely, so a single restricted call is enough — no merge needed.
