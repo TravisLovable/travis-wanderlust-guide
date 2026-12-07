@@ -40,7 +40,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
 
   // The AI brief is grounded: it only receives (and may only restate) facts
   // fetched from trusted sources. It fires once those facts are collected.
-  const { facts, ready: factsReady } = useVerifiedTripFacts({
+  const { facts, ready: factsReady, ground } = useVerifiedTripFacts({
     place: placeDetails,
     checkin: dates.checkin,
     checkout: dates.checkout,
@@ -133,6 +133,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             destination={destination}
             passport={passport}
             facts={factsReady ? facts : null}
+            ground={factsReady ? ground : null}
             yellowFeverRequired={yellowFever}
             onBadgeCount={setBadgeCount}
           />

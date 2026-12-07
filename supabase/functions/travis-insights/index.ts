@@ -97,6 +97,9 @@ FIELD NOTES:
 - time.hoursVsTravelerNow: positive = destination clock is AHEAD of the traveler, negative = behind.
 - entry: null means no verified entry rule exists for this passport/destination.
 - weather.tripDaysInForecast is empty when the trip is beyond the forecast window.
+- onTheGround: civic items that materially affect this trip (State Dept advisory at
+  level 3-4, verified civic rules such as election-day alcohol bans, elections).
+  Empty or null means nothing material.
 
 HARD RULES:
 - Every factual claim must come from VERIFIED DATA. Do not add facts from memory:
@@ -109,6 +112,11 @@ HARD RULES:
   window; do not present current conditions as a seasonal or monthly average.
 - Power: name the plug types and voltage. Do not say a voltage converter is needed;
   say to check the device's voltage label (most chargers are dual-voltage).
+- onTheGround items: neutral and factual. Say what, when, the impact and what to do,
+  using only the item's own wording. The reason is the item's official_reason only;
+  attribute it to its source (e.g. "per a Colombian Interior Ministry decree").
+  No opinions on governments, parties or politicians. Never speculate about unrest,
+  outcomes or safety beyond the item.
 - healthEntry, pharmacyIntel, transportation, culturalInsights, localEvents,
   uvIndex: always null for now.
 - insiderAsides: always [].
@@ -120,6 +128,8 @@ TASK:
   No metaphors, no filler, no guesses about mood, crowds or atmosphere.
   If entry requires any action (visa, eVisa, ETA/eTA, visa on arrival), the summary
   MUST lead with that action. Only mention holidays whose date is within the trip.
+  A dated onTheGround item (e.g. an alcohol ban on an election weekend) may be the
+  single thing when no entry action is required.
 - For weather, localTime, waterSafety, powerAdapter, currency, visa, localHolidays:
   one line (max 14 words) when the data supports it, else null.
 

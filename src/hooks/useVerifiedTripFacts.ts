@@ -8,6 +8,28 @@ import { POWER } from '@/components/PowerAdaptorWidget';
 import type { SelectedPlace } from '@/types/place';
 import { toCountryCode } from '@/lib/countryCodes';
 
+/** One civic item from the on-the-ground Edge Function (State Dept, civic_rules, elections, Nager). */
+export type GroundItem = {
+  kind: 'advisory' | 'civic_rule' | 'election' | 'holiday';
+  what: string;
+  when: string;
+  start_date: string | null;
+  end_date: string | null;
+  overlaps_trip: boolean;
+  material: boolean;
+  impact: string;
+  what_to_do: string | null;
+  official_reason: string | null;
+  source_name: string;
+  source_url: string;
+  level?: number;
+};
+
+export type OnTheGround = {
+  items: GroundItem[];
+  country_info: { local_laws: { heading: string }[]; safety: { heading: string }[]; source_url: string; last_updated: string | null } | null;
+};
+
 /**
  * Collects the facts the AI brief is allowed to talk about — every value here
  * comes from a trusted source (Travel Buddy visa cache, WeatherAPI, IANA tz
@@ -49,6 +71,8 @@ export type VerifiedTripFacts = {
   currency: { code: string; name: string; perUSD: number; source: 'ExchangeRate-API' } | null;
   holidaysDuringTrip: { date: string; name: string }[] | null;
   water: { safelyManagedPct: number; year: number; source: string } | null;
+  /** Only items that materially affect the trip (null = source unavailable). */
+  onTheGround: Pick<GroundItem, 'what' | 'when' | 'impact' | 'what_to_do' | 'official_reason' | 'source_name' | 'source_url'>[] | null;
   power:
     | {
         plugTypes: string[];
@@ -98,6 +122,7 @@ type Args = {
 export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Args) {
   const [facts, setFacts] = useState<VerifiedTripFacts | null>(null);
   const [ready, setReady] = useState(false);
+  const [ground, setGround] = useState<OnTheGround | null>(null);
 
   const cc = place?.country_code?.toUpperCase() ?? null;
   const lat = place?.latitude;
@@ -108,9 +133,10 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Arg
     if (!place) return;
     let cancelled = false;
     setReady(false);
+    setGround(null);
 
     (async () => {
-      const [visaRes, weatherRes, astroRes, waterRes, holidays, fx] = await Promise.all([
+      const [visaRes, weatherRes, astroRes, waterRes, holidays, fx, groundRes] = await Promise.all([
         settle(
           supabase.functions.invoke('visa-requirements', {
             body: { destinationCountryCode: cc ?? undefined, destination, userNationality: passport || 'US' },
@@ -137,6 +163,9 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Arg
             )
           : Promise.resolve(null),
         settle(fetchUsdRate(getCurrencyFromPlace(place))),
+        cc
+          ? settle(supabase.functions.invoke('on-the-ground', { body: { country_code: cc, start_date: checkin, end_date: checkout } }))
+          : Promise.resolve(null),
       ]);
       if (cancelled) return;
 
@@ -192,6 +221,17 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Arg
           ? { safelyManagedPct: Math.round(wa.value_pct), year: wa.year, source: wa.source_name ?? 'WHO/UNICEF JMP' }
           : null;
 
+      const g = groundRes?.error ? null : (groundRes?.data as OnTheGround | undefined);
+      const groundOk = g && Array.isArray(g.items) ? g : null;
+      setGround(groundOk);
+      const onTheGround = groundOk
+        ? groundOk.items
+            .filter((i) => i.material && i.overlaps_trip)
+            .map(({ what, when, impact, what_to_do, official_reason, source_name, source_url }) => ({
+              what, when, impact, what_to_do, official_reason, source_name, source_url,
+            }))
+        : null;
+
       const p = cc ? POWER[cc] : undefined;
       const home = passport === 'United States' || passport === 'US' || !passport ? POWER.US : null;
       const power = p
@@ -207,6 +247,7 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Arg
         holidaysDuringTrip: holidays ? holidays.map((h) => ({ date: h.startDate, name: h.title })) : null,
         water,
         power,
+        onTheGround,
       });
       setReady(true);
     })();
@@ -218,7 +259,7 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Arg
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cc, lat, lng, destination, checkin, checkout, passport]);
 
-  return { facts, ready };
+  return { facts, ready, ground };
 }
 
 async function fetchUsdRate(cur: { code: string; name: string }): Promise<VerifiedTripFacts['currency']> {
