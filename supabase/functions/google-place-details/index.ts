@@ -14,6 +14,11 @@ serve(async (req) => {
   try {
     const url = new URL(req.url)
     let placeId = url.searchParams.get('place_id')
+    // Ends the autocomplete session started with the same token (see google-places-autocomplete).
+    const sessionToken = url.searchParams.get('sessiontoken')
+    const SESSION = sessionToken && /^[\w-]{8,64}$/.test(sessionToken)
+      ? `&sessiontoken=${encodeURIComponent(sessionToken)}`
+      : ''
     if (!placeId && req.method === 'POST') {
       try {
         const body = await req.json()
@@ -43,7 +48,7 @@ serve(async (req) => {
     }
 
     const googleResponse = await fetch(
-      `https://maps.googleapis.com/maps/api/place/details/json?place_id=${placeId}&fields=name,formatted_address,geometry,address_components&key=${apiKey}`
+      `https://maps.googleapis.com/maps/api/place/details/json?place_id=${placeId}&fields=name,formatted_address,geometry,address_components&key=${apiKey}${SESSION}`
     )
 
     const data = await googleResponse.json()
