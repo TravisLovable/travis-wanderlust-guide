@@ -156,7 +156,7 @@ export const TOOLS: Anthropic.Tool[] = [
   {
     name: "get_on_the_ground",
     description:
-      "Things on the ground that could affect the trip, same as the results page's On the ground panel: verified local rules during the dates (e.g. no alcohol sales on an election weekend) and US government safety guidance that names this place. Already in plain words: headline, when, body, why, what_to_do, source. An empty list means nothing unusual.",
+      "Things on the ground that could affect the trip, same as the results page's On the ground panel: verified local rules during the dates (e.g. no alcohol sales on an election weekend) and US government safety guidance that names this place. Each item has `short` (one clause for replies) and `details` (the full version, only if they ask why or for more). An empty list means nothing unusual.",
     input_schema: {
       type: "object",
       properties: { destination: DEST, start_date: DATE, end_date: DATE },
@@ -203,9 +203,14 @@ async function onTheGroundTool(p: Place, start: string, end: string): Promise<Js
     ok: true,
     ...placeSummary(p),
     dates: `${start} to ${end}`,
+    // `short` is what goes in a reply; `details` only if they ask why / for more.
     items: (r.items as Json[]).map((i) => ({
-      headline: i.headline, when: i.when, body: i.body, why: i.why, what_to_do: i.what_to_do,
-      source: i.source_name, source_url: i.source_url,
+      short: i.short,
+      affects_trip_dates: i.dot,
+      details: {
+        headline: i.headline, when: i.when, body: i.body, why: i.why, what_to_do: i.what_to_do,
+        source: i.source_name, source_url: i.source_url,
+      },
     })),
   };
 }

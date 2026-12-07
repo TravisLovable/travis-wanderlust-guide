@@ -12,6 +12,8 @@ import { toCountryCode } from '@/lib/countryCodes';
 export type GroundItem = {
   kind: 'civic_rule' | 'safety';
   headline: string;
+  /** One short clause for the brief, e.g. "no alcohol sales election weekend (May 30–Jun 1)". */
+  short: string;
   when: string;
   body: string;
   why: string | null;
@@ -67,8 +69,9 @@ export type VerifiedTripFacts = {
   currency: { code: string; name: string; perUSD: number; source: 'ExchangeRate-API' } | null;
   holidaysDuringTrip: { date: string; name: string }[] | null;
   water: { safelyManagedPct: number; year: number; source: string } | null;
-  /** Only items that materially affect the trip (null = source unavailable). */
-  onTheGround: Pick<GroundItem, 'headline' | 'when' | 'body' | 'why' | 'what_to_do' | 'source_name'>[] | null;
+  /** Short clauses for items that affect the trip dates (null = source unavailable).
+   *  The full version lives in the Ground overlay only. */
+  onTheGround: string[] | null;
   power:
     | {
         plugTypes: string[];
@@ -255,9 +258,7 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Arg
       const groundOk = g && Array.isArray(g.items) ? g : null;
       setGround(groundOk);
       const onTheGround = groundOk
-        ? groundOk.items.map(({ headline, when, body, why, what_to_do, source_name }) => ({
-            headline, when, body, why, what_to_do, source_name,
-          }))
+        ? groundOk.items.filter((i) => i.dot).map((i) => i.short)
         : null;
 
       const p = cc ? POWER[cc] : undefined;

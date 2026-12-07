@@ -61,9 +61,10 @@ CREATE TABLE IF NOT EXISTS public.civic_rules (
   rule_type        text NOT NULL,                  -- e.g. 'alcohol_sales_ban'
   trigger          text NOT NULL CHECK (trigger IN ('national_election_day')),
   -- Traveler-facing copy, plain words only. Placeholders filled per trip:
-  -- {country}, {election_day} ("Sunday, May 31"), {window} ("6 pm Saturday to
+  -- {country}, {dates} ("May 30–Jun 1"), {election_day} ("Sunday, May 31"), {window} ("6 pm Saturday to
   -- noon Monday"), {start_weekday} ("Saturday").
   headline         text NOT NULL,                  -- 'No alcohol sales on election weekend'
+  short_clause     text NOT NULL,                  -- ~12 words for the brief/texts
   effect           text NOT NULL,                  -- follows "From {window}, "; only what the source supports
   local_name       text,                           -- 'ley seca'
   local_name_meaning text,                         -- 'dry law'
@@ -129,13 +130,14 @@ CREATE POLICY "elections_read"               ON public.elections               F
 -- nacionales y territoriales se decretará la Ley Seca"). Copy is limited to
 -- sale + public consumption.
 INSERT INTO public.civic_rules
-  (country_code, rule_type, trigger, headline, effect, local_name, local_name_meaning,
+  (country_code, rule_type, trigger, headline, short_clause, effect, local_name, local_name_meaning,
    why, what_to_do, official_reason, legal_reference,
    window_start_offset_hours, window_end_offset_hours,
    source_name, source_url, last_verified)
 VALUES
   ('CO', 'alcohol_sales_ban', 'national_election_day',
    'No alcohol sales on election weekend',
+   'no alcohol sales election weekend ({dates})',
    'bars, restaurants and shops can''t sell alcohol, and drinking in public isn''t allowed.',
    'ley seca', 'dry law',
    'Colombia does this every election to keep things calm.',

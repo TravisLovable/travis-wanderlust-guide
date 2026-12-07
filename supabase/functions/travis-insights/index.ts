@@ -97,9 +97,8 @@ FIELD NOTES:
 - time.hoursVsTravelerNow: positive = destination clock is AHEAD of the traveler, negative = behind.
 - entry: null means no verified entry rule exists for this passport/destination.
 - weather.tripDaysInForecast is empty when the trip is beyond the forecast window.
-- onTheGround: things on the ground that could affect this trip, already written in
-  plain words (headline, when, body, why, what_to_do, source_name). Empty or null
-  means nothing unusual.
+- onTheGround: short clauses for local conditions that affect this trip's dates
+  (e.g. "no alcohol sales election weekend (May 30–Jun 1)"). Empty or null = none.
 
 HARD RULES:
 - Every factual claim must come from VERIFIED DATA. Do not add facts from memory:
@@ -112,25 +111,24 @@ HARD RULES:
   window; do not present current conditions as a seasonal or monthly average.
 - Power: name the plug types and voltage. Do not say a voltage converter is needed;
   say to check the device's voltage label (most chargers are dual-voltage).
-- onTheGround items: plain, neutral and factual. Use only the item's own words:
-  what happens and when (in local terms, e.g. "6 pm Saturday to noon Monday"), what it
-  means for the traveler and what to do. If you give a reason, use only the item's
-  "why". Never use jargon: no "level", "advisory", "decree", "public order".
-  No opinions on governments, parties or politicians. Never speculate about unrest,
-  outcomes or safety beyond the item.
+- onTheGround: use at most ONE item, as one short clause (about 12 words), in its
+  own words, e.g. "Heads up: no alcohol sales election weekend (May 30–Jun 1)."
+  No explanation, no reason, no source, and never point to another part of the app
+  ("tap Ground", "see below"). No jargon ("level", "advisory", "decree").
 - healthEntry, pharmacyIntel, transportation, culturalInsights, localEvents,
   uvIndex: always null for now.
 - insiderAsides: always [].
 
 TASK:
-- summary: ONE sentence, max 18 words, plain words. The single thing that most
-  affects this trip (an entry action, a holiday closure, rough weather). Do not list
-  numbers the app already shows (temperatures, exchange rate, time difference).
-  No metaphors, no filler, no guesses about mood, crowds or atmosphere.
+- summary: at most 2 short sentences, plain words. Greeting + summary together must
+  stay under 200 characters. Lead with the single thing that most affects this trip
+  (an entry action, a holiday closure, rough weather). Do not list numbers the app
+  already shows (temperatures, exchange rate, time difference). No metaphors, no
+  filler, no guesses about mood, crowds or atmosphere.
   If entry requires any action (visa, eVisa, ETA/eTA, visa on arrival), the summary
   MUST lead with that action. Only mention holidays whose date is within the trip.
-  An onTheGround item (e.g. no alcohol sales on election weekend) may be the single
-  thing when no entry action is required.
+  If onTheGround has an item, add it as one short clause (see above): it may be the
+  lead when nothing else needs action, otherwise the second sentence.
 - For weather, localTime, waterSafety, powerAdapter, currency, visa, localHolidays:
   one line (max 14 words) when the data supports it, else null.
 
@@ -274,6 +272,19 @@ RESPONSE FORMAT (JSON only, no markdown, no code blocks):
         out[k] = null;
       }
       out.insiderAsides = [];
+      // Brief = greeting + at most 2 sentences, ~200 characters. If the model ran
+      // long, keep sentences from the start while they fit.
+      if (typeof out.summary === "string") {
+        const greet = typeof out.greeting === "string" ? out.greeting.length + 1 : 0;
+        const sentences = out.summary.trim().match(/[^.!?]+[.!?]+(\s|$)|[^.!?]+$/g) ?? [out.summary];
+        let kept = "";
+        for (const sn of sentences.slice(0, 2)) {
+          const next = `${kept}${kept ? " " : ""}${sn.trim()}`;
+          if (kept && greet + next.length > 210) break;
+          kept = next;
+        }
+        out.summary = kept;
+      }
     }
 
     console.log(

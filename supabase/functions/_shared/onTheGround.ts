@@ -27,6 +27,9 @@ export type GroundItem = {
   kind: "civic_rule" | "safety";
   /** Plain headline, e.g. "No alcohol sales on election weekend". */
   headline: string;
+  /** One short clause (~12 words) for the brief and texts, e.g.
+   *  "no alcohol sales election weekend (May 30–Jun 1)". */
+  short: string;
   /** Short local-time label, e.g. "Sat May 30, 6 pm – Mon Jun 1, noon". */
   when: string;
   /** What happens and when, in everyday words. */
@@ -87,6 +90,14 @@ const weekday = (date: string) => DOW[utc(date).getUTCDay()];
 const longDay = (date: string) => `${weekday(date)}, ${MON[utc(date).getUTCMonth()]} ${utc(date).getUTCDate()}`;
 /** "Sun May 31" */
 const shortDay = (date: string) => `${weekday(date).slice(0, 3)} ${MON[utc(date).getUTCMonth()].slice(0, 3)} ${utc(date).getUTCDate()}`;
+
+/** "May 30–Jun 1" / "May 31" */
+function shortRange(a: string, b: string): string {
+  const m = (d: string) => MON[utc(d).getUTCMonth()].slice(0, 3);
+  const day = (d: string) => utc(d).getUTCDate();
+  if (a === b) return `${m(a)} ${day(a)}`;
+  return m(a) === m(b) ? `${m(a)} ${day(a)}–${day(b)}` : `${m(a)} ${day(a)}–${m(b)} ${day(b)}`;
+}
 
 function hourWord(h: number): string {
   const hh = ((h % 24) + 24) % 24;
@@ -329,6 +340,7 @@ async function levelWhenWatchStarted(db: Db, advisoryId: string, since: string):
 type RuleRow = {
   trigger: string;
   headline: string;
+  short_clause: string;
   effect: string;
   local_name: string | null;
   local_name_meaning: string | null;
@@ -370,13 +382,14 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
     for (const r of ((rules ?? []) as RuleRow[]).filter((r) => r.trigger === "national_election_day")) {
       const w = windowFor(el.election_date, Number(r.window_start_offset_hours), Number(r.window_end_offset_hours));
       if (!overlaps(w.startDate, w.endDate, start, end)) continue;
-      const v = { country, election_day: longDay(el.election_date), window: w.phrase, start_weekday: weekday(w.startDate) };
+      const v = { country, election_day: longDay(el.election_date), window: w.phrase, start_weekday: weekday(w.startDate), dates: shortRange(w.startDate, w.endDate) };
       const local = r.local_name
         ? ` Locals call it "${r.local_name}"${r.local_name_meaning ? ` (${r.local_name_meaning})` : ""}.`
         : "";
       items.push({
         kind: "civic_rule",
         headline: fill(r.headline, v),
+        short: fill(r.short_clause, v),
         when: w.label,
         body: `${country} votes on ${v.election_day}. From ${w.phrase}, ${fill(r.effect, v)}${local}`,
         why: fill(r.why, v),
@@ -404,6 +417,7 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
       items.push({
         kind: "safety", ...ongoing,
         headline: `The US government says not to travel to ${country}`,
+        short: `US government says not to travel to ${country}`,
         body: `The US State Department tells Americans not to travel anywhere in ${country}.`,
         why,
         what_to_do: "Consider changing your plans, and read the full guidance before deciding.",
@@ -414,6 +428,9 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
         const r = h.reason ? `The US State Department points to ${h.reason}.` : why;
         items.push({
           kind: "safety", ...ongoing,
+          short: h.tier === "do_not"
+            ? `US government says not to travel to ${h.place}`
+            : `US government says to think twice about ${h.place}`,
           headline: h.tier === "do_not"
             ? `The US government says not to travel to ${h.place}`
             : `The US government says to think twice about ${h.place}`,
@@ -434,6 +451,7 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
       items.push({
         kind: "safety", ...ongoing,
         headline: `US safety guidance for ${country} ${advisory.level > changedFrom ? "got stricter" : "eased"}`,
+        short: `US safety guidance for ${country} ${advisory.level > changedFrom ? "got stricter" : "eased"} since you started watching`,
         body: `Since you started watching this trip, the US State Department changed its advice for ${country} from "${
           LEVEL_WORDS[changedFrom]}" to "${LEVEL_WORDS[advisory.level]}".`,
         why,
