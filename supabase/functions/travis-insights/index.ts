@@ -83,6 +83,16 @@ serve(async (req) => {
     const timeOfDay =
       currentHour < 12 ? "Morning" : currentHour < 17 ? "Afternoon" : "Evening";
 
+    if (grounded) {
+      const wx = (widgetData as { weather?: Record<string, unknown> | null }).weather;
+      const today = new Date().toISOString().slice(0, 10);
+      const underway = String(startDate) <= today && today <= String(endDate);
+      if (wx && !underway) {
+        wx.currentTempC = null;
+        wx.currentCondition = null;
+      }
+    }
+
     const groundedPrompt = `
 CONTEXT:
 - User: ${firstName}
@@ -107,8 +117,11 @@ HARD RULES:
   that are not in the data.
 - If the data for a field is null or missing, set that field to null.
 - Never contradict the data. Interpretation is fine ("pack layers" from a forecast).
-- If weather.tripStartsBeyondForecast is true, say the trip is beyond the forecast
-  window; do not present current conditions as a seasonal or monthly average.
+- Weather for the trip comes ONLY from weather.tripDaysInForecast. If it is empty,
+  say nothing about the trip's weather (no conditions, fog, rain, temperatures or
+  "pack layers"), except: if weather.tripStartsBeyondForecast is true you may say
+  the forecast isn't out yet. currentTempC/currentCondition are today's conditions
+  and are only present while the trip is underway.
 - Power: name the plug types and voltage. Do not say a voltage converter is needed;
   say to check the device's voltage label (most chargers are dual-voltage).
 - onTheGround: use at most ONE item, as one short clause (about 12 words), in its
@@ -272,6 +285,8 @@ RESPONSE FORMAT (JSON only, no markdown, no code blocks):
         out[k] = null;
       }
       out.insiderAsides = [];
+      // The greeting is fixed text; don't let the model vary it ("Hey, ...").
+      out.greeting = `${timeOfDay}, ${firstName}.`;
       // Brief = greeting + at most 2 sentences, ~200 characters. If the model ran
       // long, keep sentences from the start while they fit.
       if (typeof out.summary === "string") {

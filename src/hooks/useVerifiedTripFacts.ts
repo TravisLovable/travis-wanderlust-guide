@@ -51,6 +51,7 @@ export type VerifiedTripFacts = {
     | null;
   weather:
     | {
+        /** Today's conditions; null unless the trip is underway. */
         currentTempC: number | null;
         currentCondition: string | null;
         tripDaysInForecast: { date: string; highC: number; lowC: number; condition: string }[];
@@ -221,10 +222,14 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Arg
       // Weather — keep only forecast days that fall inside the trip.
       const w = weatherRes?.error ? null : weatherRes?.data;
       const fc: { date: string; high: number; low: number; condition: string }[] = Array.isArray(w?.forecast) ? w.forecast : [];
+      // Today's conditions describe the trip only while it's underway; otherwise
+      // the brief would present them as the trip's weather.
+      const todayLocal = new Date().toLocaleDateString('en-CA');
+      const underway = checkin <= todayLocal && todayLocal <= checkout;
       const weather = w
         ? {
-            currentTempC: w.current?.temp ?? null,
-            currentCondition: w.current?.condition ?? null,
+            currentTempC: underway ? w.current?.temp ?? null : null,
+            currentCondition: underway ? w.current?.condition ?? null : null,
             tripDaysInForecast: fc
               .filter((d) => d.date >= checkin && d.date <= checkout)
               .map((d) => ({ date: d.date, highC: d.high, lowC: d.low, condition: d.condition })),
