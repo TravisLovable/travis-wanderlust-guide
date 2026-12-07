@@ -1,17 +1,13 @@
 import * as React from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import type { SelectedPlace } from "@/hooks/useGooglePlaces";
-import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useTravelContext } from "@/contexts/TravelContext";
 import { originLabel, passportLabel } from "@/lib/origins";
-import type { PinnedLocationRow } from "@/hooks/usePinnedLocationsDb";
 
 import { Topbar } from "./Topbar";
 import { MobileHeader } from "./MobileHeader";
-import { DestinationSheet } from "./DestinationSheet";
-import { CalendarSheet, formatRange, toISO, type CalDate } from "./CalendarSheet";
+import { SearchFlow, primeKeyboard } from "./SearchFlow";
 import { MonitoringList } from "./MonitoringList";
-import { ArrowIcon, PinIcon, CalendarIcon } from "./IconSet";
+import { PinIcon } from "./IconSet";
 import { ContextPicker } from "./ContextPicker";
 import { cn } from "@/lib/utils";
 
@@ -20,89 +16,27 @@ export type HomeProps = {
 };
 
 export function Home({ onSearch }: HomeProps) {
-  const isDesktop = useMediaQuery("(min-width: 768px)");
-
-  const [place, setPlace] = React.useState<SelectedPlace | null>(null);
-  const [depart, setDepart] = React.useState<CalDate | null>(null);
-  const [ret, setRet] = React.useState<CalDate | null>(null);
-
-  const [destOpen, setDestOpen] = React.useState(false);
-  const [datesOpen, setDatesOpen] = React.useState(false);
+  // Search happens in a full-screen view (SearchFlow): destination → dates →
+  // straight to results. `flowPlace` starts it on the date step (Monitoring).
+  const [flowOpen, setFlowOpen] = React.useState(false);
+  const [flowPlace, setFlowPlace] = React.useState<SelectedPlace | null>(null);
   const [contextOpen, setContextOpen] = React.useState(false);
-
-  // Progressive disclosure via a SINGLE bar that repurposes in place:
-  //   no place            → bar prompts for a destination (Places autocomplete)
-  //   place, no dates      → same bar prompts for dates (opens the calendar)
-  //   place + dates        → the "Get Intel" CTA is revealed
-  // barFade crossfades the bar's content on each swap; reveal grows the CTA in.
-  const barFade = {
-    initial: { opacity: 0, y: 4 },
-    animate: { opacity: 1, y: 0 },
-    exit: { opacity: 0, y: -4 },
-    transition: { duration: 0.22, ease: "easeOut" as const },
-  };
-  const reveal = {
-    initial: { opacity: 0, height: 0 },
-    animate: { opacity: 1, height: "auto" as const },
-    exit: { opacity: 0, height: 0 },
-    transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as const },
-  };
 
   // Passport + home come from the shared TravelContext (profile passport,
   // detected or picked home city) so Home, loading and results always agree.
   const { passport, setPassport, origin, setOrigin } = useTravelContext();
   const originShort = originLabel(origin) ?? "—";
-
-  // Single bar → single anchor for the desktop popovers + outside-click close.
-  const barRef = React.useRef<HTMLDivElement | null>(null);
-
-  React.useEffect(() => {
-    if (!isDesktop) return;
-    const onDoc = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if ((destOpen || datesOpen) && barRef.current && !barRef.current.contains(target)) {
-        const inPopover =
-          target.closest("[data-dest-popover]") || target.closest("[data-dates-popover]");
-        if (!inPopover) {
-          setDestOpen(false);
-          setDatesOpen(false);
-        }
-      }
-    };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, [destOpen, datesOpen, isDesktop]);
-
-  const submit = () => {
-    if (!place || !depart || !ret) return;
-    onSearch(place, { checkin: toISO(depart), checkout: toISO(ret) });
-  };
-
-  const canSubmit = !!place && !!depart && !!ret;
   const passportShort = passportLabel(passport);
-  const dateLabel = formatRange(depart, ret) || "May 7 → May 21";
 
   const systemContext = { clockLocal: localClock(), passport: passportShort, home: originShort };
 
-  // A vaul bottom sheet locks body scroll while open (position:fixed) and
-  // restores it on close; in the WKWebView that restore can leave the document
-  // with a stuck horizontal scrollLeft, shifting the page sideways. Snap any
-  // horizontal document scroll back to 0 once no sheet is open (now, next
-  // frame, and after the ~300ms close animation).
-  React.useEffect(() => {
-    if (destOpen || datesOpen) return;
-    const reset = () => {
-      if (document.documentElement.scrollLeft) document.documentElement.scrollLeft = 0;
-      if (document.body.scrollLeft) document.body.scrollLeft = 0;
-    };
-    reset();
-    const raf = requestAnimationFrame(reset);
-    const t = setTimeout(reset, 350);
-    return () => {
-      cancelAnimationFrame(raf);
-      clearTimeout(t);
-    };
-  }, [destOpen, datesOpen]);
+  const openSearch = (startAt: SelectedPlace | null = null) => {
+    // Destination step: open the iOS keyboard inside this tap (see primeKeyboard).
+    if (!startAt) primeKeyboard();
+    setFlowPlace(startAt);
+    setFlowOpen(true);
+  };
+
 
   return (
     <div
@@ -161,8 +95,7 @@ export function Home({ onSearch }: HomeProps) {
             awaits.
           </h1>
 
-          {/* Single search bar — one bar that repurposes in place:
-              destination → dates. No second field is ever added. */}
+          {/* Search bar: opens the full-screen search view. */}
           <div
             className="border border-travis-hair overflow-visible relative"
             style={{
@@ -171,90 +104,13 @@ export function Home({ onSearch }: HomeProps) {
               padding: 6,
             }}
           >
-            <div ref={barRef} className="relative">
-              {/* The bar's content crossfades between the two prompts. */}
-              <AnimatePresence mode="wait" initial={false}>
-                {!place ? (
-                  <motion.div key="bar-destination" {...barFade}>
-                    <FieldButton
-                      label="Destination"
-                      icon={<PinIcon style={{ color: "var(--ink-3)" }} />}
-                      value="City or country"
-                      muted
-                      onClick={() => {
-                        setDestOpen(true);
-                        setDatesOpen(false);
-                      }}
-                    />
-                  </motion.div>
-                ) : (
-                  <motion.div key="bar-dates" {...barFade}>
-                    <FieldButton
-                      label={place.formatted_address}
-                      icon={<CalendarIcon style={{ color: "var(--ink-3)" }} />}
-                      value={depart && ret ? dateLabel : "Add your dates"}
-                      muted={!depart || !ret}
-                      onClick={() => {
-                        setDatesOpen(true);
-                        setDestOpen(false);
-                      }}
-                    />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* Sheets: portaled bottom sheets on mobile, anchored popovers on
-                  desktop. Always mounted; driven by the open state above. */}
-              <DestinationSheet
-                open={destOpen}
-                onOpenChange={setDestOpen}
-                initialQuery={place?.name ?? ""}
-                onSelect={(p) => {
-                  setPlace(p);
-                  setDestOpen(false);
-                  setDatesOpen(true);
-                }}
-              />
-              <CalendarSheet
-                open={datesOpen}
-                onOpenChange={setDatesOpen}
-                depart={depart}
-                ret={ret}
-                onChange={(d, r) => {
-                  setDepart(d);
-                  setRet(r);
-                }}
-              />
-            </div>
-
-            {/* Get Intel — revealed only once dates are set. */}
-            <AnimatePresence initial={false}>
-              {canSubmit && (
-                <motion.div key="cta" {...reveal} style={{ overflow: "hidden" }}>
-                  <button
-                    type="button"
-                    onClick={submit}
-                    className={cn(
-                      "w-full cursor-pointer border-0 font-travis flex items-center justify-center gap-2.5",
-                      "transition-all travis-cta-ambient",
-                    )}
-                    style={{
-                      background: "var(--ink)",
-                      color: "var(--bg)",
-                      padding: "18px 24px",
-                      fontSize: 16,
-                      fontWeight: 500,
-                      letterSpacing: "-0.005em",
-                      borderRadius: 8,
-                      margin: "6px 0 0 0",
-                    }}
-                  >
-                    Get Intel
-                    <ArrowIcon width={16} height={16} />
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            <FieldButton
+              label="Destination"
+              icon={<PinIcon style={{ color: "var(--ink-3)" }} />}
+              value="City or country"
+              muted
+              onClick={() => openSearch()}
+            />
           </div>
 
           <p
@@ -283,18 +139,23 @@ export function Home({ onSearch }: HomeProps) {
                 region: row.region ?? undefined,
                 place_id: row.place_id ?? row.id,
               };
-              setPlace(synth);
-              if (depart && ret) {
-                onSearch(synth, { checkin: toISO(depart), checkout: toISO(ret) });
-              } else {
-                setDatesOpen(true);
-              }
+              openSearch(synth);
             }}
           />
         </div>
 
         <div className="pb-[calc(3rem+var(--sab))] md:pb-20" />
       </main>
+
+      <SearchFlow
+        open={flowOpen}
+        onClose={() => setFlowOpen(false)}
+        initialPlace={flowPlace}
+        onSearch={(p, dates) => {
+          setFlowOpen(false);
+          onSearch(p, dates);
+        }}
+      />
 
       <ContextPicker
         open={contextOpen}

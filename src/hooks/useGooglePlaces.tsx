@@ -17,6 +17,14 @@ interface PlaceSuggestion {
   };
 }
 
+function newSessionId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  }
+}
+
 // Module-level singleton — ensures script loads exactly once
 let googleScriptPromise: Promise<void> | null = null;
 
@@ -130,72 +138,88 @@ export const useGooglePlaces = (
     return () => { cancelled = true; };
   }, [apiKey, useEdgeFunction]);
 
-  // Fetch predictions with 300ms debounce (SDK or Edge Function)
+  // One Places "session" = the keystrokes of one search + the details call
+  // that ends it. Google bills a session as one unit when every request in it
+  // carries the same token. SDK path: AutocompleteSessionToken (set at init).
+  // Edge path: a UUID passed through to the edge function as `sessiontoken`.
+  const edgeSessionRef = useRef<string>(newSessionId());
+
+  // Results are tagged with the query they answer. `seqRef` increases on every
+  // query change; a response is applied only if it is still the latest, so an
+  // older query ("Cape") can never overwrite a newer one ("Cape To").
+  const seqRef = useRef(0);
+  const [resultsFor, setResultsFor] = useState('');
+
+  // Fetch predictions: 150ms debounce, cancel in-flight requests on change.
+  // Previous suggestions stay visible while the next set loads (isLoading).
   useEffect(() => {
-    const skipReason = !ready ? 'not ready' : !query ? 'no query' : query.length < 2 ? 'query too short' : !enabled ? 'disabled' : null;
-    console.log('[places] predictions effect —', { ready, query: query ?? '', queryLen: query?.length ?? 0, enabled, useEdgeFunction, skipReason: skipReason ?? 'none (will fetch)' });
-    if (!ready || !query || query.length < 2 || !enabled) {
-      if (skipReason) console.log('[places] skipping autocomplete:', skipReason);
+    const seq = ++seqRef.current;
+    if (!ready || !query || query.trim().length < 2 || !enabled) {
       setSuggestions([]);
+      setResultsFor('');
+      setIsLoading(false);
       return;
     }
 
     setIsLoading(true);
+    const abort = new AbortController();
+    const isCurrent = () => seq === seqRef.current && !abort.signal.aborted;
+    const apply = (list: PlaceSuggestion[]) => {
+      if (!isCurrent()) return;
+      setSuggestions(list);
+      setResultsFor(query);
+      setIsLoading(false);
+    };
+
     const timeoutId = setTimeout(async () => {
       if (useEdgeFunction) {
-        const url = `${import.meta.env.VITE_SUPABASE_URL ?? ''}/functions/v1/google-places-autocomplete`;
-        console.log('[places] edge autocomplete REQUEST —', { input: query, url });
         try {
-          const { data, error } = await supabase.functions.invoke<{
+          // Plain fetch (not supabase.functions.invoke) so the request can be aborted.
+          const { data: auth } = await supabase.auth.getSession();
+          const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
+          const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-places-autocomplete`, {
+            method: 'POST',
+            signal: abort.signal,
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: anon,
+              Authorization: `Bearer ${auth.session?.access_token ?? anon}`,
+            },
+            body: JSON.stringify({ input: query, mode, sessiontoken: edgeSessionRef.current }),
+          });
+          const data = (await res.json()) as {
             predictions?: Array<{
               place_id: string;
               description: string;
               structured_formatting?: { main_text: string; secondary_text: string };
             }>;
             status?: string;
-          }>('google-places-autocomplete', { body: { input: query, mode } });
-          setIsLoading(false);
-
-          console.log('[places] edge autocomplete RESPONSE —', {
-            status: data?.status,
-            error: error ? { message: error.message, name: error.name } : null,
-            predictionsCount: data?.predictions?.length ?? 0,
-            rawDataKeys: data ? Object.keys(data) : [],
-          });
-
-          if (error) {
-            console.warn('[places] edge autocomplete error:', error);
-            setSuggestions([]);
+          };
+          if (!res.ok || (data?.status !== 'OK' && data?.status !== 'ZERO_RESULTS')) {
+            console.warn('[places] edge autocomplete failed:', res.status, data?.status);
+            apply([]);
             return;
           }
-          if (data?.status !== 'OK') {
-            console.warn('[places] edge autocomplete non-OK status:', data?.status, data);
-            setSuggestions([]);
-            return;
-          }
-          const preds = data?.predictions ?? [];
-          setSuggestions(
-            preds.map((p) => ({
+          apply(
+            (data.predictions ?? []).map((p) => ({
               place_id: p.place_id,
               description: p.description,
               structured_formatting: {
                 main_text: p.structured_formatting?.main_text ?? p.description?.split(',')[0] ?? '',
                 secondary_text: p.structured_formatting?.secondary_text ?? '',
               },
-            }))
+            })),
           );
-          console.log('[places] edge autocomplete SUCCESS —', preds.length, 'suggestions');
         } catch (err) {
-          setIsLoading(false);
-          console.error('[places] edge autocomplete EXCEPTION:', err);
-          setSuggestions([]);
+          if ((err as Error)?.name === 'AbortError') return;
+          console.error('[places] edge autocomplete exception:', err);
+          apply([]);
         }
         return;
       }
 
       if (!autocompleteRef.current) {
-        console.warn('[places] autocompleteRef is null — cannot call getPlacePredictions');
-        setIsLoading(false);
+        if (isCurrent()) setIsLoading(false);
         return;
       }
 
@@ -214,6 +238,7 @@ export const useGooglePlaces = (
       const US_BIAS_CENTER = new google.maps.LatLng(39.8283, -98.5795);
       const US_BIAS_RADIUS_METERS = 2500000;
 
+      // The SDK can't abort a request; isCurrent() drops stale answers instead.
       const getPredictions = (opts: Partial<google.maps.places.AutocompletionRequest>) =>
         new Promise<google.maps.places.AutocompletePrediction[]>((resolve) => {
           autocompleteRef.current!.getPlacePredictions(
@@ -232,39 +257,39 @@ export const useGooglePlaces = (
 
       if (mode === 'city') {
         // (cities) collection already excludes businesses — one call is enough.
-        console.log('[places] SDK getPlacePredictions REQUEST — mode=city');
-        getPredictions({ types: ['(cities)'] }).then((predictions) => {
-          setIsLoading(false);
-          setSuggestions(predictions.map(toSuggestion));
-          console.log('[places] SDK autocomplete SUCCESS (city) —', predictions.length, 'suggestions');
-        });
+        getPredictions({ types: ['(cities)'] }).then((predictions) => apply(predictions.map(toSuggestion)));
         return;
       }
 
       // Destination search: mirrors the edge function's (regions) + colloquial/
       // natural_feature merge — see google-places-autocomplete/index.ts for why.
-      console.log('[places] SDK getPlacePredictions REQUEST — mode=destination');
       Promise.all([
         getPredictions({ types: ['(regions)'] }),
         getPredictions({}),
       ]).then(([regionsPredictions, broadPredictions]) => {
-        setIsLoading(false);
         const seenPlaceIds = new Set(regionsPredictions.map((p) => p.place_id));
         const extras = broadPredictions.filter(
           (p) =>
             !seenPlaceIds.has(p.place_id) &&
             p.types?.some((t) => t === 'colloquial_area' || t === 'natural_feature')
         );
-        const merged = [...regionsPredictions, ...extras];
-        setSuggestions(merged.map(toSuggestion));
-        console.log('[places] SDK autocomplete SUCCESS (destination) —', merged.length, 'suggestions');
+        apply([...regionsPredictions, ...extras].map(toSuggestion));
       });
-    }, 300);
+    }, 150);
 
     return () => {
       clearTimeout(timeoutId);
+      abort.abort();
     };
   }, [query, enabled, ready, useEdgeFunction, mode]);
+
+  /** Start a new billing session (e.g. when the search view is reopened). */
+  const resetSession = useCallback(() => {
+    edgeSessionRef.current = newSessionId();
+    if (!useEdgeFunction && window.google?.maps?.places) {
+      sessionTokenRef.current = new google.maps.places.AutocompleteSessionToken();
+    }
+  }, [useEdgeFunction]);
 
   const getPlaceDetails = useCallback(
     async (placeId: string): Promise<SelectedPlace | null> => {
@@ -287,7 +312,9 @@ export const useGooglePlaces = (
             // required"), but it reads url.searchParams.get('place_id') first. The
             // sibling autocomplete fn parses the body via req.text() and works — so
             // this only affects details. Query-param avoids that path entirely.
-          }>(`google-place-details?place_id=${encodeURIComponent(placeId)}`);
+          }>(`google-place-details?place_id=${encodeURIComponent(placeId)}&sessiontoken=${encodeURIComponent(edgeSessionRef.current)}`);
+          // The details call ends the Places session; the next search starts a new one.
+          edgeSessionRef.current = newSessionId();
 
           console.log('[places] edge place-details RESPONSE —', {
             status: data?.status,
@@ -377,5 +404,5 @@ export const useGooglePlaces = (
     [useEdgeFunction]
   );
 
-  return { suggestions, isLoading, hasApiAccess, getPlaceDetails };
+  return { suggestions, resultsFor, isLoading, hasApiAccess, getPlaceDetails, resetSession };
 };

@@ -6,18 +6,18 @@ import { cn } from "@/lib/utils";
 
 export type CalDate = { y: number; m: number; d: number };
 
-const MONTHS = [
+export const MONTHS = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
 ];
-const MONTHS_SHORT = [
+export const MONTHS_SHORT = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
-const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
+export const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
 
-const dateKey = (a: CalDate) => a.y * 10000 + a.m * 100 + a.d;
-const dateCmp = (a: CalDate, b: CalDate) => dateKey(a) - dateKey(b);
+export const dateKey = (a: CalDate) => a.y * 10000 + a.m * 100 + a.d;
+export const dateCmp = (a: CalDate, b: CalDate) => dateKey(a) - dateKey(b);
 
 export function toISO(d: CalDate): string {
   const mm = String(d.m + 1).padStart(2, "0");
@@ -284,9 +284,13 @@ type MonthGridProps = {
   setHoverDay: (d: CalDate | null) => void;
   pickingReturn: boolean;
   onPick: (d: CalDate) => void;
+  /** Day cell height in px (32 in the sheets; larger for touch in the search view). */
+  cellHeight?: number;
+  /** Hide the weekday header row (the search view pins one above all months). */
+  hideWeekdays?: boolean;
 };
 
-function MonthGrid({
+export function MonthGrid({
   view,
   depart,
   ret,
@@ -294,6 +298,8 @@ function MonthGrid({
   setHoverDay,
   pickingReturn,
   onPick,
+  cellHeight = 32,
+  hideWeekdays = false,
 }: MonthGridProps) {
   const firstDay = new Date(view.y, view.m, 1).getDay();
   const daysInMonth = new Date(view.y, view.m + 1, 0).getDate();
@@ -334,7 +340,7 @@ function MonthGrid({
       >
         {MONTHS[view.m]} {view.y}
       </div>
-      <div className="grid grid-cols-7 mb-1">
+      <div className={cn("grid grid-cols-7 mb-1", hideWeekdays && "hidden")}>
         {WEEKDAYS.map((w, i) => (
           <div
             key={i}
@@ -352,7 +358,7 @@ function MonthGrid({
       </div>
       <div className="grid grid-cols-7 gap-px">
         {cells.map((d, i) => {
-          if (!d) return <div key={i} style={{ height: 32 }} />;
+          if (!d) return <div key={i} style={{ height: cellHeight }} />;
           const isDepart = isEndpoint(d, depart);
           const isReturn = isEndpoint(d, ret);
           const inRange = isInRange(d);
@@ -374,8 +380,10 @@ function MonthGrid({
                 "grid place-items-center font-travis-mono border-0",
                 isPast ? "cursor-not-allowed" : "cursor-pointer",
               )}
+              aria-label={`${MONTHS[view.m]} ${d}, ${view.y}`}
+              aria-pressed={isEndpointAny}
               style={{
-                height: 32,
+                height: cellHeight,
                 background: isEndpointAny
                   ? "var(--ink)"
                   : inRange
@@ -394,7 +402,7 @@ function MonthGrid({
                       : isReturn
                         ? "0 4px 4px 0"
                         : 0,
-                fontSize: 12,
+                fontSize: cellHeight > 32 ? 15 : 12,
                 fontWeight: isEndpointAny ? 500 : 400,
                 opacity: isPast ? 0.4 : 1,
                 position: "relative",
