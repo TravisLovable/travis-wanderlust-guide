@@ -83,6 +83,16 @@ serve(async (req) => {
     const timeOfDay =
       currentHour < 12 ? "Morning" : currentHour < 17 ? "Afternoon" : "Evening";
 
+    if (grounded) {
+      const wx = (widgetData as { weather?: Record<string, unknown> | null }).weather;
+      const today = new Date().toISOString().slice(0, 10);
+      const underway = String(startDate) <= today && today <= String(endDate);
+      if (wx && !underway) {
+        wx.currentTempC = null;
+        wx.currentCondition = null;
+      }
+    }
+
     const groundedPrompt = `
 CONTEXT:
 - User: ${firstName}
@@ -97,6 +107,8 @@ FIELD NOTES:
 - time.hoursVsTravelerNow: positive = destination clock is AHEAD of the traveler, negative = behind.
 - entry: null means no verified entry rule exists for this passport/destination.
 - weather.tripDaysInForecast is empty when the trip is beyond the forecast window.
+- onTheGround: short clauses for local conditions that affect this trip's dates
+  (e.g. "no alcohol sales election weekend (May 30–Jun 1)"). Empty or null = none.
 
 HARD RULES:
 - Every factual claim must come from VERIFIED DATA. Do not add facts from memory:
@@ -105,21 +117,31 @@ HARD RULES:
   that are not in the data.
 - If the data for a field is null or missing, set that field to null.
 - Never contradict the data. Interpretation is fine ("pack layers" from a forecast).
-- If weather.tripStartsBeyondForecast is true, say the trip is beyond the forecast
-  window; do not present current conditions as a seasonal or monthly average.
+- Weather for the trip comes ONLY from weather.tripDaysInForecast. If it is empty,
+  say nothing about the trip's weather (no conditions, fog, rain, temperatures or
+  "pack layers"), except: if weather.tripStartsBeyondForecast is true you may say
+  the forecast isn't out yet. currentTempC/currentCondition are today's conditions
+  and are only present while the trip is underway.
 - Power: name the plug types and voltage. Do not say a voltage converter is needed;
   say to check the device's voltage label (most chargers are dual-voltage).
+- onTheGround: use at most ONE item, as one short clause (about 12 words), in its
+  own words, e.g. "Heads up: no alcohol sales election weekend (May 30–Jun 1)."
+  No explanation, no reason, no source, and never point to another part of the app
+  ("tap Ground", "see below"). No jargon ("level", "advisory", "decree").
 - healthEntry, pharmacyIntel, transportation, culturalInsights, localEvents,
   uvIndex: always null for now.
 - insiderAsides: always [].
 
 TASK:
-- summary: ONE sentence, max 18 words, plain words. The single thing that most
-  affects this trip (an entry action, a holiday closure, rough weather). Do not list
-  numbers the app already shows (temperatures, exchange rate, time difference).
-  No metaphors, no filler, no guesses about mood, crowds or atmosphere.
+- summary: at most 2 short sentences, plain words. Greeting + summary together must
+  stay under 200 characters. Lead with the single thing that most affects this trip
+  (an entry action, a holiday closure, rough weather). Do not list numbers the app
+  already shows (temperatures, exchange rate, time difference). No metaphors, no
+  filler, no guesses about mood, crowds or atmosphere.
   If entry requires any action (visa, eVisa, ETA/eTA, visa on arrival), the summary
   MUST lead with that action. Only mention holidays whose date is within the trip.
+  If onTheGround has an item, add it as one short clause (see above): it may be the
+  lead when nothing else needs action, otherwise the second sentence.
 - For weather, localTime, waterSafety, powerAdapter, currency, visa, localHolidays:
   one line (max 14 words) when the data supports it, else null.
 
@@ -263,6 +285,21 @@ RESPONSE FORMAT (JSON only, no markdown, no code blocks):
         out[k] = null;
       }
       out.insiderAsides = [];
+      // The greeting is fixed text; don't let the model vary it ("Hey, ...").
+      out.greeting = `${timeOfDay}, ${firstName}.`;
+      // Brief = greeting + at most 2 sentences, ~200 characters. If the model ran
+      // long, keep sentences from the start while they fit.
+      if (typeof out.summary === "string") {
+        const greet = typeof out.greeting === "string" ? out.greeting.length + 1 : 0;
+        const sentences = out.summary.trim().match(/[^.!?]+[.!?]+(\s|$)|[^.!?]+$/g) ?? [out.summary];
+        let kept = "";
+        for (const sn of sentences.slice(0, 2)) {
+          const next = `${kept}${kept ? " " : ""}${sn.trim()}`;
+          if (kept && greet + next.length > 210) break;
+          kept = next;
+        }
+        out.summary = kept;
+      }
     }
 
     console.log(

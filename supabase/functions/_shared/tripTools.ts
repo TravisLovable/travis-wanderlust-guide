@@ -153,6 +153,16 @@ export const TOOLS: Anthropic.Tool[] = [
     description: "Main passenger airports for a city with typical taxi and public-transit times into the center.",
     input_schema: { type: "object", properties: { destination: DEST }, required: ["destination"] },
   },
+  {
+    name: "get_on_the_ground",
+    description:
+      "Things on the ground that could affect the trip, same as the results page's On the ground panel: verified local rules during the dates (e.g. no alcohol sales on an election weekend) and US government safety guidance that names this place. Each item has `short` (one clause for replies) and `details` (the full version, only if they ask why or for more). An empty list means nothing unusual.",
+    input_schema: {
+      type: "object",
+      properties: { destination: DEST, start_date: DATE, end_date: DATE },
+      required: ["destination", "start_date", "end_date"],
+    },
+  },
 ];
 
 // ---------------------------------------------------------------- tool impls
@@ -176,9 +186,33 @@ export async function runTool(ctx: ToolContext, name: string, input: Json): Prom
       return localTime(ctx, place);
     case "get_airport_transfer":
       return airport(place);
+    case "get_on_the_ground":
+      return onTheGroundTool(place, String(input.start_date ?? ""), String(input.end_date ?? ""));
     default:
       return { ok: false, unavailable: `unknown tool ${name}` };
   }
+}
+
+async function onTheGroundTool(p: Place, start: string, end: string): Promise<Json> {
+  if (!isDate(start) || !isDate(end) || end < start) return { ok: false, unavailable: "valid trip dates" };
+  if (!p.country_code) return { ok: false, unavailable: "couldn't tell which country that is" };
+  const places = [p.formatted_address.split(",")[0], ...p.formatted_address.split(",").slice(1, -1)].map((x) => x.trim());
+  const r = await callFn("on-the-ground", { country_code: p.country_code, start_date: start, end_date: end, places });
+  if (!r || !Array.isArray(r.items)) return { ok: false, unavailable: "local conditions for this destination" };
+  return {
+    ok: true,
+    ...placeSummary(p),
+    dates: `${start} to ${end}`,
+    // `short` is what goes in a reply; `details` only if they ask why / for more.
+    items: (r.items as Json[]).map((i) => ({
+      short: i.short,
+      affects_trip_dates: i.dot,
+      details: {
+        headline: i.headline, when: i.when, body: i.body, why: i.why, what_to_do: i.what_to_do,
+        source: i.source_name, source_url: i.source_url,
+      },
+    })),
+  };
 }
 
 async function entry(ctx: ToolContext, p: Place): Promise<Json> {

@@ -1,10 +1,10 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Banknote, CalendarDays, Clock, CloudSun, MapPin, Pill, PlaneLanding, Stamp, Syringe, X, type LucideIcon } from "lucide-react";
+import { Banknote, CalendarDays, Clock, CloudSun, Landmark, MapPin, Pill, PlaneLanding, Stamp, Syringe, X, type LucideIcon } from "lucide-react";
 import { SHOW_CARD } from "@/config/cardSources";
 import { toCountryCode } from "@/lib/countryCodes";
 import { useEvents } from "@/hooks/useEvents";
-import type { VerifiedTripFacts } from "@/hooks/useVerifiedTripFacts";
+import type { OnTheGround, VerifiedTripFacts } from "@/hooks/useVerifiedTripFacts";
 import type { TravisEvent } from "@/services/events";
 import type { SelectedPlace } from "@/types/place";
 import { SectionErrorBoundary } from "./SectionErrorBoundary";
@@ -15,13 +15,14 @@ import { TimeCard } from "./TimeCard";
 import { TransitCard } from "./TransitCard";
 import { CurrencyCard } from "./CurrencyCard";
 import { EventsCard } from "./EventsCard";
+import { GroundCard } from "./GroundCard";
 import WaterSafetyWidget from "@/components/WaterSafetyWidget";
 import UVIndexCard from "@/components/UVIndexCard";
 import PharmacyIntelCard from "@/components/PharmacyIntelCard";
 import PowerAdaptorWidget from "@/components/PowerAdaptorWidget";
 import EmergencyContactsCard from "@/components/EmergencyContactsCard";
 
-export type SectionKey = "entry" | "health" | "weather" | "events" | "transfer" | "money" | "time" | "pharmacy" | "local";
+export type SectionKey = "entry" | "health" | "weather" | "events" | "ground" | "transfer" | "money" | "time" | "pharmacy" | "local";
 
 type Props = {
   placeDetails: SelectedPlace | null;
@@ -29,6 +30,8 @@ type Props = {
   destination: string;
   passport: string;
   facts: VerifiedTripFacts | null;
+  /** On the ground: plain-language civic items (null while loading or unavailable). */
+  ground?: OnTheGround | null;
   /** CDC: yellow fever vaccine required for entry from the US. */
   yellowFeverRequired?: boolean;
   /** Number of badged icons, reported whenever it changes (null while loading). */
@@ -41,6 +44,7 @@ const SECTIONS: { key: SectionKey; label: string; title: string; Icon: LucideIco
   { key: "health", label: "Health", title: "Health", Icon: Syringe, show: SHOW_CARD.health },
   { key: "weather", label: "Weather", title: "Weather", Icon: CloudSun, show: true },
   { key: "events", label: "Events", title: "Holidays & events", Icon: CalendarDays, show: true },
+  { key: "ground", label: "Ground", title: "On the ground", Icon: Landmark, show: true },
   { key: "transfer", label: "Transfer", title: "Airport transfer", Icon: PlaneLanding, show: SHOW_CARD.transit },
   { key: "money", label: "Money", title: "Money", Icon: Banknote, show: true },
   { key: "time", label: "Time", title: "Time", Icon: Clock, show: true },
@@ -60,6 +64,7 @@ export function sectionBadges(
   f: VerifiedTripFacts | null,
   events: TravisEvent[],
   yellowFeverRequired = false,
+  ground: OnTheGround | null = null,
 ): Partial<Record<SectionKey, string>> {
   const out: Partial<Record<SectionKey, string>> = {};
   if (f?.entry) {
@@ -75,10 +80,12 @@ export function sectionBadges(
   const holidays = (f?.holidaysDuringTrip?.length ?? 0) + events.filter((e) => e.category === "holiday").length;
   const big = events.filter((e) => (e.attendance ?? 0) >= BIG_EVENT).length;
   if (holidays || big) out.events = holidays ? "Public holiday during your trip" : "Major event during your trip";
+  const civic = ground?.items.find((i) => i.dot);
+  if (civic) out.ground = civic.headline;
   return out;
 }
 
-export function TripSections({ placeDetails, dates, destination, passport, facts, yellowFeverRequired, onBadgeCount }: Props) {
+export function TripSections({ placeDetails, dates, destination, passport, facts, ground = null, yellowFeverRequired, onBadgeCount }: Props) {
   const [open, setOpen] = React.useState<SectionKey | null>(null);
 
   const city = placeDetails?.name ?? destination.split(",")[0];
@@ -95,7 +102,7 @@ export function TripSections({ placeDetails, dates, destination, passport, facts
         }
       : null,
   );
-  const badges = sectionBadges(facts, events, yellowFeverRequired);
+  const badges = sectionBadges(facts, events, yellowFeverRequired, ground);
   const badgeCount = facts ? Object.keys(badges).length : null;
   React.useEffect(() => {
     onBadgeCount?.(badgeCount);
@@ -152,6 +159,7 @@ export function TripSections({ placeDetails, dates, destination, passport, facts
               dates={dates}
               destination={destination}
               passport={passport}
+              ground={ground}
             />
           </SectionErrorBoundary>
         )}
@@ -166,6 +174,7 @@ function SectionBody({
   dates,
   destination,
   passport,
+  ground,
 }: { k: SectionKey } & Omit<Props, "facts">) {
   const domestic =
     !!placeDetails?.country_code &&
@@ -198,6 +207,8 @@ function SectionBody({
       );
     case "events":
       return <EventsCard placeDetails={placeDetails} dates={dates} destination={destination} />;
+    case "ground":
+      return <GroundCard ground={ground ?? null} />;
     case "transfer":
       return <TransitCard placeDetails={placeDetails} />;
     case "money":
