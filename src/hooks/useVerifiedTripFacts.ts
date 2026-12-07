@@ -8,27 +8,23 @@ import { POWER } from '@/components/PowerAdaptorWidget';
 import type { SelectedPlace } from '@/types/place';
 import { toCountryCode } from '@/lib/countryCodes';
 
-/** One civic item from the on-the-ground Edge Function (State Dept, civic_rules, elections, Nager). */
+/** One plain-language item from the on-the-ground Edge Function. */
 export type GroundItem = {
-  kind: 'advisory' | 'civic_rule' | 'election' | 'holiday';
-  what: string;
+  kind: 'civic_rule' | 'safety';
+  headline: string;
   when: string;
-  start_date: string | null;
-  end_date: string | null;
-  overlaps_trip: boolean;
-  material: boolean;
-  impact: string;
+  body: string;
+  why: string | null;
   what_to_do: string | null;
-  official_reason: string | null;
   source_name: string;
   source_url: string;
-  level?: number;
+  start_date: string | null;
+  end_date: string | null;
+  /** Affects the trip dates: show a dot on the icon. */
+  dot: boolean;
 };
 
-export type OnTheGround = {
-  items: GroundItem[];
-  country_info: { local_laws: { heading: string }[]; safety: { heading: string }[]; source_url: string; last_updated: string | null } | null;
-};
+export type OnTheGround = { items: GroundItem[] };
 
 /**
  * Collects the facts the AI brief is allowed to talk about — every value here
@@ -72,7 +68,7 @@ export type VerifiedTripFacts = {
   holidaysDuringTrip: { date: string; name: string }[] | null;
   water: { safelyManagedPct: number; year: number; source: string } | null;
   /** Only items that materially affect the trip (null = source unavailable). */
-  onTheGround: Pick<GroundItem, 'what' | 'when' | 'impact' | 'what_to_do' | 'official_reason' | 'source_name' | 'source_url'>[] | null;
+  onTheGround: Pick<GroundItem, 'headline' | 'when' | 'body' | 'why' | 'what_to_do' | 'source_name'>[] | null;
   power:
     | {
         plugTypes: string[];
@@ -99,6 +95,27 @@ export function tzOffsetMinutes(timeZone: string, at: Date = new Date()): number
     const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
     const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
     return Math.round((asUtc - Math.floor(at.getTime() / 1000) * 1000) / 60000);
+  } catch {
+    return null;
+  }
+}
+
+/** When the signed-in traveler started watching this trip (null if not watching). */
+async function watchedSince(lat: number | undefined, lng: number | undefined, checkin: string, checkout: string): Promise<string | null> {
+  if (lat == null || lng == null) return null;
+  try {
+    // `trips` isn't in the generated Database types yet; RLS limits rows to this user.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data } = await (supabase as any)
+      .from('trips')
+      .select('created_at, latitude, longitude')
+      .eq('status', 'watching')
+      .eq('start_date', checkin)
+      .eq('end_date', checkout);
+    const near = ((data ?? []) as { created_at: string; latitude: number; longitude: number }[]).find(
+      (t) => Math.abs(t.latitude - lat) < 0.25 && Math.abs(t.longitude - lng) < 0.25,
+    );
+    return near?.created_at ?? null;
   } catch {
     return null;
   }
@@ -164,7 +181,20 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Arg
           : Promise.resolve(null),
         settle(fetchUsdRate(getCurrencyFromPlace(place))),
         cc
-          ? settle(supabase.functions.invoke('on-the-ground', { body: { country_code: cc, start_date: checkin, end_date: checkout } }))
+          ? watchedSince(lat, lng, checkin, checkout).then((since) =>
+              settle(
+                supabase.functions.invoke('on-the-ground', {
+                  body: {
+                    country_code: cc,
+                    start_date: checkin,
+                    end_date: checkout,
+                    // City + region names, so area-specific guidance can match.
+                    places: [place.name, ...(place.formatted_address ?? '').split(',').slice(0, -1)].map((x) => x.trim()).filter(Boolean),
+                    watched_since: since,
+                  },
+                }),
+              ),
+            )
           : Promise.resolve(null),
       ]);
       if (cancelled) return;
@@ -225,11 +255,9 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Arg
       const groundOk = g && Array.isArray(g.items) ? g : null;
       setGround(groundOk);
       const onTheGround = groundOk
-        ? groundOk.items
-            .filter((i) => i.material && i.overlaps_trip)
-            .map(({ what, when, impact, what_to_do, official_reason, source_name, source_url }) => ({
-              what, when, impact, what_to_do, official_reason, source_name, source_url,
-            }))
+        ? groundOk.items.map(({ headline, when, body, why, what_to_do, source_name }) => ({
+            headline, when, body, why, what_to_do, source_name,
+          }))
         : null;
 
       const p = cc ? POWER[cc] : undefined;

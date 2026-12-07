@@ -156,7 +156,7 @@ export const TOOLS: Anthropic.Tool[] = [
   {
     name: "get_on_the_ground",
     description:
-      "Civic context for a destination and dates, same as the results page's On the ground panel: the US State Dept travel advisory level and its stated reason, verified civic rules that apply during the dates (e.g. election-day alcohol bans), and elections. Each item has what, when, impact, what_to_do, official_reason, source and a material flag (true = it affects the trip).",
+      "Things on the ground that could affect the trip, same as the results page's On the ground panel: verified local rules during the dates (e.g. no alcohol sales on an election weekend) and US government safety guidance that names this place. Already in plain words: headline, when, body, why, what_to_do, source. An empty list means nothing unusual.",
     input_schema: {
       type: "object",
       properties: { destination: DEST, start_date: DATE, end_date: DATE },
@@ -196,16 +196,16 @@ export async function runTool(ctx: ToolContext, name: string, input: Json): Prom
 async function onTheGroundTool(p: Place, start: string, end: string): Promise<Json> {
   if (!isDate(start) || !isDate(end) || end < start) return { ok: false, unavailable: "valid trip dates" };
   if (!p.country_code) return { ok: false, unavailable: "couldn't tell which country that is" };
-  const r = await callFn("on-the-ground", { country_code: p.country_code, start_date: start, end_date: end });
-  if (!r || !Array.isArray(r.items)) return { ok: false, unavailable: "civic context for this destination" };
-  const items = (r.items as Json[]).filter((i) => i.kind !== "holiday"); // holidays come from get_events
+  const places = [p.formatted_address.split(",")[0], ...p.formatted_address.split(",").slice(1, -1)].map((x) => x.trim());
+  const r = await callFn("on-the-ground", { country_code: p.country_code, start_date: start, end_date: end, places });
+  if (!r || !Array.isArray(r.items)) return { ok: false, unavailable: "local conditions for this destination" };
   return {
     ok: true,
     ...placeSummary(p),
     dates: `${start} to ${end}`,
-    items: items.map((i) => ({
-      what: i.what, when: i.when, impact: i.impact, what_to_do: i.what_to_do,
-      official_reason: i.official_reason, source: i.source_name, source_url: i.source_url, material: i.material,
+    items: (r.items as Json[]).map((i) => ({
+      headline: i.headline, when: i.when, body: i.body, why: i.why, what_to_do: i.what_to_do,
+      source: i.source_name, source_url: i.source_url,
     })),
   };
 }

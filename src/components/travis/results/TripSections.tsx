@@ -30,7 +30,7 @@ type Props = {
   destination: string;
   passport: string;
   facts: VerifiedTripFacts | null;
-  /** On the ground: advisory, civic rules, elections (null while loading or unavailable). */
+  /** On the ground: plain-language civic items (null while loading or unavailable). */
   ground?: OnTheGround | null;
   /** CDC: yellow fever vaccine required for entry from the US. */
   yellowFeverRequired?: boolean;
@@ -80,8 +80,8 @@ export function sectionBadges(
   const holidays = (f?.holidaysDuringTrip?.length ?? 0) + events.filter((e) => e.category === "holiday").length;
   const big = events.filter((e) => (e.attendance ?? 0) >= BIG_EVENT).length;
   if (holidays || big) out.events = holidays ? "Public holiday during your trip" : "Major event during your trip";
-  const civic = ground?.items.find((i) => i.material && i.overlaps_trip);
-  if (civic) out.ground = civic.what;
+  const civic = ground?.items.find((i) => i.dot);
+  if (civic) out.ground = civic.headline;
   return out;
 }
 

@@ -60,16 +60,23 @@ CREATE TABLE IF NOT EXISTS public.civic_rules (
   country_code     text NOT NULL,                  -- ISO alpha-2
   rule_type        text NOT NULL,                  -- e.g. 'alcohol_sales_ban'
   trigger          text NOT NULL CHECK (trigger IN ('national_election_day')),
-  title            text NOT NULL,
-  effect           text NOT NULL,                  -- what is restricted, as the source states it
-  official_reason  text NOT NULL,                  -- the stated reason only, with its citation
+  -- Traveler-facing copy, plain words only. Placeholders filled per trip:
+  -- {country}, {election_day} ("Sunday, May 31"), {window} ("6 pm Saturday to
+  -- noon Monday"), {start_weekday} ("Saturday").
+  headline         text NOT NULL,                  -- 'No alcohol sales on election weekend'
+  effect           text NOT NULL,                  -- follows "From {window}, "; only what the source supports
+  local_name       text,                           -- 'ley seca'
+  local_name_meaning text,                         -- 'dry law'
+  why              text NOT NULL,                  -- one neutral sentence on why it exists
   what_to_do       text,
+  -- Internal record of what the source says (never shown verbatim).
+  official_reason  text NOT NULL,
+  legal_reference  text,
   -- Window relative to 00:00 local time on the trigger date
-  -- (e.g. -6 = 6:00 pm the day before; 36 = 12:00 noon the day after).
+  -- (e.g. -6 = 6 pm the day before; 36 = noon the day after).
   window_start_offset_hours integer NOT NULL DEFAULT 0,
   window_end_offset_hours   integer NOT NULL DEFAULT 24,
-  window_note      text,                           -- e.g. hours vary per election decree
-  source_name      text NOT NULL,
+  source_name      text NOT NULL,                  -- plain: 'Colombian government'
   source_url       text NOT NULL,
   last_verified    date NOT NULL,
   active           boolean NOT NULL DEFAULT true,
@@ -117,24 +124,26 @@ CREATE POLICY "elections_read"               ON public.elections               F
 -- the decree text: Decreto 0188 de 2026 (Ministerio del Interior), art. 13,
 -- "Ley seca": mayors "deberán prohibir y restringir la venta y consumo de
 -- bebidas embriagantes, con el fin de mantener el orden público", 6:00 p.m.
--- Saturday 30 May to 12:00 noon Monday 1 June 2026 (31 May election). The
--- standing rule (Decreto 1066 de 2015, art. 2.2.4.1.2) decrees a ley seca for
--- every national and territorial election, with hours set per election.
--- Not seeded: "private homes allowed" / "applies to foreigners" — not stated
--- in the decree text; add once a source confirms them.
+-- Saturday 30 May to 12:00 noon Monday 1 June 2026 (31 May election). Every
+-- election: Decreto 1066 de 2015, art. 2.2.4.1.2 ("en todas las elecciones
+-- nacionales y territoriales se decretará la Ley Seca"). Copy is limited to
+-- sale + public consumption.
 INSERT INTO public.civic_rules
-  (country_code, rule_type, trigger, title, effect, official_reason, what_to_do,
-   window_start_offset_hours, window_end_offset_hours, window_note,
+  (country_code, rule_type, trigger, headline, effect, local_name, local_name_meaning,
+   why, what_to_do, official_reason, legal_reference,
+   window_start_offset_hours, window_end_offset_hours,
    source_name, source_url, last_verified)
 VALUES
   ('CO', 'alcohol_sales_ban', 'national_election_day',
-   'Ley seca (election alcohol ban)',
-   'Sale and consumption of alcoholic drinks is prohibited and restricted nationwide, enforced by each mayor''s decree.',
-   'To maintain public order during the elections (Decreto 0188 de 2026, art. 13).',
-   'Plan for no alcohol sales in shops, bars or restaurants during these hours.',
+   'No alcohol sales on election weekend',
+   'bars, restaurants and shops can''t sell alcohol, and drinking in public isn''t allowed.',
+   'ley seca', 'dry law',
+   'Colombia does this every election to keep things calm.',
+   'Plan dinners and buy anything you need before {start_weekday} evening.',
+   'Prohibir y restringir la venta y consumo de bebidas embriagantes, con el fin de mantener el orden público.',
+   'Decreto 0188 de 2026 (Ministerio del Interior), art. 13; Decreto 1066 de 2015, art. 2.2.4.1.2',
    -6, 36,
-   'Hours from the 2026 decree (6:00 pm Saturday to 12:00 noon Monday); each election''s decree sets them.',
-   'Ministerio del Interior, Decreto 0188 de 2026, art. 13',
+   'Colombian government',
    'https://dapre.presidencia.gov.co/normativa/normativa/DECRETO%20No.%200188%20DEL%2027%20DE%20FEBRERO%20DE%202026.pdf',
    DATE '2026-12-06')
 ON CONFLICT DO NOTHING;
