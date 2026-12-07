@@ -597,3 +597,29 @@
 }
 
 
+
+/* ---- Search view: loading sweep under the input + row spinner ---- */
+.travis-search-sweep {
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, var(--signal-ok), transparent);
+  animation: travis-search-sweep 0.9s ease-in-out infinite;
+}
+@keyframes travis-search-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+.travis-search-spinner {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--hair-strong);
+  border-top-color: var(--ink-2);
+  animation: travis-search-spin 0.7s linear infinite;
+}
+@keyframes travis-search-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .travis-search-sweep, .travis-search-spinner { animation-duration: 2.4s; }
+}
