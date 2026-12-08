@@ -338,7 +338,12 @@ async function levelWhenWatchStarted(db: Db, advisoryId: string, since: string):
 // ------------------------------------------------------------------- main
 
 type RuleRow = {
+  id: string;
   trigger: string;
+  window_start_md: string | null;
+  window_end_md: string | null;
+  places: string[] | null;
+  body: string | null;
   headline: string;
   short_clause: string;
   effect: string;
@@ -375,6 +380,45 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
   ]);
 
   const items: GroundItem[] = [];
+
+  // Seasonal rules: recurring yearly windows, or year-specific dated windows.
+  const seasonal = ((rules ?? []) as RuleRow[]).filter((r) =>
+    (r.trigger === "annual_window" || r.trigger === "dated_window") &&
+    (!r.places?.length || r.places.some((p) => places.some((q) => fold(q) === fold(p))))
+  );
+  const dated = seasonal.some((r) => r.trigger === "dated_window")
+    ? ((await db.from("civic_rule_windows").select("rule_id, start_date, end_date, source_url")
+      .in("rule_id", seasonal.filter((r) => r.trigger === "dated_window").map((r) => r.id))
+      .lte("start_date", end).gte("end_date", start)).data ?? []) as { rule_id: string; start_date: string; end_date: string; source_url: string }[]
+    : [];
+  for (const r of seasonal) {
+    const windows: { s: string; e: string; url: string; typical: boolean }[] = [];
+    if (r.trigger === "annual_window" && r.window_start_md && r.window_end_md) {
+      for (let y = Number(start.slice(0, 4)) - 1; y <= Number(end.slice(0, 4)); y++) {
+        const wraps = r.window_end_md < r.window_start_md;
+        windows.push({ s: `${y}-${r.window_start_md}`, e: `${wraps ? y + 1 : y}-${r.window_end_md}`, url: r.source_url, typical: true });
+      }
+    }
+    for (const w of dated.filter((d) => d.rule_id === r.id)) windows.push({ s: w.start_date, e: w.end_date, url: w.source_url, typical: false });
+    const w = windows.find((x) => overlaps(x.s, x.e, start, end));
+    if (!w) continue;
+    const range = shortRange(w.s, w.e);
+    const v = { country, window: range, dates: range };
+    items.push({
+      kind: "civic_rule",
+      headline: fill(r.headline, v),
+      short: fill(r.short_clause, v),
+      when: w.typical ? `Usually ${range}` : range,
+      body: r.body ? fill(r.body, v) : fill(r.effect, v),
+      why: r.why ? fill(r.why, v) : null,
+      what_to_do: r.what_to_do ? fill(r.what_to_do, v) : null,
+      source_name: r.source_name,
+      source_url: w.url,
+      start_date: w.s,
+      end_date: w.e,
+      dot: true,
+    });
+  }
 
   // Civic rules triggered by national elections.
   for (const el of (elections ?? []) as { election_date: string; scope: string }[]) {

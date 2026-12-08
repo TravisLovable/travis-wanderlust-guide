@@ -1,0 +1,128 @@
+// AI phrasing on top of the deterministic brief selection.
+//
+// Code picks the insights (briefInsights.ts). Claude only rewrites the picked
+// insights into one or two natural sentences in Travis's voice. A validator
+// then checks the output: every number, date, place, name and amount must come
+// from the picked insights (or the traveler's own profile), banned topics are
+// blocked, and length is capped. Any failure -> the template wording is used.
+
+import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
+import type { Candidate } from "./briefInsights.ts";
+
+// Same model and key as the texting assistant ("use the existing AI setup").
+const MODEL = "claude-sonnet-4-6";
+export const AI_MAX_CHARS = 200;
+
+export type Profile = { firstName: string; homeCity?: string | null; passportCountry?: string | null };
+
+export type Phrased = {
+  /** What the brief shows after the greeting. */
+  text: string;
+  source: "ai" | "template";
+  template: string;
+  ai: string | null;
+  valid: boolean;
+  errors: string[];
+};
+
+const SYSTEM = `You are Travis, a well-travelled friend writing the one-line brief at the top of a trip page.
+
+You get one or two INSIGHTS that code has already chosen. Rewrite them into one or two natural sentences.
+
+Rules:
+- Use only the facts in the INSIGHTS. Do not add any fact: no new numbers, dates, places, names, prices, reasons or advice.
+- You may connect insights causally when it follows from them ("you land on X, so Y").
+- You may mention the traveler's home city or passport country from PROFILE, only as context.
+- Keep every date, number and name exactly as written in the INSIGHTS.
+- Never mention weather, temperature, visa status, exchange rates or time differences.
+- No generic advice (pack, stay hydrated, have documents ready, check the forecast, enjoy).
+- No greeting (it is added separately), no exclamation marks, no emojis, no questions.
+- At most ${AI_MAX_CHARS} characters in total.
+
+Reply with only the sentence(s), nothing else.`;
+
+// Words that may start or appear capitalized without being a "name".
+const COMMON = new Set(
+  `a an and as at be before but by can do don't during expect for from get go have heads here if in into is it its just keep land landing leave leaving
+  more most no not note of on or plan plans so since some that the their then there these this those to up us we when while with you your you'll you're
+  also arrive arriving book booked busy crowds crowded fills worth because nothing unlike like after once between both all any
+  each every good quick fair there's it's that's you've you'd we're they're one two first second next heads-up how what which who
+  until till though although however meanwhile otherwise instead even still yet only right well around about across over under`.split(/\s+/),
+);
+const MONTHS = /\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?)\b/gi;
+const WEEKDAYS = /\b(mon|tues?|wed(nes)?|thu(rs)?|fri|sat(ur)?|sun)(day)?\b/gi;
+
+const WEATHER = /\b(weather|forecast|temperatures?|degrees?|rain(y|fall)?|sunny|snow(y)?|humid(ity)?|heat ?wave|chilly|cold|hot|warm|cool|fog(gy)?|haze|hazy)\b|°/gi;
+
+const BANNED: [RegExp, string][] = [
+  [/\b(visa|eta|evisa)\b/i, "visa status (tile)"],
+  [/(\$\s?1\s?=|exchange rate|per (us )?dollar)/i, "exchange rate (tile)"],
+  [/\b(hours? (ahead|behind)|time difference|time zone)\b/i, "time difference (tile)"],
+  [/\b(pack (layers|light)|stay hydrated|have (your )?documents|check the forecast|enjoy|safe travels|bon voyage|have fun)\b/i, "generic advice"],
+  [/[!?]/, "exclamation or question"],
+];
+
+const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+export function validate(text: string, picked: Candidate[], profile: Profile): string[] {
+  const errors: string[] = [];
+  const t = text.trim();
+  if (!t) return ["empty"];
+  if (t.length > AI_MAX_CHARS) errors.push(`too long (${t.length} > ${AI_MAX_CHARS})`);
+  const sentences = t.split(/(?<=[.])\s+/).filter(Boolean);
+  if (sentences.length > 2) errors.push(`more than 2 sentences (${sentences.length})`);
+
+  for (const [re, why] of BANNED) if (re.test(t)) errors.push(`banned: ${why}`);
+
+  const source = fold(picked.map((p) => p.text).join(" "));
+  // Weather words are banned unless the picked insight itself is about them
+  // (e.g. a monsoon insight that says heavy rain blocks roads).
+  for (const w of t.match(WEATHER) ?? []) if (!source.includes(fold(w))) errors.push(`banned: weather (${w})`);
+  const allowed = fold([profile.firstName, profile.homeCity ?? "", profile.passportCountry ?? "", "Travis"].join(" "));
+  const known = (w: string) => source.includes(fold(w)) || allowed.includes(fold(w));
+
+  // Numbers and amounts (incl. "52k", "6", "2,000", "1.5").
+  for (const n of t.match(/\d[\d,.]*k?/gi) ?? []) {
+    const bare = n.replace(/[.,]$/, "");
+    if (!known(bare)) errors.push(`number not in insights: ${bare}`);
+  }
+  for (const sym of t.match(/[$€£¥₹]/g) ?? []) if (!source.includes(sym)) errors.push(`currency not in insights: ${sym}`);
+  // Months and weekdays (dates).
+  for (const m of t.match(MONTHS) ?? []) if (!known(m.slice(0, 3))) errors.push(`month not in insights: ${m}`);
+  for (const d of t.match(WEEKDAYS) ?? []) if (!known(d.slice(0, 3))) errors.push(`weekday not in insights: ${d}`);
+  // Capitalized words = places / names / events. Must come from the insights or profile.
+  for (const w of t.match(/\b\p{Lu}[\p{L}'’-]*/gu) ?? []) {
+    const lw = fold(w).replace(/[’']s$/, "");
+    if (COMMON.has(lw)) continue;
+    if (!known(lw)) errors.push(`name not in insights: ${w}`);
+  }
+  return [...new Set(errors)];
+}
+
+export async function phrase(picked: Candidate[], template: string, profile: Profile): Promise<Phrased> {
+  const base: Phrased = { text: template, source: "template", template, ai: null, valid: false, errors: [] };
+  if (!picked.length) return { ...base, errors: ["nothing picked: fallback line kept"] };
+  if (!Deno.env.get("ANTHROPIC_API_KEY")) return { ...base, errors: ["no ANTHROPIC_API_KEY"] };
+
+  const user = `INSIGHTS:\n${picked.map((p, i) => `${i + 1}. ${p.text}`).join("\n")}\n\nPROFILE:\n- Home city: ${
+    profile.homeCity || "unknown"
+  }\n- Passport country: ${profile.passportCountry || "unknown"}`;
+
+  let ai: string;
+  try {
+    const client = new Anthropic(); // reads ANTHROPIC_API_KEY
+    const res = await client.messages.create({
+      model: MODEL,
+      max_tokens: 200,
+      system: SYSTEM,
+      messages: [{ role: "user", content: user }],
+    });
+    ai = res.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim().replace(/^"|"$/g, "");
+  } catch (e) {
+    return { ...base, errors: [`ai call failed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200)] };
+  }
+  const errors = validate(ai, picked, profile);
+  return errors.length
+    ? { ...base, ai, valid: false, errors }
+    : { text: ai, source: "ai", template, ai, valid: true, errors: [] };
+}
