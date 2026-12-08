@@ -8,6 +8,9 @@ interface UseTravisInsightsProps {
     country: string;
     lat: number;
     lng: number;
+    countryCode?: string | null;
+    formattedAddress?: string | null;
+    isCountry?: boolean;
   };
   dates: {
     start: string;

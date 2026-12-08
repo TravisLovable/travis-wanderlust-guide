@@ -348,7 +348,7 @@ async function nagerCovers(cc: string): Promise<boolean | null> {
 /** Attendance at which an event visibly affects a visitor (crowds, transport). */
 const BIG_EVENT = 20_000;
 
-async function events(p: Place, start: string, end: string): Promise<Json> {
+export async function events(p: Place, start: string, end: string): Promise<Json> {
   if (!isDate(start) || !isDate(end) || end < start) return { ok: false, unavailable: "valid trip dates" };
   const cc = p.country_code;
   const holidaysP = (async () => {
@@ -510,7 +510,7 @@ async function localTime(ctx: ToolContext, p: Place): Promise<Json> {
   };
 }
 
-async function airport(p: Place): Promise<Json> {
+export async function airport(p: Place): Promise<Json> {
   if (p.is_country) return { ok: false, unavailable: "airport times need a city, not a whole country" };
   const r = await callFn("airport-transfer", { latitude: p.lat, longitude: p.lng }, 40000);
   const list = r?.airports as Json[] | undefined;

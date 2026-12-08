@@ -1,0 +1,250 @@
+// AI brief, rebuilt as "pick the best insight" (no free writing).
+//
+// Each source emits candidate insights with fixed, plain wording taken from its
+// data. Candidates are scored, the top 1-2 above a threshold become the brief,
+// and every candidate + score is logged (brief_logs) so a pick can be explained.
+//
+// By construction the brief never contains weather, values already shown in a
+// tile (visa status, stay length, exchange rate, time difference) or generic
+// advice: no candidate template produces them.
+
+import { onTheGround } from "./onTheGround.ts";
+import { airport, events, type Place } from "./tripTools.ts";
+
+// deno-lint-ignore no-explicit-any
+type Db = any;
+// deno-lint-ignore no-explicit-any
+type Json = Record<string, any>;
+
+/** Priority tiers (higher wins). */
+export const TIER = { disruption: 4, timing: 3, entry: 2, practical: 1 } as const;
+type TierName = keyof typeof TIER;
+
+/** specific + non_obvious + actionable (each 0-3) must reach this. */
+export const THRESHOLD = 6;
+const MAX_CHARS = 200;
+export const FALLBACK = "Straightforward trip. Nothing unusual for your dates.";
+
+export type Candidate = {
+  source: "ground" | "events" | "holidays" | "entry" | "airport" | "money";
+  tier: TierName;
+  text: string;
+  dates: string | null;
+  source_name: string;
+  scores: { specific: number; non_obvious: number; actionable: number };
+  shown_in_tile: boolean;
+  /** tier * 10 + the three scores; used for ordering. */
+  total: number;
+  eligible: boolean;
+  note?: string;
+};
+
+export type BriefInput = {
+  place: Place;
+  start: string;
+  end: string;
+  firstName: string;
+  timeOfDay: string;
+  /** Verified facts the app already holds (entry + currency are tiles). */
+  entry?: Json | null;
+  currency?: Json | null;
+};
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const md = (d: string) => `${MON[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
+const nights = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+
+function candidate(
+  c: Omit<Candidate, "total" | "eligible">,
+): Candidate {
+  const sum = c.scores.specific + c.scores.non_obvious + c.scores.actionable;
+  const eligible = !c.shown_in_tile && sum >= THRESHOLD;
+  return {
+    ...c,
+    total: TIER[c.tier] * 10 + sum,
+    eligible,
+    note: c.note ?? (c.shown_in_tile ? "already shown in a tile" : sum < THRESHOLD ? `below threshold (${sum} < ${THRESHOLD})` : undefined),
+  };
+}
+
+function countryName(cc: string | null): string {
+  if (!cc) return "the country";
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(cc) ?? cc;
+  } catch {
+    return cc;
+  }
+}
+
+// ------------------------------------------------------------- per source
+
+async function groundCandidates(db: Db, i: BriefInput): Promise<Candidate[]> {
+  if (!i.place.country_code) return [];
+  const places = i.place.formatted_address.split(",").slice(0, -1).map((s) => s.trim()).filter(Boolean);
+  const g = await onTheGround(db, { country_code: i.place.country_code, start_date: i.start, end_date: i.end, places });
+  return g.items.map((it) =>
+    candidate({
+      source: "ground",
+      tier: "disruption",
+      text: `Heads up: ${it.short}.`,
+      dates: it.start_date ? `${it.start_date}..${it.end_date}` : null,
+      source_name: it.source_name,
+      // Dated rules and "do not travel" areas (dot) are concrete and change plans.
+      scores: it.dot ? { specific: 3, non_obvious: 3, actionable: 2 } : { specific: 2, non_obvious: 2, actionable: 1 },
+      shown_in_tile: false,
+    })
+  );
+}
+
+async function eventCandidates(i: BriefInput): Promise<Candidate[]> {
+  const r = await events(i.place, i.start, i.end) as Json;
+  if (!r?.ok) return [];
+  const out: Candidate[] = [];
+  const hol = r.public_holidays?.list as Json[] | undefined;
+  for (const h of hol ?? []) {
+    const date = String(h.date);
+    const name = String(h.name);
+    const arrival = date === i.start;
+    const departure = date === i.end && i.end !== i.start;
+    out.push(candidate({
+      source: "holidays",
+      tier: "timing",
+      text: arrival
+        ? `You arrive on ${name} (${md(date)}), a public holiday; banks and government offices may be closed.`
+        : departure
+        ? `You leave on ${name} (${md(date)}), a public holiday; banks and government offices may be closed.`
+        : `${name} (${md(date)}) is a public holiday; banks and government offices may be closed.`,
+      dates: date,
+      source_name: String(r.public_holidays?.source ?? "Nager.Date"),
+      // Landing or leaving on a holiday is the trap; a mid-trip holiday is milder.
+      scores: arrival || departure
+        ? { specific: 3, non_obvious: 3, actionable: 1 }
+        : { specific: 3, non_obvious: 1, actionable: 1 },
+      shown_in_tile: false,
+    }));
+  }
+  const sf = r.sports_and_festivals?.list as Json[] | undefined;
+  for (const e of sf ?? []) {
+    const big = !!e.affects_trip;
+    const n = Number(e.attendance ?? 0);
+    const people = n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
+    const when = e.startDate ? md(String(e.startDate).slice(0, 10)) : null;
+    // "Primeira Liga - Sporting CP vs Estrela" -> "Sporting CP vs Estrela"
+    const parts = String(e.title).split(" - ");
+    const title = parts.length > 1 && / vs\.? /i.test(parts[parts.length - 1]) ? parts[parts.length - 1] : String(e.title);
+    out.push(candidate({
+      source: "events",
+      tier: "disruption",
+      text: `${title}${when ? ` (${when})` : ""} draws about ${people} people${e.venue ? ` at ${e.venue}` : ""}; expect busier transport nearby.`,
+      dates: e.startDate ? `${String(e.startDate).slice(0, 10)}..${String(e.endDate ?? e.startDate).slice(0, 10)}` : null,
+      source_name: "PredictHQ",
+      scores: big ? { specific: 3, non_obvious: 2, actionable: 1 } : { specific: 2, non_obvious: 1, actionable: 0 },
+      shown_in_tile: false,
+    }));
+  }
+  return out;
+}
+
+function entryCandidates(i: BriefInput): Candidate[] {
+  const e = i.entry;
+  if (!e) return [];
+  const out: Candidate[] = [];
+  const country = countryName(i.place.country_code);
+  // The visa status and stay length are the Entry tile: logged, never picked.
+  if (e.statusLabel) {
+    out.push(candidate({
+      source: "entry", tier: "entry", text: String(e.statusLabel), dates: null, source_name: "Travel Buddy",
+      scores: { specific: 2, non_obvious: 1, actionable: 1 }, shown_in_tile: true,
+    }));
+  }
+  const stay = Number(e.maxStayDays);
+  const n = nights(i.start, i.end);
+  if (stay && n > stay) {
+    out.push(candidate({
+      source: "entry", tier: "entry",
+      text: `Your ${n}-night trip is longer than the ${stay} days ${country} allows on this entry.`,
+      dates: null, source_name: "Travel Buddy",
+      scores: { specific: 3, non_obvious: 3, actionable: 3 }, shown_in_tile: false,
+    }));
+  }
+  const pv = String(e.passportValidity ?? "").trim();
+  if (pv && !/^valid (on arrival|for (the )?(period|duration) of stay)$/i.test(pv)) {
+    const m = pv.match(/^(\d+)\s+months?$/i);
+    out.push(candidate({
+      source: "entry", tier: "entry",
+      text: m
+        ? `${country} requires a passport valid for at least ${m[1]} months.`
+        : `${country} requires your passport to be valid ${pv.replace(/^./, (c) => c.toLowerCase()).replace(/(the )?(duration|period) of (the )?stay/, "your stay")}.`,
+      dates: null, source_name: "Travel Buddy",
+      scores: { specific: 2, non_obvious: 2, actionable: 2 }, shown_in_tile: false,
+    }));
+  }
+  const form = String(e.arrivalFormality ?? "").trim();
+  if (form) {
+    out.push(candidate({
+      source: "entry", tier: "entry",
+      text: `${country} requires a ${form.replace(/^./, (c) => c.toLowerCase())} on arrival.`,
+      dates: null, source_name: "Travel Buddy",
+      // Common paperwork (customs forms) is rarely a surprise.
+      scores: { specific: 2, non_obvious: /customs/i.test(form) ? 1 : 2, actionable: 2 }, shown_in_tile: false,
+    }));
+  }
+  return out;
+}
+
+async function airportCandidates(i: BriefInput): Promise<Candidate[]> {
+  const r = await airport(i.place) as Json;
+  const a = (r?.airports as Json[] | undefined)?.[0];
+  if (!r?.ok || !a?.taxi_minutes) return [];
+  const taxi = Number(a.taxi_minutes);
+  const transit = Number(a.transit_minutes) || null;
+  return [candidate({
+    source: "airport", tier: "practical",
+    text: `From ${a.name}, a taxi to the center takes about ${taxi} minutes${transit ? ` (transit about ${transit})` : ""}.`,
+    dates: null, source_name: "Google Maps",
+    // Only a long ride is worth knowing ahead.
+    scores: { specific: 3, non_obvious: taxi >= 45 ? 2 : 0, actionable: 1 }, shown_in_tile: false,
+  })];
+}
+
+function moneyCandidates(i: BriefInput): Candidate[] {
+  const c = i.currency;
+  if (!c?.code || !c?.perUSD) return [];
+  return [candidate({
+    source: "money", tier: "practical",
+    text: `$1 = ${c.perUSD} ${c.code}.`, dates: null, source_name: "ExchangeRate-API",
+    scores: { specific: 2, non_obvious: 0, actionable: 0 }, shown_in_tile: true,
+  })];
+}
+
+// ------------------------------------------------------------------- main
+
+export async function buildBrief(db: Db, i: BriefInput) {
+  const settle = async (p: Promise<Candidate[]>, src: string) => {
+    try {
+      return await p;
+    } catch (e) {
+      console.error(`[brief] ${src} failed:`, e);
+      return [];
+    }
+  };
+  const all = (await Promise.all([
+    settle(groundCandidates(db, i), "ground"),
+    settle(eventCandidates(i), "events"),
+    settle(Promise.resolve(entryCandidates(i)), "entry"),
+    settle(airportCandidates(i), "airport"),
+    settle(Promise.resolve(moneyCandidates(i)), "money"),
+  ])).flat();
+
+  all.sort((a, b) => b.total - a.total);
+  const greeting = `${i.timeOfDay}, ${i.firstName}.`;
+  const picked: Candidate[] = [];
+  for (const c of all.filter((x) => x.eligible)) {
+    if (picked.length === 2) break;
+    const text = [greeting, ...picked.map((p) => p.text), c.text].join(" ");
+    if (picked.length && text.length > MAX_CHARS) continue; // second one only if it fits
+    picked.push(c);
+  }
+  const summary = picked.length ? picked.map((p) => p.text).join(" ") : FALLBACK;
+  return { greeting, summary, candidates: all, picked };
+}

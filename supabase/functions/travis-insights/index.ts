@@ -1,4 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { buildBrief, THRESHOLD } from "../_shared/briefInsights.ts";
+import { adminClient } from "../_shared/sendblue.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -82,6 +84,48 @@ serve(async (req) => {
     const grounded = (widgetData as { _grounded?: unknown })._grounded === true;
     const timeOfDay =
       currentHour < 12 ? "Morning" : currentHour < 17 ? "Afternoon" : "Evening";
+
+    // Grounded mode: the brief is picked from scored candidate insights built
+    // from trusted sources (no free writing); see _shared/briefInsights.ts.
+    if (grounded && typeof destination.lat === "number" && typeof destination.lng === "number" && destination.lat !== 0) {
+      const d = destination as Record<string, unknown>;
+      const place = {
+        name: String(destination.city),
+        formatted_address: String(d.formattedAddress ?? `${destination.city}, ${destination.country ?? ""}`),
+        country_code: typeof d.countryCode === "string" ? d.countryCode.toUpperCase() : null,
+        lat: Number(destination.lat),
+        lng: Number(destination.lng),
+        is_country: d.isCountry === true,
+      };
+      const db = adminClient();
+      const w = widgetData as Record<string, Record<string, unknown> | null | undefined>;
+      const r = await buildBrief(db, {
+        place,
+        start: String(startDate),
+        end: String(endDate),
+        firstName,
+        timeOfDay,
+        entry: w.entry ?? null,
+        currency: w.currency ?? null,
+      });
+      await db.from("brief_logs").insert({
+        destination: place.formatted_address,
+        country_code: place.country_code,
+        start_date: startDate || null,
+        end_date: endDate || null,
+        brief: `${r.greeting} ${r.summary}`,
+        picked: r.picked,
+        candidates: r.candidates,
+        threshold: THRESHOLD,
+      }).then(({ error }: { error: { message: string } | null }) => error && console.error("[travis-insights] log:", error.message));
+      const nulls = Object.fromEntries(
+        ["weather", "localTime", "waterSafety", "uvIndex", "pharmacyIntel", "powerAdapter", "currency", "visa",
+          "localHolidays", "healthEntry", "transportation", "culturalInsights", "localEvents"].map((k) => [k, null]),
+      );
+      return new Response(JSON.stringify({ ...nulls, greeting: r.greeting, summary: r.summary, insiderAsides: [] }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     if (grounded) {
       const wx = (widgetData as { weather?: Record<string, unknown> | null }).weather;
