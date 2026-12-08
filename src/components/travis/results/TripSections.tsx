@@ -10,14 +10,13 @@ import type { SelectedPlace } from "@/types/place";
 import { SectionErrorBoundary } from "./SectionErrorBoundary";
 import { EntryCard } from "./EntryCard";
 import { HealthCard } from "./HealthCard";
-import { WeatherCard } from "./WeatherCard";
 import { TimeCard } from "./TimeCard";
 import { TransitCard } from "./TransitCard";
 import { CurrencyCard } from "./CurrencyCard";
 import { EventsCard } from "./EventsCard";
 import { GroundCard } from "./GroundCard";
+import { WeatherPanel } from "./WeatherPanel";
 import WaterSafetyWidget from "@/components/WaterSafetyWidget";
-import UVIndexCard from "@/components/UVIndexCard";
 import PharmacyIntelCard from "@/components/PharmacyIntelCard";
 import PowerAdaptorWidget from "@/components/PowerAdaptorWidget";
 import EmergencyContactsCard from "@/components/EmergencyContactsCard";
@@ -199,12 +198,7 @@ function SectionBody({
     case "pharmacy":
       return <PharmacyIntelCard placeDetails={placeDetails} />;
     case "weather":
-      return (
-        <div className="grid gap-3">
-          {framed(<WeatherCard placeDetails={placeDetails} dates={dates} isLast />)}
-          <UVIndexCard placeDetails={placeDetails} />
-        </div>
-      );
+      return <WeatherPanel lat={placeDetails?.latitude} lng={placeDetails?.longitude} dates={dates} />;
     case "events":
       return <EventsCard placeDetails={placeDetails} dates={dates} destination={destination} />;
     case "ground":
