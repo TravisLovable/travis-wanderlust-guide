@@ -53,6 +53,10 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
       country: countryName || '',
       lat: placeDetails?.latitude || 0,
       lng: placeDetails?.longitude || 0,
+      countryCode: placeDetails?.country_code?.toUpperCase() ?? null,
+      formattedAddress: placeDetails?.formatted_address ?? null,
+      // A country pick has no comma in its address ("Japan").
+      isCountry: !!placeDetails && !placeDetails.formatted_address.includes(','),
     },
     dates: { start: dates.checkin, end: dates.checkout },
     widgetData: facts ?? {},
