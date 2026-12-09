@@ -19,7 +19,7 @@ INSERT INTO public.civic_rules
 VALUES
   ('JP', 'seasonal_crowds', 'annual_window', '03-24', '04-07', ARRAY['Tokyo'],
    'Cherry blossom season',
-   'cherry blossom season ({window}): parks are packed and hotels fill fast',
+   'cherry blossom season (usually {window}): parks are packed and hotels fill fast',
    'Parks are packed and hotels fill up quickly.',
    'Tokyo''s cherry blossoms usually open around March 24 and peak around March 31. Parks like Ueno get very crowded, and hotels fill up quickly.',
    'Viewing the blossoms (hanami) draws big crowds every spring.',

@@ -62,6 +62,11 @@ const BANNED: [RegExp, string][] = [
   [/[!?]/, "exclamation or question"],
 ];
 
+// Abbreviations a sentence may use for a country named in the insights or profile.
+const ABBREV: Record<string, string> = {
+  US: "united states", USA: "united states", UK: "united kingdom", UAE: "united arab emirates",
+};
+
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 export function validate(text: string, picked: Candidate[], profile: Profile): string[] {
@@ -93,6 +98,12 @@ export function validate(text: string, picked: Candidate[], profile: Profile): s
   // Capitalized words = places / names / events. Must come from the insights or profile.
   for (const w of t.match(/\b\p{Lu}[\p{L}'’-]*/gu) ?? []) {
     const lw = fold(w).replace(/[’']s$/, "");
+    // All-caps abbreviations (US, UK, EU) are names, never common words: they must
+    // appear in the insights/profile, directly or as the country they stand for.
+    if (w.length >= 2 && w === w.toUpperCase()) {
+      if (!known(lw) && !(ABBREV[w] && known(ABBREV[w]))) errors.push(`abbreviation not in insights: ${w}`);
+      continue;
+    }
     if (COMMON.has(lw)) continue;
     if (!known(lw)) errors.push(`name not in insights: ${w}`);
   }
