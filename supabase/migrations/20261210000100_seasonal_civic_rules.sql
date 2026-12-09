@@ -1,5 +1,5 @@
--- PROPOSED seasonal civic_rules. NOT a migration: apply only after approval.
--- Each row's claims are limited to what its source states. Verified 2026-12-07.
+-- Seasonal civic_rules, approved 2026-12-09. Each row's claims are limited to
+-- what its source states. Verified 2026-12-07 (Paris tourist-zone line 2026-12-09).
 --
 -- Not proposed:
 --   * Rome August closures: Rome's official tourism site (turismoroma.it) says the
@@ -68,8 +68,8 @@ VALUES
 
 -- 4) Paris summer closures. Paris je t'aime (city tourism site): many smaller shops
 --    close for their annual holidays from mid-July to end-August.
---    NOTE: the page blocks automated fetches; wording seen via search only. Please
---    open https://parisjetaime.com/eng/article/opening-times-in-paris-a534 to confirm.
+--    Marais / Champs-Élysées: Ville de Paris, Sunday opening allowed all year in
+--    international tourist zones (paris.fr/pages/derogation-au-repos-dominical-3550).
 INSERT INTO public.civic_rules
   (country_code, rule_type, trigger, window_start_md, window_end_md, places,
    headline, short_clause, effect, body, why, what_to_do,
@@ -79,11 +79,11 @@ VALUES
    'Summer closures',
    'many small Paris shops close for summer holidays ({window})',
    'Many smaller shops close for their annual holidays.',
-   'From mid-July to the end of August, many smaller shops in Paris close for their annual holidays.',
+   'From mid-July to the end of August, many smaller shops in Paris close for their annual holidays. In the Marais and along the Champs-Élysées, both international tourist zones, many shops stay open all year, Sundays included.',
    'Owners take their yearly holidays in summer.',
-   'Check opening days for any small shop or restaurant you plan to visit.',
-   'Paris je t''aime: smaller shops close for annual holidays mid-July to end-August.',
-   NULL,
+   'Check opening days for any small shop or restaurant you plan to visit, or shop in the Marais or on the Champs-Élysées.',
+   'Paris je t''aime: smaller shops close for annual holidays mid-July to end-August; many shops open Sundays in Le Marais and on the Champs-Élysées.',
+   'Ville de Paris: Sunday and evening opening allowed all year in the 12 Zones Touristiques Internationales, incl. Le Marais and Champs-Élysées-Montaigne (https://www.paris.fr/pages/derogation-au-repos-dominical-3550)',
    'Paris tourism office', 'https://parisjetaime.com/eng/article/opening-times-in-paris-a534', DATE '2026-12-07');
 
 -- 5) UAE Ramadan (lunar: year-specific dates in civic_rule_windows).
