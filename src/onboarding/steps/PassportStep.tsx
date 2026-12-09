@@ -7,6 +7,7 @@
 import { useOnboarding } from '@/onboarding/OnboardingProvider';
 import { COUNTRIES } from '@/onboarding/countries';
 import { Field, SelectField, type SelectOption } from './fields';
+import { PassportExpiryField } from '@/components/travis/PassportExpiryField';
 
 const OPTIONS: SelectOption[] = COUNTRIES.map((c) => ({
   value: c.name,
@@ -29,6 +30,16 @@ export default function PassportStep() {
           placeholder="Select your passport country"
           onChange={(v) => patch({ passportCountry: v })}
         />
+      </Field>
+      <Field label="Passport expires (optional)" htmlFor="onb-passport-expiry">
+        <PassportExpiryField
+          id="onb-passport-expiry"
+          value={data.passportExpires ?? null}
+          onChange={(v) => patch({ passportExpires: v })}
+        />
+        <p style={{ fontSize: 12, color: 'var(--ink-4)', margin: '8px 0 0' }}>
+          Month and year only. Travis checks it against each trip's passport rule.
+        </p>
       </Field>
     </div>
   );

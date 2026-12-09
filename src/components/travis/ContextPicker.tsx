@@ -12,6 +12,9 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { SearchIcon } from "./IconSet";
 import { FLAG } from "./FLAG";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/contexts/AuthContext";
+import { savePassportExpiry } from "@/lib/passportExpiry";
+import { PassportExpiryEditor } from "./PassportExpiryField";
 
 /**
  * Country list seed. This is a representative subset — extend or replace
@@ -112,6 +115,7 @@ function ContextPickerBody({
 }) {
   const [query, setQuery] = React.useState("");
   const lower = query.trim().toLowerCase();
+  const { user, userProfile, updateProfile } = useAuth();
 
   const items =
     tab === "passport"
@@ -163,6 +167,24 @@ function ContextPickerBody({
           </button>
         ))}
       </div>
+
+      {tab === "passport" && user && (
+        <div style={{ marginBottom: 14 }}>
+          <div
+            className="font-travis-mono uppercase"
+            style={{ fontSize: 10, letterSpacing: "0.14em", color: "var(--ink-3)", marginBottom: 8 }}
+          >
+            Passport expires
+          </div>
+          <PassportExpiryEditor
+            initial={(userProfile?.passport_expires as string | null) ?? null}
+            onSave={async (v) => updateProfile(await savePassportExpiry(user.id, v))}
+          />
+          <div style={{ fontSize: 12, color: "var(--ink-4)", marginTop: 6 }}>
+            Month and year only. Travis checks it against each trip's passport rule.
+          </div>
+        </div>
+      )}
 
       <div
         className="flex items-center gap-2 border border-travis-hair px-3 mb-3"

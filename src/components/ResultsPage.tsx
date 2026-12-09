@@ -11,6 +11,8 @@ import { ResultsHeader } from '@/components/travis/results/ResultsHeader';
 import { BriefBlock } from '@/components/travis/results/BriefBlock';
 import { WatchTripBar } from '@/components/travis/results/WatchTripBar';
 import { TripSections } from '@/components/travis/results/TripSections';
+import { PassportExpiryPrompt } from '@/components/travis/PassportExpiryPrompt';
+import { toCountryCode } from '@/lib/countryCodes';
 import { loadCdc, yellowFeverRequiredFromUS } from '@/lib/cdcHealth';
 
 interface ResultsPageProps {
@@ -156,6 +158,11 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             briefText={[insights?.greeting, insights?.summary].filter(Boolean).join('\n\n') || null}
           />
         </main>
+
+        <PassportExpiryPrompt
+          ready={factsReady}
+          international={!!countryCode && toCountryCode(passport || 'US') !== countryCode}
+        />
 
         <ContextPicker
           open={contextOpen}

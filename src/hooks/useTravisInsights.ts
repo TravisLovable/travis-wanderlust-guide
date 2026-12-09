@@ -73,6 +73,7 @@ export function useTravisInsights({
   const firstName = fullName ? fullName.split(/\s+/)[0] : 'Traveler';
   const originCity = asString(userProfile?.home_city) ?? '';
   const originCountry = asString(userProfile?.passport_country) ?? '';
+  const passportExpires = asString(userProfile?.passport_expires) ?? null;
 
   useEffect(() => {
     // Wait for the profile to load before firing — never request with stand-in
@@ -100,6 +101,7 @@ export function useTravisInsights({
                 firstName,
                 originCity,
                 originCountry,
+                passportExpires,
                 // Traveler's local hour, so the greeting matches their clock (not the server's).
                 localHour: new Date().getHours(),
               },
@@ -144,6 +146,7 @@ export function useTravisInsights({
     firstName,
     originCity,
     originCountry,
+    passportExpires,
   ]);
 
   return { insights, loading, error };

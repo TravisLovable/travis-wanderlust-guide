@@ -39,6 +39,8 @@ export interface OnboardingData {
    */
   homeCitySelected?: boolean;
   passportCountry?: string;
+  /** Optional passport expiry, YYYY-MM (month + year only). */
+  passportExpires?: string | null;
   airlines?: string[];
   /**
    * Per-airline tier: IATA code -> tier key (see frequentFlyerPrograms.ts).
@@ -81,6 +83,7 @@ function mapDataToUsersRow(d: OnboardingData): UsersUpdate {
   if (d.phoneCountryCode !== undefined) row.phone_country_code = d.phoneCountryCode || null;
   if (d.homeCity !== undefined) row.home_city = d.homeCity || null;
   if (d.passportCountry !== undefined) row.passport_country = d.passportCountry || null;
+  if (d.passportExpires !== undefined) row.passport_expires = d.passportExpires || null;
   if (d.airlines !== undefined) row.airlines = d.airlines.length ? d.airlines : null;
   // frequent_flyer_status (legacy, global) is intentionally never written here.
   if (d.frequentFlyerStatusByAirline !== undefined) {

@@ -8,7 +8,10 @@
 // tile (visa status, stay length, exchange rate, time difference) or generic
 // advice: no candidate template produces them.
 
-import { onTheGround } from "./onTheGround.ts";
+import { blankPagesFor, onTheGround } from "./onTheGround.ts";
+import {
+  EXPIRY_RE, formatExpiry, isUSPassport, needPhrase, parseValidity, passportOk, stricterThanSixMonths,
+} from "./passportRules.ts";
 import { airport, events, type Place } from "./tripTools.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -16,8 +19,8 @@ type Db = any;
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>;
 
-/** Priority tiers (higher wins). */
-export const TIER = { disruption: 4, timing: 3, entry: 2, practical: 1 } as const;
+/** Priority tiers (higher wins). A passport that's too short can stop you boarding. */
+export const TIER = { blocker: 5, disruption: 4, timing: 3, entry: 2, practical: 1 } as const;
 type TierName = keyof typeof TIER;
 
 /** specific + non_obvious + actionable (each 0-3) must reach this. */
@@ -26,7 +29,7 @@ const MAX_CHARS = 200;
 export const FALLBACK = "Straightforward trip. Nothing unusual for your dates.";
 
 export type Candidate = {
-  source: "ground" | "events" | "holidays" | "entry" | "airport" | "money";
+  source: "ground" | "events" | "holidays" | "entry" | "passport" | "airport" | "money";
   tier: TierName;
   text: string;
   dates: string | null;
@@ -48,6 +51,8 @@ export type BriefInput = {
   /** Verified facts the app already holds (entry + currency are tiles). */
   entry?: Json | null;
   currency?: Json | null;
+  /** Traveler's passport: country name and expiry (YYYY-MM), when known. */
+  passport?: { country?: string | null; expires?: string | null } | null;
 };
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -167,16 +172,29 @@ function entryCandidates(i: BriefInput): Candidate[] {
       scores: { specific: 3, non_obvious: 3, actionable: 3 }, shown_in_tile: false,
     }));
   }
+  // Passport validity. Expiry known: a line only if it's too short (outranks
+  // everything). Expiry unknown: a line only if the rule is unusually strict
+  // (more than 6 months past arrival); the usual rule lives in the Entry overlay.
   const pv = String(e.passportValidity ?? "").trim();
-  if (pv && !/^valid (on arrival|for (the )?(period|duration) of stay)$/i.test(pv)) {
-    const m = pv.match(/^(\d+)\s+months?$/i);
+  const rule = parseValidity(pv);
+  const expires = i.passport?.expires && EXPIRY_RE.test(i.passport.expires) ? i.passport.expires : null;
+  if (rule && expires) {
+    if (!passportOk(expires, rule, i.start, i.end)) {
+      out.push(candidate({
+        source: "passport", tier: "blocker",
+        text: `Your passport expires ${formatExpiry(expires)}; ${country} needs ${needPhrase(rule)}.`,
+        dates: null, source_name: "Travel Buddy",
+        scores: { specific: 3, non_obvious: 3, actionable: 3 }, shown_in_tile: false,
+      }));
+    }
+  } else if (rule && stricterThanSixMonths(rule, i.start, i.end)) {
     out.push(candidate({
-      source: "entry", tier: "entry",
-      text: m
-        ? `${country} requires a passport valid for at least ${m[1]} months.`
-        : `${country} requires your passport to be valid ${pv.replace(/^./, (c) => c.toLowerCase()).replace(/(the )?(duration|period) of (the )?stay/, "your stay")}.`,
+      source: "passport", tier: "entry",
+      text: rule.from === "arrival"
+        ? `${country} requires a passport valid for at least ${rule.months} months.`
+        : `${country} requires your passport to be valid ${rule.months} months beyond your stay.`,
       dates: null, source_name: "Travel Buddy",
-      scores: { specific: 2, non_obvious: 2, actionable: 2 }, shown_in_tile: false,
+      scores: { specific: 2, non_obvious: 3, actionable: 2 }, shown_in_tile: false,
     }));
   }
   const form = String(e.arrivalFormality ?? "").trim();
@@ -190,6 +208,22 @@ function entryCandidates(i: BriefInput): Candidate[] {
     }));
   }
   return out;
+}
+
+/** Blank-page requirement (State Department pages are written for US passports). */
+async function blankPageCandidates(db: Db, i: BriefInput): Promise<Candidate[]> {
+  if (!i.place.country_code || !isUSPassport(i.passport?.country)) return [];
+  const b = await blankPagesFor(db, i.place.country_code);
+  if (!b) return [];
+  const country = countryName(i.place.country_code);
+  return [candidate({
+    source: "passport", tier: "entry",
+    text: `${country} requires ${b.pages} ${b.consecutive ? "consecutive " : ""}blank page${b.pages === 1 ? "" : "s"} in your passport.`,
+    dates: null, source_name: "US State Department",
+    // Two or more pages catches people out; one page is the norm and stays logged only.
+    scores: b.pages >= 2 ? { specific: 3, non_obvious: 3, actionable: 2 } : { specific: 2, non_obvious: 1, actionable: 2 },
+    shown_in_tile: false,
+  })];
 }
 
 async function airportCandidates(i: BriefInput): Promise<Candidate[]> {
@@ -232,6 +266,7 @@ export async function buildBrief(db: Db, i: BriefInput) {
     settle(groundCandidates(db, i), "ground"),
     settle(eventCandidates(i), "events"),
     settle(Promise.resolve(entryCandidates(i)), "entry"),
+    settle(blankPageCandidates(db, i), "blank pages"),
     settle(airportCandidates(i), "airport"),
     settle(Promise.resolve(moneyCandidates(i)), "money"),
   ])).flat();
