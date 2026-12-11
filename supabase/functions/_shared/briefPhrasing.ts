@@ -120,6 +120,12 @@ export function validate(text: string, picked: Candidate[], profile: Profile): s
 export async function phrase(picked: Candidate[], template: string, profile: Profile): Promise<Phrased> {
   const base: Phrased = { text: template, source: "template", template, ai: null, valid: false, errors: [] };
   if (!picked.length) return { ...base, errors: ["nothing picked: fallback line kept"] };
+  // Safety-critical lines (a passport that's too short, required blank pages)
+  // are shown exactly as written. A rewrite can keep every fact and still flip
+  // the meaning: live on 2026-12-11 "Your passport expires Apr 2027; Nepal needs
+  // 6 months' validity." became "...which clears Nepal's 6-month validity
+  // requirement", the opposite of the truth.
+  if (picked.some((p) => p.tier === "blocker")) return { ...base, errors: ["blocker line: shown as written"] };
   if (!Deno.env.get("ANTHROPIC_API_KEY")) return { ...base, errors: ["no ANTHROPIC_API_KEY"] };
 
   const user = `INSIGHTS:\n${picked.map((p, i) => `${i + 1}. ${p.text}`).join("\n")}\n\nPROFILE:\n- Home city: ${
