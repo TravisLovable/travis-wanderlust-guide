@@ -215,7 +215,7 @@ async function onTheGroundTool(p: Place, start: string, end: string): Promise<Js
   };
 }
 
-async function entry(ctx: ToolContext, p: Place): Promise<Json> {
+export async function entry(ctx: ToolContext, p: Place): Promise<Json> {
   if (!ctx.passport) return { ok: false, unavailable: "traveler's passport country isn't on their profile" };
   if (!p.country_code) return { ok: false, unavailable: "couldn't tell which country that is" };
   const r = await callFn("visa-requirements", {

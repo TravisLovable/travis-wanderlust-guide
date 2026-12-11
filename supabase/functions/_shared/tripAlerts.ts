@@ -1,0 +1,403 @@
+// Watched-trip change alerts: state collection, diff, and fixed wording.
+//
+// No AI anywhere in an alert: every text is a fixed template filled from source
+// data (a rewrite can keep the facts and flip the meaning; see #63).
+// Texts: no "Travis:" prefix (the contact card shows it), lead with the action,
+// keep the source, max 320 characters. No weather.
+
+import { advisoryFor, blankPagesFor, onTheGround } from "./onTheGround.ts";
+import {
+  atCutoff, cutoffWithDate, EXPIRY_RE, formatExpiry, isUSPassport, needPhrase, parseValidity, passportOk,
+  ruleText, validUntil,
+} from "./passportRules.ts";
+import { entry, events, type Place, type ToolContext } from "./tripTools.ts";
+
+// deno-lint-ignore no-explicit-any
+type Db = any;
+// deno-lint-ignore no-explicit-any
+type Json = Record<string, any>;
+
+export const MAX_CHARS = 320;
+
+// ------------------------------------------------------------------ state
+
+/** A section that's undefined was unavailable this run: carry the old one over. */
+export type AlertState = {
+  v: 1;
+  entry?: { status: string | null; validity: string | null; link: string | null };
+  advisory?: { level: number; url: string } | null;
+  ground?: Record<string, GroundAlertItem>;
+  events?: Record<string, { title: string; date: string; venue: string | null; people: number }>;
+  holidays?: Record<string, { name: string; date: string; which: "arrival" | "departure" }>;
+  passport?: PassportState;
+  blank?: { pages: number; consecutive: boolean } | null;
+  /** Consecutive runs a previously listed event has been missing (removal needs 2). */
+  missing?: Record<string, number>;
+};
+type GroundAlertItem = {
+  headline: string;
+  short: string;
+  what_to_do: string | null;
+  source_name: string;
+  urgent: boolean;
+};
+type PassportState =
+  | { kind: "unknown" }
+  | { kind: "ok" | "short" | "cutoff"; expires: string; validity: string; until: string };
+
+export type Trip = {
+  id: string;
+  destination_name: string;
+  formatted_address: string | null;
+  country_code: string | null;
+  latitude: number;
+  longitude: number;
+  start_date: string;
+  end_date: string;
+};
+export type Traveler = {
+  passport_country: string | null;
+  passport_expires: string | null;
+  home_city: string | null;
+};
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const md = (d: string) => `${MON[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
+const longDay = (d: string) => `${md(d)}, ${d.slice(0, 4)}`;
+const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
+const noDot = (s: string) => s.trim().replace(/[.\s]+$/, "");
+
+export function tripLabel(t: Trip): string {
+  const s = t.start_date, e = t.end_date;
+  const range = s.slice(0, 7) === e.slice(0, 7) ? `${md(s)}–${Number(e.slice(8, 10))}` : `${md(s)}–${md(e)}`;
+  return `${t.destination_name} trip (${range})`;
+}
+
+function countryName(cc: string | null): string {
+  if (!cc) return "the country";
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(cc) ?? cc;
+  } catch {
+    return cc;
+  }
+}
+
+/** Re-check every alert source for one trip. Unavailable sections stay undefined. */
+export async function collectState(db: Db, trip: Trip, who: Traveler): Promise<AlertState> {
+  const cc = trip.country_code;
+  const place: Place = {
+    name: trip.destination_name,
+    formatted_address: trip.formatted_address ?? trip.destination_name,
+    country_code: cc,
+    lat: trip.latitude,
+    lng: trip.longitude,
+    is_country: !(trip.formatted_address ?? "").includes(","),
+  };
+  const ctx: ToolContext = { passport: who.passport_country, homeCity: who.home_city, homeTimeZone: null, placeCache: new Map() };
+  const places = (trip.formatted_address ?? "").split(",").slice(0, -1).map((s) => s.trim()).filter(Boolean);
+  const safe = <T>(p: Promise<T>) => p.catch((e) => {
+    console.error("[trip-alerts] source failed:", String(e).slice(0, 160));
+    return undefined;
+  });
+
+  const [en, gr, ev, adv, blank] = await Promise.all([
+    safe(entry(ctx, place)),
+    cc ? safe(onTheGround(db, { country_code: cc, start_date: trip.start_date, end_date: trip.end_date, places })) : undefined,
+    safe(events(place, trip.start_date, trip.end_date)),
+    cc ? safe(advisoryFor(db, cc)) : undefined,
+    cc && isUSPassport(who.passport_country) ? safe(blankPagesFor(db, cc)) : Promise.resolve(null),
+  ]);
+
+  const s: AlertState = { v: 1 };
+
+  if (en && (en as Json).ok) {
+    const e = en as Json;
+    s.entry = { status: e.status ?? null, validity: e.passport_validity ?? null, link: e.evisa_link ?? null };
+  }
+
+  if (gr) {
+    s.ground = {};
+    for (const it of gr.items) {
+      if (!it.dot) continue;
+      s.ground[`${it.headline}:${it.start_date ?? ""}`] = {
+        headline: it.headline,
+        short: it.short,
+        what_to_do: it.what_to_do,
+        source_name: it.source_name,
+        urgent: it.kind === "safety",
+      };
+    }
+  }
+
+  if (adv !== undefined) s.advisory = adv ? { level: Number(adv.level), url: String(adv.url) } : null;
+
+  const evj = ev as Json | undefined;
+  if (evj?.ok) {
+    const sf = evj.sports_and_festivals;
+    if (Array.isArray(sf?.list)) {
+      s.events = {};
+      for (const e of sf.list as Json[]) {
+        if (!e.affects_trip) continue;
+        const date = String(e.startDate ?? "").slice(0, 10);
+        const parts = String(e.title).split(" - ");
+        const title = parts.length > 1 && / vs\.? /i.test(parts[parts.length - 1]) ? parts[parts.length - 1] : String(e.title);
+        s.events[String(e.id ?? `${title}:${date}`)] = { title, date, venue: e.venue ?? null, people: Number(e.attendance ?? 0) };
+      }
+    }
+    const hl = evj.public_holidays;
+    if (Array.isArray(hl?.list)) {
+      s.holidays = {};
+      for (const h of hl.list as Json[]) {
+        const date = String(h.date);
+        const which = date === trip.start_date ? "arrival" : date === trip.end_date ? "departure" : null;
+        if (which) s.holidays[date] = { name: String(h.name), date, which };
+      }
+    }
+  }
+
+  // Passport check against the (possibly just-refreshed) entry rule.
+  const validity = s.entry?.validity ?? null;
+  const rule = parseValidity(validity);
+  const exp = who.passport_expires && EXPIRY_RE.test(who.passport_expires) ? who.passport_expires : null;
+  if (s.entry) {
+    if (!rule || !exp) s.passport = { kind: "unknown" };
+    else {
+      const until = validUntil(rule, trip.start_date, trip.end_date);
+      const kind = atCutoff(exp, rule, trip.start_date, trip.end_date)
+        ? "cutoff"
+        : passportOk(exp, rule, trip.start_date, trip.end_date) ? "ok" : "short";
+      s.passport = { kind, expires: exp, validity: validity!, until };
+    }
+  }
+  if (blank !== undefined) s.blank = blank && blank.pages >= 2 ? { pages: blank.pages, consecutive: blank.consecutive } : null;
+
+  return s;
+}
+
+// ------------------------------------------------------------------- diff
+
+export type AlertChange = {
+  key: string;
+  kind: string;
+  urgent: boolean;
+  resolution: boolean;
+  body: string;
+  detail: Json;
+};
+
+/** Keep sections that were unavailable this run from the previous baseline. */
+export function mergeBaseline(prev: AlertState | null, next: AlertState): AlertState {
+  if (!prev) return next;
+  const out: AlertState = { ...next };
+  for (const k of ["entry", "advisory", "ground", "events", "holidays", "passport", "blank"] as const) {
+    // deno-lint-ignore no-explicit-any
+    if ((next as any)[k] === undefined) (out as any)[k] = (prev as any)[k];
+  }
+  return out;
+}
+
+const LEVEL = ["", "Exercise normal precautions", "Exercise increased caution", "Reconsider travel", "Do not travel"];
+const restrictive = (s: string | null) => /visa required|e-?visa|eta\b|electronic|authori[sz]ation|not (allowed|admitted)/i.test(s ?? "");
+
+/** Fit to 320: the optional clause goes first; facts and the source stay. */
+function fit(parts: { lead: string; extra?: string; source?: string }): string {
+  const join = (withExtra: boolean) =>
+    [parts.lead, withExtra ? parts.extra : undefined, parts.source ? `Source: ${parts.source}.` : undefined]
+      .filter(Boolean).join(" ");
+  const full = join(true);
+  if (full.length <= MAX_CHARS) return full;
+  const short = join(false);
+  return short.length <= MAX_CHARS ? short : short.slice(0, MAX_CHARS - 1).replace(/\s+\S*$/, "") + "…";
+}
+
+/**
+ * Material changes between the baseline and today. Weather is never compared.
+ * `prev` null = first check: the caller stores a baseline and sends nothing.
+ */
+export function diffStates(trip: Trip, prev: AlertState, next: AlertState): { changes: AlertChange[]; baseline: AlertState } {
+  const out: AlertChange[] = [];
+  const T = tripLabel(trip);
+  const country = countryName(trip.country_code);
+  const add = (c: Omit<AlertChange, "body"> & { parts: { lead: string; extra?: string; source?: string } }) =>
+    out.push({ key: c.key, kind: c.kind, urgent: c.urgent, resolution: c.resolution, detail: c.detail, body: fit(c.parts) });
+
+  // Entry status.
+  if (prev.entry && next.entry && prev.entry.status !== next.entry.status && next.entry.status) {
+    const was = prev.entry.status ?? "unknown", now = next.entry.status;
+    const harder = restrictive(now) && !restrictive(was);
+    const easier = restrictive(was) && !restrictive(now);
+    const lead = /e-?visa|eta\b|electronic/i.test(now)
+      ? `Apply for your ${now} before your ${T}: entry rules for your passport changed.`
+      : /visa required/i.test(now)
+      ? `Get a visa before your ${T}: entry rules for your passport changed.`
+      : easier
+      ? `Good news for your ${T}: entry got easier for your passport.`
+      : `Check your entry plans for your ${T}: the rules for your passport changed.`;
+    add({
+      key: `entry:${was}>${now}`, kind: "entry_status", urgent: harder, resolution: easier, detail: { was, now },
+      parts: { lead, extra: `It's now "${now}"; before, "${was}".${next.entry.link && harder ? ` Apply: ${next.entry.link}` : ""}`, source: "Travel Buddy visa data" },
+    });
+  }
+
+  // Passport validity rule (only when the expiry is unknown; otherwise the passport check below speaks).
+  if (prev.entry && next.entry && prev.entry.validity !== next.entry.validity && next.entry.validity) {
+    const r = parseValidity(next.entry.validity), o = parseValidity(prev.entry.validity);
+    if (r && next.passport?.kind === "unknown") {
+      add({
+        key: `validity:${prev.entry.validity}>${next.entry.validity}`, kind: "passport_rule", urgent: false, resolution: false,
+        detail: { was: prev.entry.validity, now: next.entry.validity },
+        parts: {
+          lead: `Check your passport's expiry date before your ${T}: ${country} now needs ${ruleText(r)}${o ? ` (before: ${ruleText(o)})` : ""}.`,
+          source: "Travel Buddy visa data",
+        },
+      });
+    }
+  }
+
+  // Passport check.
+  const pp = prev.passport, np = next.passport;
+  if (np && np.kind !== "unknown" && np.kind !== "ok" && (pp?.kind !== np.kind || (pp && "expires" in pp && pp.expires !== np.expires))) {
+    const rule = parseValidity(np.validity)!;
+    add(np.kind === "short"
+      ? {
+        key: `passport:short:${np.expires}:${np.validity}`, kind: "passport_short", urgent: true, resolution: false, detail: np,
+        parts: {
+          lead: `Renew your passport before your ${T}: it expires ${formatExpiry(np.expires)}, and ${country} needs it valid until ${longDay(np.until)} (${needPhrase(rule)}).`,
+          source: "Travel Buddy visa data",
+        },
+      }
+      : {
+        key: `passport:cutoff:${np.expires}:${np.validity}`, kind: "passport_cutoff", urgent: true, resolution: false, detail: np,
+        parts: {
+          lead: `Check the exact expiry date in your passport before your ${T}: it expires ${formatExpiry(np.expires)}, right at ${cutoffWithDate(rule, country, longDay(np.until))}.`,
+          source: "Travel Buddy visa data",
+        },
+      });
+  }
+  if (pp && (pp.kind === "short" || pp.kind === "cutoff") && np?.kind === "ok") {
+    add({
+      key: `passport:ok:${np.expires}`, kind: "passport_resolved", urgent: false, resolution: true, detail: np,
+      parts: { lead: `Your passport is set for your ${T}: it expires ${formatExpiry(np.expires)}, after ${country}'s cutoff of ${longDay(np.until)}.` },
+    });
+  }
+
+  // Blank pages (US passports, 2+ pages).
+  if (next.blank && !prev.blank) {
+    add({
+      key: `blank:${next.blank.pages}`, kind: "blank_pages", urgent: true, resolution: false, detail: next.blank,
+      parts: {
+        lead: `Make sure your passport has ${next.blank.pages} ${next.blank.consecutive ? "consecutive " : ""}blank pages before your ${T}: ${country} requires them on arrival.`,
+        source: "US State Department",
+      },
+    });
+  }
+
+  // Advisory level.
+  const pa = prev.advisory, na = next.advisory;
+  if (pa && na && pa.level !== na.level) {
+    const up = na.level > pa.level;
+    if (up) {
+      add({
+        key: `advisory:${pa.level}>${na.level}`, kind: "advisory_up", urgent: na.level >= 3, resolution: false, detail: { was: pa.level, now: na.level },
+        parts: {
+          lead: `Read the new US State Department advisory before your ${T}: ${country} is now Level ${na.level} (${LEVEL[na.level]}); it was Level ${pa.level}.`,
+          extra: na.url,
+          source: "US State Department",
+        },
+      });
+    } else if (pa.level >= 3) {
+      add({
+        key: `advisory:${pa.level}>${na.level}`, kind: "advisory_down", urgent: false, resolution: true, detail: { was: pa.level, now: na.level },
+        parts: {
+          lead: `Good news for your ${T}: the US State Department lowered ${country} to Level ${na.level} (${LEVEL[na.level]}); it was Level ${pa.level}.`,
+          source: "US State Department",
+        },
+      });
+    }
+  }
+
+  // Ground items (civic + seasonal rules; area safety warnings are urgent).
+  if (prev.ground && next.ground) {
+    for (const [k, it] of Object.entries(next.ground)) {
+      if (prev.ground[k]) continue;
+      const action = it.what_to_do ? noDot(it.what_to_do) : `Heads up for your ${T}`;
+      add({
+        key: `ground+:${k}`, kind: "ground_new", urgent: it.urgent, resolution: false, detail: it,
+        parts: {
+          lead: it.what_to_do ? `${action}: ${it.short} during your ${T}.` : `${action}: ${it.short}.`,
+          source: it.source_name,
+        },
+      });
+    }
+    for (const [k, it] of Object.entries(prev.ground)) {
+      if (next.ground[k] || !it.urgent) continue;
+      add({
+        key: `ground-:${k}`, kind: "ground_resolved", urgent: false, resolution: true, detail: it,
+        parts: { lead: `Good news for your ${T}: "${it.headline}" no longer applies.`, source: it.source_name },
+      });
+    }
+  }
+
+  // Big events: new ones, and ones gone for two checks in a row.
+  const missing: Record<string, number> = { ...(prev.missing ?? {}) };
+  const kept: NonNullable<AlertState["events"]> = {}; // missing once: stays in the baseline
+  if (prev.events && next.events) {
+    for (const [k, e] of Object.entries(next.events)) {
+      delete missing[k];
+      if (prev.events[k]) continue;
+      const people = e.people >= 1000 ? `${Math.round(e.people / 1000)}k` : String(e.people);
+      add({
+        key: `event+:${k}`, kind: "event_new", urgent: false, resolution: false, detail: e,
+        parts: {
+          lead: `Expect busier transport${e.venue ? ` near ${e.venue}` : ""} on ${md(e.date)}: ${e.title} draws about ${people} people during your ${T}.`,
+          source: "PredictHQ",
+        },
+      });
+    }
+    for (const [k, e] of Object.entries(prev.events)) {
+      if (next.events[k]) continue;
+      missing[k] = (missing[k] ?? 0) + 1;
+      if (missing[k] < 2) kept[k] = e;
+      else {
+        delete missing[k];
+        add({
+          key: `event-:${k}`, kind: "event_dropped", urgent: false, resolution: true, detail: e,
+          parts: { lead: `${e.title} (${md(e.date)}) is no longer listed for your ${T}, so you can drop it from your plans.`, source: "PredictHQ" },
+        });
+      }
+    }
+  }
+
+  // Public holiday landing on arrival or departure day.
+  if (prev.holidays && next.holidays) {
+    for (const [k, h] of Object.entries(next.holidays)) {
+      if (prev.holidays[k]) continue;
+      add({
+        key: `holiday+:${k}`, kind: "holiday", urgent: false, resolution: false, detail: h,
+        parts: {
+          lead: `Plan bank or government errands for another day: ${md(h.date)}, your ${h.which} day, is ${h.name}, a public holiday in ${country}, and banks and government offices may be closed.`,
+          source: "Nager.Date holiday calendar",
+        },
+      });
+    }
+  }
+
+  const baseline: AlertState = { ...next, missing, ...(next.events ? { events: { ...next.events, ...kept } } : {}) };
+  return { changes: out, baseline };
+}
+
+export const capFirst = cap;
+
+// --------------------------------------------------------------- delivery
+
+export const SEND_FROM_HOUR = 9; // local, inclusive
+export const SEND_UNTIL_HOUR = 20; // local, exclusive
+export const DAILY_CAP = 2;
+
+/** Sending window (traveler's home time) and per-trip daily cap; urgent skips the cap only. */
+export function deliveryDecision(a: { localHour: number; urgent: boolean; deliveredTodayForTrip: number }):
+  "deliver" | "wait_hours" | "wait_cap" {
+  if (a.localHour < SEND_FROM_HOUR || a.localHour >= SEND_UNTIL_HOUR) return "wait_hours";
+  if (!a.urgent && a.deliveredTodayForTrip >= DAILY_CAP) return "wait_cap";
+  return "deliver";
+}
