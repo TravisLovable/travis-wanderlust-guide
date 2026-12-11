@@ -174,7 +174,7 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
             </Button>
             <Button
               variant="outline"
-              className="w-full"
+              className="w-full bg-transparent text-travis-ink border-travis-hair-strong hover:bg-white/10 hover:text-travis-ink"
               onClick={() => {
                 setChannel('phone');
                 setStep('phone');
@@ -186,7 +186,7 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
               <Button
                 type="button"
                 variant="outline"
-                className="w-full mt-2 text-muted-foreground"
+                className="w-full mt-2 bg-transparent text-travis-ink-3 border-travis-hair-strong hover:bg-white/10"
                 onClick={() => signInAsDevUser()}
               >
                 Dev: Sign in without email (bypass rate limit)
