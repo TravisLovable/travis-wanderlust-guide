@@ -5,7 +5,7 @@ import { entryVerdict, shortPassportRule } from "@/lib/entryVerdict";
 import { toCountryCode } from "@/lib/countryCodes";
 import type { SelectedPlace } from "@/types/place";
 import { useAuth } from "@/contexts/AuthContext";
-import { formatDay, formatExpiry, parseValidity, passportOk, savePassportExpiry, validUntil } from "@/lib/passportExpiry";
+import { atCutoff, formatDay, formatExpiry, parseValidity, passportOk, savePassportExpiry, validUntil } from "@/lib/passportExpiry";
 import { PassportExpiryEditor } from "../PassportExpiryField";
 
 type EntryCardProps = {
@@ -187,6 +187,15 @@ function PassportCheck({
     lineHeight: 1.45,
     color: "var(--ink-2)",
   };
+
+  if (expires && atCutoff(expires, rule, start, end)) {
+    return (
+      <div style={{ ...box, borderColor: "var(--signal-warn, #f59e0b)" }}>
+        <strong style={{ color: "var(--ink)" }}>Your passport expires {formatExpiry(expires)}, right at the cutoff.</strong>{" "}
+        {country} needs it valid until {formatDay(until)}. Check the exact date in your passport.
+      </div>
+    );
+  }
 
   if (expires) {
     const ok = passportOk(expires, rule, start, end);

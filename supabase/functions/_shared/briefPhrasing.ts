@@ -54,6 +54,11 @@ const WEEKDAYS = /\b(mon|tues?|wed(nes)?|thu(rs)?|fri|sat(ur)?|sun)(day)?\b/gi;
 
 const WEATHER = /\b(weather|forecast|temperatures?|degrees?|rain(y|fall)?|sunny|snow(y)?|humid(ity)?|heat ?wave|chilly|cold|hot|warm|cool|fog(gy)?|haze|hazy)\b|°/gi;
 
+// If the insight hedges ("usually Mar 24–Apr 7"), the rewrite must too.
+const HEDGE = /\b(usually|typically|normally|often|about|around|roughly|may|might|can|could)\b/i;
+// Advice the insight doesn't give is an added claim ("so renew before this trip").
+const ADVICE = /\b(renew|book|bring|apply|pack|consider|make sure|you'?ll want|you should|should|remember|don'?t forget|plan (to|ahead)|try to|be sure)\b/gi;
+
 const BANNED: [RegExp, string][] = [
   [/\b(visa|eta|evisa)\b/i, "visa status (tile)"],
   [/(\$\s?1\s?=|exchange rate|per (us )?dollar)/i, "exchange rate (tile)"],
@@ -83,6 +88,8 @@ export function validate(text: string, picked: Candidate[], profile: Profile): s
   // Weather words are banned unless the picked insight itself is about them
   // (e.g. a monsoon insight that says heavy rain blocks roads).
   for (const w of t.match(WEATHER) ?? []) if (!source.includes(fold(w))) errors.push(`banned: weather (${w})`);
+  if (HEDGE.test(source) && !HEDGE.test(t)) errors.push("dropped a hedge (usually/about/may) from the insight");
+  for (const a of t.match(ADVICE) ?? []) if (!source.includes(fold(a))) errors.push(`advice not in insights: ${a}`);
   const allowed = fold([profile.firstName, profile.homeCity ?? "", profile.passportCountry ?? "", "Travis"].join(" "));
   const known = (w: string) => source.includes(fold(w)) || allowed.includes(fold(w));
 
@@ -113,6 +120,12 @@ export function validate(text: string, picked: Candidate[], profile: Profile): s
 export async function phrase(picked: Candidate[], template: string, profile: Profile): Promise<Phrased> {
   const base: Phrased = { text: template, source: "template", template, ai: null, valid: false, errors: [] };
   if (!picked.length) return { ...base, errors: ["nothing picked: fallback line kept"] };
+  // Safety-critical lines (a passport that's too short, required blank pages)
+  // are shown exactly as written. A rewrite can keep every fact and still flip
+  // the meaning: live on 2026-12-11 "Your passport expires Apr 2027; Nepal needs
+  // 6 months' validity." became "...which clears Nepal's 6-month validity
+  // requirement", the opposite of the truth.
+  if (picked.some((p) => p.tier === "blocker")) return { ...base, errors: ["blocker line: shown as written"] };
   if (!Deno.env.get("ANTHROPIC_API_KEY")) return { ...base, errors: ["no ANTHROPIC_API_KEY"] };
 
   const user = `INSIGHTS:\n${picked.map((p, i) => `${i + 1}. ${p.text}`).join("\n")}\n\nPROFILE:\n- Home city: ${
