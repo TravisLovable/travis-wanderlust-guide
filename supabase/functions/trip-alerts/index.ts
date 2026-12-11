@@ -11,13 +11,16 @@
 //      ALERTS_MODE != "live" (the default) only RECORDS them; nothing is sent.
 
 import { adminClient, sendText } from "../_shared/sendblue.ts";
-import { collectState, deliveryDecision, diffStates, mergeBaseline, type AlertState, type Trip } from "../_shared/tripAlerts.ts";
+import {
+  collectState, deliveryDecision, diffStates, hoursUntil, mergeBaseline, URGENT_ANY_HOUR_WITHIN_H, type AlertState, type Trip,
+} from "../_shared/tripAlerts.ts";
 import { resolvePlace, timeZoneAt, type ToolContext } from "../_shared/tripTools.ts";
 
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
 
 const RECHECK_MS = 20 * 60 * 60 * 1000;
+const RECHECK_SOON_MS = 4 * 60 * 60 * 1000; // trips starting within 48 h or under way
 const FALLBACK_TZ = "America/New_York";
 
 // deno-lint-ignore no-explicit-any
@@ -52,7 +55,8 @@ async function detect(db: Db, onlyTrip: string | null) {
 
   const summary = { checked: 0, baselined: 0, queued: 0, skipped_recent: 0 };
   for (const t of trips ?? []) {
-    if (!onlyTrip && t.alert_checked_at && Date.now() - Date.parse(t.alert_checked_at) < RECHECK_MS) {
+    const soon = hoursUntil(t.start_date, new Date()) <= URGENT_ANY_HOUR_WITHIN_H;
+    if (!onlyTrip && t.alert_checked_at && Date.now() - Date.parse(t.alert_checked_at) < (soon ? RECHECK_SOON_MS : RECHECK_MS)) {
       summary.skipped_recent++;
       continue;
     }
@@ -115,7 +119,7 @@ function local(now: Date, tz: string) {
 async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
   const { data: queued, error } = await db
     .from("trip_alerts")
-    .select("id, trip_id, user_id, kind, urgent, body, created_at, users!inner(home_city, sms_opt_in, sms_opted_out_at, phone_e164, phone_verified_at), trips!inner(status, end_date)")
+    .select("id, trip_id, user_id, kind, urgent, body, created_at, users!inner(home_city, sms_opt_in, sms_opted_out_at, phone_e164, phone_verified_at), trips!inner(status, start_date, end_date)")
     .eq("status", "queued")
     .order("urgent", { ascending: false })
     .order("created_at", { ascending: true });
@@ -147,10 +151,16 @@ async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
           .select("delivered_at")
           .eq("trip_id", a.trip_id)
           .in("status", ["sent", "recorded"])
+          .eq("urgent", false) // urgent texts don't count toward the daily cap
           .gte("delivered_at", new Date(now.getTime() - 36 * 3600_000).toISOString());
       sentToday.set(a.trip_id, (done ?? []).filter((d: { delivered_at: string }) => local(new Date(d.delivered_at), tz).day === l.day).length);
     }
-    const decision = deliveryDecision({ localHour: l.hour, urgent: a.urgent, deliveredTodayForTrip: sentToday.get(a.trip_id)! });
+    const decision = deliveryDecision({
+      localHour: l.hour,
+      urgent: a.urgent,
+      deliveredTodayForTrip: sentToday.get(a.trip_id)!,
+      hoursUntilStart: hoursUntil(tr.start_date, now),
+    });
     if (decision === "wait_hours") {
       out.waiting_hours++;
       continue;
@@ -172,7 +182,7 @@ async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
       await db.from("trip_alerts").update({ status: "recorded", status_note: `record-only (${tz})`, delivered_at: now.toISOString() })
         .eq("id", a.id);
     }
-    sentToday.set(a.trip_id, (sentToday.get(a.trip_id) ?? 0) + 1);
+    if (!a.urgent) sentToday.set(a.trip_id, (sentToday.get(a.trip_id) ?? 0) + 1);
     out.delivered++;
   }
   return out;
