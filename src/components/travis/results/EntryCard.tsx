@@ -4,10 +4,14 @@ import { MustKnowCard } from "./MustKnowCard";
 import { entryVerdict, shortPassportRule } from "@/lib/entryVerdict";
 import { toCountryCode } from "@/lib/countryCodes";
 import type { SelectedPlace } from "@/types/place";
+import { useAuth } from "@/contexts/AuthContext";
+import { formatDay, formatExpiry, parseValidity, passportOk, savePassportExpiry, validUntil } from "@/lib/passportExpiry";
+import { PassportExpiryEditor } from "../PassportExpiryField";
 
 type EntryCardProps = {
   placeDetails: SelectedPlace | null;
   passport?: string;
+  dates?: { checkin: string; checkout: string };
   isLast?: boolean;
 };
 
@@ -53,7 +57,7 @@ interface VisaResponse {
  * Sends destinationCountryCode (ISO alpha-2) from the selected place; the Edge
  * Function also accepts a legacy free-text destination as a fallback.
  */
-export function EntryCard({ placeDetails, passport, isLast }: EntryCardProps) {
+export function EntryCard({ placeDetails, passport, dates, isLast }: EntryCardProps) {
   const [resp, setResp] = React.useState<VisaResponse | null>(null);
   const [loading, setLoading] = React.useState(false);
 
@@ -102,7 +106,20 @@ export function EntryCard({ placeDetails, passport, isLast }: EntryCardProps) {
   const verdict = entryVerdict(domestic ? { status: "green", statusLabel: "Domestic trip" } : visa);
   const applyLink = verdict.actionNeeded ? visa?.evisaLink ?? null : null;
 
+  const country = placeDetails?.formatted_address?.split(",").pop()?.trim() || "This country";
+  const check =
+    !domestic && !loading && dates?.checkin && dates?.checkout ? (
+      <PassportCheck
+        rule={visa?.passportValidity ?? null}
+        start={dates.checkin}
+        end={dates.checkout}
+        country={country}
+        passport={passport}
+      />
+    ) : null;
+
   return (
+    <>
     <MustKnowCard
       kind={loading ? "note" : verdict.kind}
       label="Entry"
@@ -128,6 +145,80 @@ export function EntryCard({ placeDetails, passport, isLast }: EntryCardProps) {
       footnote={domestic ? undefined : deriveFootnote(visa)}
       isLast={isLast}
     />
+    {check}
+    </>
+  );
+}
+
+/**
+ * Passport expiry vs this trip's validity rule. Known expiry: says whether it's
+ * long enough. Unknown: states the date it must last until and offers to save it.
+ */
+function PassportCheck({
+  rule: ruleText,
+  start,
+  end,
+  country,
+  passport,
+}: {
+  rule: string | null;
+  start: string;
+  end: string;
+  country: string;
+  passport?: string;
+}) {
+  const { user, userProfile, updateProfile } = useAuth();
+  const rule = parseValidity(ruleText);
+  if (!rule) return null;
+  const until = validUntil(rule, start, end);
+  // The saved expiry belongs to the profile passport; skip it if the traveler
+  // switched this search to a different passport.
+  const profilePassport = (userProfile?.passport_country as string | null) ?? null;
+  const samePassport = !profilePassport || !passport || profilePassport.toLowerCase() === passport.toLowerCase();
+  const expires = samePassport ? ((userProfile?.passport_expires as string | null) ?? null) : null;
+
+  const box: React.CSSProperties = {
+    margin: "12px 22px 18px",
+    padding: "12px 14px",
+    borderRadius: 8,
+    border: "1px solid var(--hair)",
+    background: "var(--bg-inset)",
+    fontSize: 13,
+    lineHeight: 1.45,
+    color: "var(--ink-2)",
+  };
+
+  if (expires) {
+    const ok = passportOk(expires, rule, start, end);
+    return (
+      <div style={{ ...box, borderColor: ok ? "var(--hair)" : "var(--signal-warn, #f59e0b)" }}>
+        {ok ? (
+          <>Your passport (expires {formatExpiry(expires)}) is valid long enough for this trip.</>
+        ) : (
+          <>
+            <strong style={{ color: "var(--ink)" }}>Your passport expires {formatExpiry(expires)}.</strong> {country} needs it
+            valid until {formatDay(until)}. Renew it before you go.
+          </>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div style={box}>
+      <div>Your passport needs to be valid until {formatDay(until)}.</div>
+      {samePassport && user && (
+        <>
+          <div style={{ margin: "8px 0 10px", color: "var(--ink-3)" }}>
+            Add your passport expiry and Travis will check it for every trip.
+          </div>
+          <PassportExpiryEditor
+            initial={null}
+            onSave={async (v) => updateProfile(await savePassportExpiry(user.id, v))}
+          />
+        </>
+      )}
+    </div>
   );
 }
 

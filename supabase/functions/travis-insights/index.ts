@@ -39,7 +39,7 @@ YOU SOUND LIKE:
 interface InsightRequestBody {
   destination?: { city?: string; country?: string; lat?: number; lng?: number };
   dates?: { start?: string; end?: string };
-  user?: { firstName?: string; originCity?: string; originCountry?: string; localHour?: number };
+  user?: { firstName?: string; originCity?: string; originCountry?: string; passportExpires?: string | null; localHour?: number };
   widgetData?: Record<string, unknown>;
 }
 
@@ -108,6 +108,7 @@ serve(async (req) => {
         timeOfDay,
         entry: w.entry ?? null,
         currency: w.currency ?? null,
+        passport: { country: user?.originCountry ?? null, expires: user?.passportExpires ?? null },
       });
       // Code picked the insights; Claude only rephrases them, and a validator
       // falls back to the template wording if anything doesn't check out.

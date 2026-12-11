@@ -264,10 +264,36 @@ function sectionHeadings(html: string | undefined): { heading: string }[] {
   return out;
 }
 
+const NUM_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+};
+
+/**
+ * Blank-page requirement from the State Department's entry/exit text, e.g.
+ * "You must have 2 consecutive completely blank visa pages in your passport upon arrival."
+ * Conditional sentences (via another country, minors, transit, "if") are skipped.
+ */
+export function parseBlankPages(html: string | undefined): { pages: number; consecutive: boolean; text: string } | null {
+  if (!html) return null;
+  const text = stripHtml(html).replace(/\s+/g, " ");
+  let best: { pages: number; consecutive: boolean; text: string } | null = null;
+  for (const sentence of text.split(/(?<=[.!?])\s+/)) {
+    if (!/\bblank\b/i.test(sentence)) continue;
+    if (/\b(if|unless|when|via|minors?|child(ren)?|transit(ing)?)\b/i.test(sentence)) continue;
+    const m = sentence.match(
+      /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(consecutive\s+)?(?:completely\s+|fully\s+)?(?:blank|empty|unused)\s+(?:visa\s+)?pages?\b/i,
+    );
+    if (!m) continue;
+    const pages = /^\d+$/.test(m[1]) ? Number(m[1]) : NUM_WORDS[m[1].toLowerCase()];
+    if (pages && (!best || pages > best.pages)) best = { pages, consecutive: !!m[2], text: sentence.trim().slice(0, 300) };
+  }
+  return best;
+}
+
 // Linked to the advisory page (it links on to the full country page).
 async function countryInfoFor(db: Db, cc: string, fips: string, area: string, url: string) {
   const { data } = await db.from("country_travel_info").select("*").eq("country_code", cc).maybeSingle();
-  if (data && Date.now() - Date.parse(data.fetched_at) < DAY_MS) return data;
+  if (data && data.entry_parsed_at && Date.now() - Date.parse(data.fetched_at) < DAY_MS) return data;
   const raw = await getJson(`${SD_API}/CountryTravelInformation/${encodeURIComponent(fips)}`);
   const d = Array.isArray(raw) ? (raw[0] as Record<string, string> | undefined) : undefined;
   if (!d) return data ?? null; // keep the stale copy if the source is down
@@ -280,11 +306,40 @@ async function countryInfoFor(db: Db, cc: string, fips: string, area: string, ur
     source_url: url,
     source_last_updated: d.last_update_date || null,
     fetched_at: new Date().toISOString(),
+    ...(() => {
+      const b = parseBlankPages(d.entry_exit_requirements);
+      return {
+        passport_blank_pages: b?.pages ?? null,
+        passport_blank_pages_consecutive: b?.consecutive ?? null,
+        passport_blank_pages_text: b?.text ?? null,
+        entry_parsed_at: new Date().toISOString(),
+      };
+    })(),
   };
   await db.from("country_travel_info").upsert(row, { onConflict: "country_code" });
   return row;
 }
 
+
+const ISO2_TO_FIPS: Record<string, string> = Object.fromEntries(
+  Object.entries(FIPS_TO_ISO2).reverse().map(([fips, iso2]) => [iso2, fips]),
+);
+const SD_COUNTRY_PAGES = "https://travel.state.gov/content/travel/en/international-travel.html";
+
+/** Blank passport pages required on entry (State Department; US passports). */
+export async function blankPagesFor(db: Db, cc: string) {
+  const adv = await advisoryFor(db, cc).catch(() => null);
+  const fips = adv?.fips_code ?? ISO2_TO_FIPS[cc];
+  if (!fips) return null;
+  const row = await countryInfoFor(db, cc, fips, adv?.area_name ?? cc, adv?.url ?? SD_COUNTRY_PAGES).catch(() => null);
+  if (!row?.passport_blank_pages) return null;
+  return {
+    pages: Number(row.passport_blank_pages),
+    consecutive: !!row.passport_blank_pages_consecutive,
+    text: String(row.passport_blank_pages_text ?? ""),
+    source_url: String(row.source_url ?? SD_COUNTRY_PAGES),
+  };
+}
 
 // ------------------------------------------------- advisory: place matching
 

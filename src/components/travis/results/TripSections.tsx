@@ -190,7 +190,7 @@ function SectionBody({
     case "entry":
       return (
         <div className="grid gap-3">
-          {framed(<EntryCard placeDetails={placeDetails} passport={passport} />)}
+          {framed(<EntryCard placeDetails={placeDetails} passport={passport} dates={dates} />)}
         </div>
       );
     case "health":
