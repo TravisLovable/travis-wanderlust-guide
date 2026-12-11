@@ -147,6 +147,7 @@ async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
           .select("delivered_at")
           .eq("trip_id", a.trip_id)
           .in("status", ["sent", "recorded"])
+          .eq("urgent", false) // urgent texts don't count toward the daily cap
           .gte("delivered_at", new Date(now.getTime() - 36 * 3600_000).toISOString());
       sentToday.set(a.trip_id, (done ?? []).filter((d: { delivered_at: string }) => local(new Date(d.delivered_at), tz).day === l.day).length);
     }
@@ -172,7 +173,7 @@ async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
       await db.from("trip_alerts").update({ status: "recorded", status_note: `record-only (${tz})`, delivered_at: now.toISOString() })
         .eq("id", a.id);
     }
-    sentToday.set(a.trip_id, (sentToday.get(a.trip_id) ?? 0) + 1);
+    if (!a.urgent) sentToday.set(a.trip_id, (sentToday.get(a.trip_id) ?? 0) + 1);
     out.delivered++;
   }
   return out;

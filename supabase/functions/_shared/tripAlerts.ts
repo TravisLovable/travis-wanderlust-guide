@@ -394,7 +394,11 @@ export const SEND_FROM_HOUR = 9; // local, inclusive
 export const SEND_UNTIL_HOUR = 20; // local, exclusive
 export const DAILY_CAP = 2;
 
-/** Sending window (traveler's home time) and per-trip daily cap; urgent skips the cap only. */
+/**
+ * Sending window (traveler's home time) and per-trip daily cap. Urgent alerts
+ * are never capped and never count toward the cap (deliveredTodayForTrip
+ * counts non-urgent texts only).
+ */
 export function deliveryDecision(a: { localHour: number; urgent: boolean; deliveredTodayForTrip: number }):
   "deliver" | "wait_hours" | "wait_cap" {
   if (a.localHour < SEND_FROM_HOUR || a.localHour >= SEND_UNTIL_HOUR) return "wait_hours";
