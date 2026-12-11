@@ -15,6 +15,10 @@ project_id = "jmoysndoynjokwrelpfk"
 [functions.sync-visa-requirements]
 verify_jwt = false
 
+# Hourly watched-trip alerts (pg_cron + x-sync-secret).
+[functions.trip-alerts]
+verify_jwt = false
+
 [functions.health-check-visa-sources]
 verify_jwt = false
 

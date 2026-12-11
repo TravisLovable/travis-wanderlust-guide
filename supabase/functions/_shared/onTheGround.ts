@@ -238,7 +238,7 @@ export async function refreshAdvisoriesIfStale(db: Db, force = false): Promise<b
   return true;
 }
 
-async function advisoryFor(db: Db, cc: string): Promise<AdvisoryRow | null> {
+export async function advisoryFor(db: Db, cc: string): Promise<AdvisoryRow | null> {
   const { data } = await db.from("travel_advisories").select("*").eq("country_code", cc);
   const list = (data ?? []) as AdvisoryRow[];
   if (!list.length) return null;

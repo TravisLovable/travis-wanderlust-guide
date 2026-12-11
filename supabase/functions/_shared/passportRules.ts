@@ -56,7 +56,23 @@ export function atCutoff(expires: string, rule: ValidityRule, start: string, end
 /** "Nepal's 6-month cutoff", "Portugal's cutoff (3 months after your stay)", ... */
 export function cutoffPhrase(rule: ValidityRule, country: string): string {
   if (rule.from === "arrival") return rule.months ? `${country}'s ${rule.months}-month cutoff` : `your arrival date`;
-  return rule.months ? `${country}'s cutoff (${rule.months} months after your stay)` : `the end of your stay`;
+  return rule.months ? `${country}'s cutoff (${monthsWord(rule.months)} after your stay)` : `the end of your stay`;
+}
+
+const monthsWord = (n: number) => `${n} month${n === 1 ? "" : "s"}`;
+
+/** The cutoff with its date, for alerts: "Nepal's 6-month cutoff (Jun 14, 2027)". */
+export function cutoffWithDate(rule: ValidityRule, country: string, dateLabel: string): string {
+  if (rule.from === "arrival") return rule.months ? `${country}'s ${rule.months}-month cutoff (${dateLabel})` : `your arrival date (${dateLabel})`;
+  return rule.months
+    ? `${country}'s cutoff of ${dateLabel} (${monthsWord(rule.months)} after your stay)`
+    : `the end of your stay (${dateLabel})`;
+}
+
+/** The rule on its own: "6 months' validity", "valid on arrival", ... */
+export function ruleText(rule: ValidityRule): string {
+  if (rule.from === "arrival") return rule.months ? needPhrase(rule) : "valid on arrival";
+  return rule.months ? needPhrase(rule) : "valid for your whole stay";
 }
 
 /** "2027-04" -> "Apr 2027" */
