@@ -10,7 +10,8 @@
 
 import { blankPagesFor, onTheGround } from "./onTheGround.ts";
 import {
-  EXPIRY_RE, formatExpiry, isUSPassport, needPhrase, parseValidity, passportOk, stricterThanSixMonths,
+  atCutoff, cutoffPhrase, EXPIRY_RE, formatExpiry, isUSPassport, needPhrase, parseValidity, passportOk,
+  stricterThanSixMonths,
 } from "./passportRules.ts";
 import { airport, events, type Place } from "./tripTools.ts";
 
@@ -179,7 +180,15 @@ function entryCandidates(i: BriefInput): Candidate[] {
   const rule = parseValidity(pv);
   const expires = i.passport?.expires && EXPIRY_RE.test(i.passport.expires) ? i.passport.expires : null;
   if (rule && expires) {
-    if (!passportOk(expires, rule, i.start, i.end)) {
+    if (atCutoff(expires, rule, i.start, i.end)) {
+      // Same month as the cutoff: month precision can't say which side it falls.
+      out.push(candidate({
+        source: "passport", tier: "blocker",
+        text: `Your passport expires ${formatExpiry(expires)}, right at ${cutoffPhrase(rule, country)}. Check the exact date.`,
+        dates: null, source_name: "Travel Buddy",
+        scores: { specific: 3, non_obvious: 3, actionable: 3 }, shown_in_tile: false,
+      }));
+    } else if (!passportOk(expires, rule, i.start, i.end)) {
       out.push(candidate({
         source: "passport", tier: "blocker",
         text: `Your passport expires ${formatExpiry(expires)}; ${country} needs ${needPhrase(rule)}.`,
@@ -217,7 +226,8 @@ async function blankPageCandidates(db: Db, i: BriefInput): Promise<Candidate[]> 
   if (!b) return [];
   const country = countryName(i.place.country_code);
   return [candidate({
-    source: "passport", tier: "entry",
+    // 2+ pages: you can be refused entry without them, so it ranks with a short passport.
+    source: "passport", tier: b.pages >= 2 ? "blocker" : "entry",
     text: `${country} requires ${b.pages} ${b.consecutive ? "consecutive " : ""}blank page${b.pages === 1 ? "" : "s"} in your passport.`,
     dates: null, source_name: "US State Department",
     // Two or more pages catches people out; one page is the norm and stays logged only.

@@ -35,6 +35,9 @@ export const validUntil = (rule: ValidityRule, start: string, end: string) =>
 export const passportOk = (expires: string, rule: ValidityRule, start: string, end: string) =>
   `${expires}-01` >= validUntil(rule, start, end);
 
+export const atCutoff = (expires: string, rule: ValidityRule, start: string, end: string) =>
+  validUntil(rule, start, end).slice(0, 7) === expires;
+
 export const formatExpiry = (e: string) => `${MONTHS[Number(e.slice(5, 7)) - 1]} ${e.slice(0, 4)}`;
 
 /** "Jun 7, 2027" */

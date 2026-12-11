@@ -48,6 +48,17 @@ export function passportOk(expires: string, rule: ValidityRule, start: string, e
   return `${expires}-01` >= validUntil(rule, start, end);
 }
 
+/** Expiry falls in the same month as the cutoff: month precision can't tell. */
+export function atCutoff(expires: string, rule: ValidityRule, start: string, end: string): boolean {
+  return validUntil(rule, start, end).slice(0, 7) === expires;
+}
+
+/** "Nepal's 6-month cutoff", "Portugal's cutoff (3 months after your stay)", ... */
+export function cutoffPhrase(rule: ValidityRule, country: string): string {
+  if (rule.from === "arrival") return rule.months ? `${country}'s ${rule.months}-month cutoff` : `your arrival date`;
+  return rule.months ? `${country}'s cutoff (${rule.months} months after your stay)` : `the end of your stay`;
+}
+
 /** "2027-04" -> "Apr 2027" */
 export function formatExpiry(expires: string): string {
   return `${MON[Number(expires.slice(5, 7)) - 1]} ${expires.slice(0, 4)}`;
