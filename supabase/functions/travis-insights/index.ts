@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { buildBrief, THRESHOLD } from "../_shared/briefInsights.ts";
+import { phrase } from "../_shared/briefPhrasing.ts";
 import { adminClient } from "../_shared/sendblue.ts";
 
 const corsHeaders = {
@@ -108,21 +109,33 @@ serve(async (req) => {
         entry: w.entry ?? null,
         currency: w.currency ?? null,
       });
+      // Code picked the insights; Claude only rephrases them, and a validator
+      // falls back to the template wording if anything doesn't check out.
+      const p = await phrase(r.picked, r.summary, {
+        firstName,
+        homeCity: user?.originCity ?? null,
+        passportCountry: user?.originCountry ?? null,
+      });
       await db.from("brief_logs").insert({
         destination: place.formatted_address,
         country_code: place.country_code,
         start_date: startDate || null,
         end_date: endDate || null,
-        brief: `${r.greeting} ${r.summary}`,
+        brief: `${r.greeting} ${p.text}`,
         picked: r.picked,
         candidates: r.candidates,
         threshold: THRESHOLD,
+        template_text: p.template,
+        ai_text: p.ai,
+        ai_valid: p.ai ? p.valid : null,
+        ai_errors: p.errors,
+        shown: p.source,
       }).then(({ error }: { error: { message: string } | null }) => error && console.error("[travis-insights] log:", error.message));
       const nulls = Object.fromEntries(
         ["weather", "localTime", "waterSafety", "uvIndex", "pharmacyIntel", "powerAdapter", "currency", "visa",
           "localHolidays", "healthEntry", "transportation", "culturalInsights", "localEvents"].map((k) => [k, null]),
       );
-      return new Response(JSON.stringify({ ...nulls, greeting: r.greeting, summary: r.summary, insiderAsides: [] }), {
+      return new Response(JSON.stringify({ ...nulls, greeting: r.greeting, summary: p.text, insiderAsides: [] }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
