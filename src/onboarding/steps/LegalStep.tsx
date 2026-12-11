@@ -24,8 +24,10 @@
 // runs on every ~800ms autosave and would otherwise overwrite "the real
 // moment of consent" with "whenever autosave last happened to fire".
 
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useOnboarding } from '@/onboarding/OnboardingProvider';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
 import PrivacyModal from '@/components/PrivacyModal';
 import TermsModal from '@/components/TermsModal';
 
@@ -85,9 +87,30 @@ export default function LegalStep() {
     patch({ agreedToTerms: next, agreedToTermsAt: next ? new Date().toISOString() : undefined });
   };
 
+  // Consent given at phone sign-in shows here as already checked (same number only).
+  const { user } = useAuth();
+  const meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
+  const signinConsent =
+    meta.sms_consent_source === 'phone_signin_consent' && typeof meta.sms_consent_at === 'string'
+      ? { at: meta.sms_consent_at as string, phone: String(meta.sms_consent_phone ?? '') }
+      : null;
+  const typedE164 = `${data.phoneCountryCode ?? ''}${data.phone ?? ''}`.replace(/[^\d+]/g, '');
+  useEffect(() => {
+    if (data.smsOptIn === undefined && signinConsent && signinConsent.phone === typedE164) {
+      patch({ smsOptIn: true, smsOptInAt: signinConsent.at, smsOptInSource: 'phone_signin_consent' });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signinConsent?.at, typedE164]);
+
   const toggleSms = () => {
     const next = !data.smsOptIn;
-    patch({ smsOptIn: next, smsOptInAt: next ? new Date().toISOString() : undefined });
+    patch({ smsOptIn: next, smsOptInAt: next ? new Date().toISOString() : undefined, smsOptInSource: 'onboarding' });
+    // Unchecking withdraws a sign-in consent too, so it isn't re-applied later.
+    if (!next && signinConsent) {
+      supabase.auth
+        .updateUser({ data: { sms_consent_at: null, sms_consent_phone: null, sms_consent_source: null } })
+        .catch(() => undefined);
+    }
   };
 
   const formattedPhone = [data.phoneCountryCode, data.phone].filter(Boolean).join(' ');

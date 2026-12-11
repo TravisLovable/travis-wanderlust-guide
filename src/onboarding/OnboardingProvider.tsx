@@ -63,6 +63,8 @@ export interface OnboardingData {
   /** Optional SMS opt-in, same stamped-at-click timestamp rule as above. */
   smsOptIn?: boolean;
   smsOptInAt?: string;
+  /** 'onboarding' (Legal step) or 'phone_signin_consent' (pre-filled from sign-in). */
+  smsOptInSource?: string;
 }
 
 type UsersUpdate = Database['public']['Tables']['users']['Update'];
@@ -92,7 +94,10 @@ function mapDataToUsersRow(d: OnboardingData): UsersUpdate {
   if (d.alertPreferences !== undefined) row.alert_preferences = d.alertPreferences;
   if (d.agreedToTerms !== undefined) row.terms_agreed = d.agreedToTerms;
   if (d.agreedToTermsAt !== undefined) row.terms_agreed_at = d.agreedToTermsAt || null;
-  if (d.smsOptIn !== undefined) row.sms_opt_in = d.smsOptIn;
+  if (d.smsOptIn !== undefined) {
+    row.sms_opt_in = d.smsOptIn;
+    row.sms_opt_in_source = d.smsOptIn ? d.smsOptInSource ?? 'onboarding' : null;
+  }
   if (d.smsOptInAt !== undefined) row.sms_opt_in_at = d.smsOptInAt || null;
   return row;
 }
