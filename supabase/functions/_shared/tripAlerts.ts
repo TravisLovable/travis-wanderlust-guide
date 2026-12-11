@@ -393,14 +393,20 @@ export const capFirst = cap;
 export const SEND_FROM_HOUR = 9; // local, inclusive
 export const SEND_UNTIL_HOUR = 20; // local, exclusive
 export const DAILY_CAP = 2;
+/** Urgent alerts for a trip starting within this many hours (or under way) go out at any hour. */
+export const URGENT_ANY_HOUR_WITHIN_H = 48;
+
+export const hoursUntil = (startDate: string, now: Date) => (Date.parse(`${startDate}T00:00:00Z`) - now.getTime()) / 3_600_000;
 
 /**
  * Sending window (traveler's home time) and per-trip daily cap. Urgent alerts
  * are never capped and never count toward the cap (deliveredTodayForTrip
  * counts non-urgent texts only).
  */
-export function deliveryDecision(a: { localHour: number; urgent: boolean; deliveredTodayForTrip: number }):
+export function deliveryDecision(a: { localHour: number; urgent: boolean; deliveredTodayForTrip: number; hoursUntilStart: number }):
   "deliver" | "wait_hours" | "wait_cap" {
+  // Urgent and the trip is close or under way: the traveler needs it now, even overnight.
+  if (a.urgent && a.hoursUntilStart <= URGENT_ANY_HOUR_WITHIN_H) return "deliver";
   if (a.localHour < SEND_FROM_HOUR || a.localHour >= SEND_UNTIL_HOUR) return "wait_hours";
   if (!a.urgent && a.deliveredTodayForTrip >= DAILY_CAP) return "wait_cap";
   return "deliver";
