@@ -50,6 +50,9 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
   const [isVerifying, setIsVerifying] = useState(false);
   const [resendIn, setResendIn] = useState(0);
   const [legal, setLegal] = useState<null | 'privacy' | 'terms'>(null);
+  // Texting consent is separate from sign-in: unchecked by default, stamped
+  // at the moment of the click (not at verification).
+  const [smsConsentAt, setSmsConsentAt] = useState<string | null>(null);
   const { toast } = useToast();
   const { isDevBypassEnabled, signInAsDevUser } = useAuth();
 
@@ -119,6 +122,19 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
           ? await supabase.auth.verifyOtp({ email: email.trim(), token: value, type: 'email' })
           : await supabase.auth.verifyOtp({ phone: phoneE164, token: value, type: 'sms' });
       if (error) throw error;
+      // Explicit texting consent only. A database trigger applies it to the
+      // profile for this verified number (source "phone_signin_consent").
+      if (channel === 'phone' && smsConsentAt) {
+        await supabase.auth
+          .updateUser({
+            data: {
+              sms_consent_at: smsConsentAt,
+              sms_consent_phone: phoneE164,
+              sms_consent_source: 'phone_signin_consent',
+            },
+          })
+          .catch(() => undefined);
+      }
       // Session is set + onAuthStateChange fires; close and let the route guard
       // (RequireOnboarding / needsOnboarding) take it from here.
       handleClose();
@@ -251,6 +267,18 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
                 />
               </div>
             </div>
+            <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer select-none">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={!!smsConsentAt}
+                onChange={(e) => setSmsConsentAt(e.target.checked ? new Date().toISOString() : null)}
+              />
+              <span>
+                Also get texts from Travis about your trips at this number. Msg &amp; data rates may apply. Reply STOP
+                anytime. Optional; not needed to sign in.
+              </span>
+            </label>
             <Button onClick={sendCode} className="w-full" disabled={isSending || !phoneValid}>
               {isSending ? 'Sending...' : 'Send code'}
             </Button>

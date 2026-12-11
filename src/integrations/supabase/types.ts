@@ -157,6 +157,7 @@ export type Database = {
           profile_photo_url: string | null
           sms_opt_in: boolean
           sms_opt_in_at: string | null
+          sms_opt_in_source: string | null
           terms_agreed: boolean
           terms_agreed_at: string | null
           travel_frequency: string | null
@@ -188,6 +189,7 @@ export type Database = {
           profile_photo_url?: string | null
           sms_opt_in?: boolean
           sms_opt_in_at?: string | null
+          sms_opt_in_source?: string | null
           terms_agreed?: boolean
           terms_agreed_at?: string | null
           travel_frequency?: string | null
@@ -219,6 +221,7 @@ export type Database = {
           profile_photo_url?: string | null
           sms_opt_in?: boolean
           sms_opt_in_at?: string | null
+          sms_opt_in_source?: string | null
           terms_agreed?: boolean
           terms_agreed_at?: string | null
           travel_frequency?: string | null
