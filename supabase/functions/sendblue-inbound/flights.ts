@@ -6,11 +6,62 @@ import {
   type VerifiedLeg, verifyLegs, type WantedLeg,
 } from "../_shared/flightIntake.ts";
 import { dateRangeLabel, listWatchedTrips, saveTrip } from "../_shared/trips.ts";
-import { resolvePlace, type ToolContext } from "../_shared/tripTools.ts";
+import { entry, resolvePlace, type ToolContext } from "../_shared/tripTools.ts";
+import { atCutoff, cutoffWithDate, EXPIRY_RE, formatExpiry, needPhrase, parseValidity, passportOk, validUntil } from "../_shared/passportRules.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
 type User = { id: string; home_city: string | null; passport_country: string | null };
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const longDay = (d: string) => `${MON[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}`;
+const ctxFor = (u: User): ToolContext => ({ passport: u.passport_country, homeCity: u.home_city, homeTimeZone: null, placeCache: new Map() });
+
+async function homeCountry(u: User): Promise<string | null> {
+  if (!u.home_city) return null;
+  return (await resolvePlace(ctxFor(u), u.home_city).catch(() => null))?.country_code ?? null;
+}
+
+const hm = (ms: number) => `${Math.floor(ms / 3600_000)}h ${Math.round((ms % 3600_000) / 60_000)}m`;
+
+/**
+ * Up to 2 facts for THIS traveler and THESE flights, computed from data.
+ * Nothing qualifies → nothing is said. (Customs wait at the arrival hour and
+ * PreCheck/Global Entry lanes come once CBP data and travel programs exist.)
+ */
+async function insightsFor(db: Db, u: User, legs: VerifiedLeg[], plan: Plan | null, home: string | null): Promise<string[]> {
+  const out: string[] = [];
+  // Separate bookings at a connection.
+  for (let i = 0; i + 1 < legs.length; i++) {
+    const a = legs[i], b = legs[i + 1];
+    const gap = Date.parse(b.sched_dep_utc ?? "") - Date.parse(a.sched_arr_utc ?? "");
+    if (a.arr_iata === b.dep_iata && gap > 0 && gap < 24 * 3600_000 && a.booking_group && b.booking_group && a.booking_group !== b.booking_group) {
+      out.push(`${a.flight_number} and ${b.flight_number} are on separate bookings, with ${hm(gap)} to change planes in ${a.arr_city ?? a.arr_iata}.`);
+    }
+  }
+  // Passport against the destination's rule, for these dates (only when it's a problem).
+  const dest = plan?.kind === "existing" ? { cc: plan.trip.country_code, start: plan.trip.start_date, end: plan.trip.end_date }
+    : plan?.kind === "new" ? { cc: plan.country, start: plan.start, end: plan.end ?? plan.start } : null;
+  if (dest?.cc && dest.cc !== home) {
+    const { data: me } = await db.from("users").select("passport_expires").eq("id", u.id).maybeSingle();
+    const exp = me?.passport_expires && EXPIRY_RE.test(me.passport_expires) ? me.passport_expires : null;
+    if (exp) {
+      const place = { name: dest.cc, formatted_address: dest.cc, country_code: dest.cc, lat: 0, lng: 0, is_country: true };
+      // deno-lint-ignore no-explicit-any
+      const e = (await entry(ctxFor(u), place as any).catch(() => null)) as Record<string, unknown> | null;
+      const rule = parseValidity((e?.passport_validity as string) ?? null);
+      if (rule) {
+        const name = new Intl.DisplayNames(["en"], { type: "region" }).of(dest.cc) ?? dest.cc;
+        const until = validUntil(rule, dest.start, dest.end);
+        if (atCutoff(exp, rule, dest.start, dest.end)) {
+          out.push(`Your passport expires ${formatExpiry(exp)}, right at ${cutoffWithDate(rule, name, longDay(until))}. Check the exact date.`);
+        } else if (!passportOk(exp, rule, dest.start, dest.end)) {
+          out.push(`Your passport expires ${formatExpiry(exp)}; ${name} needs it valid until ${longDay(until)} (${needPhrase(rule)}).`);
+        }
+      }
+    }
+  }
+  return out.slice(0, 2);
+}
 type Reply = (body: string, kind: string) => Promise<void>;
 type Pending = { id: string; legs: VerifiedLeg[]; plan: Plan | null; source: "photo" | "typed" };
 
@@ -32,19 +83,24 @@ async function readAndConfirm(db: Db, user: User, pending: Pending | null, wants
   const merged = new Map<string, VerifiedLeg>();
   for (const l of [...(pending?.legs ?? []), ...ok]) merged.set(key(l), l);
   const legs = [...merged.values()].sort((a, b) => String(a.sched_dep_utc).localeCompare(String(b.sched_dep_utc)));
-  const plan = planTrip(legs, await tripsLite(db, user.id));
+  const home = await homeCountry(user);
+  const plan = planTrip(legs, await tripsLite(db, user.id), home);
+  const insights = legs.length ? await insightsFor(db, user, legs, plan, home).catch(() => []) : [];
   if (pending) await db.from("flight_intake_pending").update({ status: "discarded" }).eq("id", pending.id);
   if (legs.length) await db.from("flight_intake_pending").insert({ user_id: user.id, legs, plan, source });
-  await reply(confirmText(legs, problems, plan), "flight_intake");
+  await reply(confirmText(legs, problems, plan, insights), "flight_intake");
 }
 
 async function commit(db: Db, user: User, p: Pending, reply: Reply) {
   let trip: { id: string; destination_name: string; start_date: string; end_date: string } | null = null;
   if (p.plan?.kind === "existing") trip = p.plan.trip;
-  else if (p.plan?.kind === "new" && p.plan.end) {
-    const ctx: ToolContext = { passport: user.passport_country, homeCity: user.home_city, homeTimeZone: null, placeCache: new Map() };
+  else if ((p.plan?.kind === "new" && p.plan.end) || p.plan?.kind === "return_only") {
+    const ctx = ctxFor(user);
+    const today = new Date().toISOString().slice(0, 10);
+    const start = p.plan.kind === "new" ? p.plan.start : (p.plan.end < today ? p.plan.end : today);
+    const end = p.plan.kind === "new" ? p.plan.end! : p.plan.end;
     const place = await resolvePlace(ctx, [p.plan.city, p.plan.country].filter(Boolean).join(", "));
-    const r = place ? await saveTrip(db, { userId: user.id, place, start: p.plan.start, end: p.plan.end, source: "sms", ctx }) : { error: "place" };
+    const r = place ? await saveTrip(db, { userId: user.id, place, start, end, source: "sms", ctx }) : { error: "place" };
     if ("error" in r) {
       await reply(`I couldn't set up a ${p.plan.city} trip from these flights. Text me the city and dates and I'll start watching it.`, "flight_intake");
       return;
@@ -112,6 +168,17 @@ export async function handleFlightIntake(db: Db, user: User, text: string, media
     return true;
   }
 
+  // Flights home only: a short reply with the day they got there.
+  if (pending?.plan?.kind === "return_only" && text.length <= 30) {
+    let start = parseDate(text);
+    if (start && start > pending.plan.end) start = `${Number(start.slice(0, 4)) - 1}${start.slice(4)}`; // "Dec 1" = this past Dec 1
+    if (start && start <= pending.plan.end) {
+      const plan: Plan = { kind: "new", city: pending.plan.city, country: pending.plan.country, start, end: pending.plan.end };
+      await db.from("flight_intake_pending").update({ plan }).eq("id", pending.id);
+      await reply(confirmText(pending.legs, [], plan), "flight_intake");
+      return true;
+    }
+  }
   // Waiting for the date they leave: a short reply that's just a date.
   if (pending?.plan?.kind === "new" && !pending.plan.end && text.length <= 30) {
     const end = parseDate(text);
