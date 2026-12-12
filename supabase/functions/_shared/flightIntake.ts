@@ -138,7 +138,11 @@ export async function readFlightImage(mediaUrl: string, today = new Date()): Pro
   const r = await fetch(mediaUrl, { signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw new Error(`media HTTP ${r.status}`);
   const type = (r.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-  const buf = new Uint8Array(await r.arrayBuffer());
+  return readFlightBytes(new Uint8Array(await r.arrayBuffer()), type, today);
+}
+
+/** Same as readFlightImage, from bytes already in memory. */
+export async function readFlightBytes(buf: Uint8Array, type: string, today = new Date()): Promise<ReadResult> {
   if (!IMAGE_TYPES.includes(type as typeof IMAGE_TYPES[number]) || buf.length > 5_000_000) {
     return { legs: [], group: null, kind: "other" };
   }
