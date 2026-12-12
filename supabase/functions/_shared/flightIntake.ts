@@ -312,8 +312,15 @@ export function legLine(l: VerifiedLeg): string {
   return `${l.flight_number} ${from} → ${to}, ${day(l.dep_date)}: departs ${t || "time not listed"}${depTerm}, lands ${a || "time not listed"}${nextDay}${arrTerm}.`;
 }
 
-export const WATCH_LINE = (n: number) =>
-  `I'll watch ${n > 1 ? "them" : "it"} for schedule changes, delays and cancellations: daily until 3 days out, then every few hours, and live on the day.`;
+/** What Travis will watch, worded for how far away the first flight is. */
+export function watchLine(legs: VerifiedLeg[], now = Date.now()): string {
+  const it = legs.length > 1 ? "them" : "it";
+  const h = (Date.parse(legs[0]?.sched_dep_utc ?? "") - now) / 3600_000;
+  const how = !Number.isFinite(h) || h > 72 ? "daily until 3 days out, then every few hours, and live on the day"
+    : h > 24 ? "every few hours, then live on the day"
+    : "live until it lands";
+  return `I'll watch ${it} for schedule changes, delays and cancellations: ${how}.`;
+}
 
 export function problemLine(p: LegProblem): string {
   if (p.reason === "lookup_unavailable") return `I couldn't check ${p.flight_number} right now.`;
@@ -331,7 +338,7 @@ export function confirmText(legs: VerifiedLeg[], problems: LegProblem[], plan: P
   if (problems.length) lines.push(...problems.map(problemLine));
   if (!legs.length) return lines.slice(1).join("\n") + "\nSend the flight number and date, like DL1234 Dec 15.";
   lines.push(...insights.slice(0, 2));
-  lines.push(WATCH_LINE(legs.length));
+  lines.push(watchLine(legs));
   if (plan?.kind === "existing") {
     lines.push(`Add ${legs.length > 1 ? "these" : "this"} to your ${plan.trip.destination_name} trip (${range(plan.trip.start_date, plan.trip.end_date)})? Reply YES, or tell me what's wrong.`);
   } else if (plan?.kind === "new" && plan.end) {
