@@ -13,6 +13,7 @@
 // secret SENDBLUE_WEBHOOK_SECRET, fail-closed.
 
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
+import { handleFlightIntake } from "./flights.ts";
 import { adminClient, isSuppressed, logOutbound, sendblueSend, sendblueSetOptOut, toE164 } from "../_shared/sendblue.ts";
 import { resolvePlace, runTool, timeZoneAt, type ToolContext, TOOLS } from "../_shared/tripTools.ts";
 import { dateRangeLabel, LINK_CODE_RE, listWatchedTrips, redeemLinkCode, saveTrip } from "../_shared/trips.ts";
@@ -121,7 +122,7 @@ Deno.serve(async (req) => {
     return new Response("Log failed", { status: 500 }); // let Sendblue retry
   }
 
-  const work = handle(db, { phone, line, text, hasMedia: !!p.media_url, user }).catch((e) =>
+  const work = handle(db, { phone, line, text, hasMedia: !!p.media_url, mediaUrl: p.media_url ?? null, user }).catch((e) =>
     console.error("[sendblue-inbound] handler error", String(e))
   );
   if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(work);
@@ -146,7 +147,7 @@ async function findUser(db: any, phone: string): Promise<UserRow | null> {
 async function handle(
   // deno-lint-ignore no-explicit-any
   db: any,
-  m: { phone: string; line: string | null; text: string; hasMedia: boolean; user: UserRow | null },
+  m: { phone: string; line: string | null; text: string; hasMedia: boolean; mediaUrl?: string | null; user: UserRow | null },
 ) {
   const { phone, line, text, user } = m;
   const now = new Date().toISOString();
@@ -250,8 +251,12 @@ async function handle(
       .eq("id", user.id);
   }
 
+  // Flights by text: a photo of a confirmation/boarding pass, a typed
+  // "DL1234 Dec 15", or the YES/NO/return date for flights already read.
+  if (await handleFlightIntake(db, user, text, m.mediaUrl ?? null, reply)) return;
+
   if (!text) {
-    await reply("I can only read text messages for now. What would you like to know?", "chat");
+    await reply("I can read flight confirmations and boarding passes, and text messages. What would you like to know?", "chat");
     return;
   }
 
