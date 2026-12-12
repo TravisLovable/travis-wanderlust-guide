@@ -13,6 +13,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.54.0";
 import { adbChannel, AdbError, flightStatus, type AdbFlight } from "../_shared/aerodatabox.ts";
 import { hashPnr, julianToDate, parseBcbp } from "../_shared/bcbp.ts";
 import { adminClient } from "../_shared/sendblue.ts";
+import { confirmText, parseTypedFlights, planTrip, readFlightBytes, type TripLite, verifyLegs } from "../_shared/flightIntake.ts";
+import { listWatchedTrips } from "../_shared/trips.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -69,6 +71,23 @@ Deno.serve(async (req) => {
       return json({ ok: true, channel: adbChannel(), legs: legs.map((f) => ({ number: f.number, status: f.status, from: f.departure.airport?.iata, to: f.arrival.airport?.iata, dep: f.departure.scheduledTime?.local, dep_terminal: f.departure.terminal ?? null, arr_terminal: f.arrival.terminal ?? null })) });
     } catch (e) {
       return json({ ok: false, channel: adbChannel(), error: String((e as Error).message ?? e) }, 502);
+    }
+  }
+
+  // Ops: dry run of text intake (what Travis would reply). Saves and sends nothing.
+  if (body?.action === "intake_preview") {
+    const secret = Deno.env.get("SYNC_SECRET");
+    if (!secret || req.headers.get("x-sync-secret") !== secret) return json({ error: "unauthorized" }, 401);
+    try {
+      const read = body.image_base64
+        ? await readFlightBytes(Uint8Array.from(atob(String(body.image_base64)), (c) => c.charCodeAt(0)), String(body.media_type ?? "image/png"))
+        : { legs: parseTypedFlights(String(body.text ?? "")) ?? [], group: null, kind: "typed" as const };
+      const { ok, problems } = await verifyLegs(read.legs, read.group);
+      const trips = body.user_id ? ((await listWatchedTrips(db, String(body.user_id)).catch(() => [])) as TripLite[]) : [];
+      const plan = planTrip(ok, trips);
+      return json({ read: { kind: read.kind, legs: read.legs, same_ticket_marker: !!read.group }, plan, reply: confirmText(ok, problems, plan) });
+    } catch (e) {
+      return json({ error: String((e as Error).message ?? e) }, 502);
     }
   }
 
