@@ -19,6 +19,10 @@ verify_jwt = false
 [functions.trip-alerts]
 verify_jwt = false
 
+# Airport wait recorder, every 15 min (pg_cron + x-sync-secret).
+[functions.airport-waits]
+verify_jwt = false
+
 [functions.health-check-visa-sources]
 verify_jwt = false
 
