@@ -85,8 +85,10 @@ export function parseTypedFlights(text: string, today = new Date()): WantedLeg[]
   let rest = text;
   for (const h of hits) rest = rest.replace(new RegExp(h[0].replace(/\s/, "\\s?"), "i"), " ");
   rest = rest
-    .replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\b|\d{1,4}([/-]\d{1,2}){1,2}|\b\d{1,2}(st|nd|rd|th)?\b/gi, " ")
-    .replace(/\b(and|on|flight|flights|my|is|i'm|im|on|the|then|return|returning|back|out|outbound|add|please|plus)\b|[,.&+:;\n-]/gi, " ")
+    .replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\b|\d{1,4}([/-]\d{1,2}){1,2}|\b\d{1,2}(st|nd|rd|th)?\b|\b20\d\d\b/gi, " ")
+    .replace(/\b(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(day|sday|nesday|rsday|urday)?\b\.?/gi, " ")
+    .replace(/\b[A-Z]{3}\b/g, " ") // airport codes (uppercase only)
+    .replace(/\b(and|on|flight|flights|my|is|i'm|im|on|the|then|return|returning|back|out|outbound|add|please|plus|to|from|via)\b|[,.&+:;\n>→–-]/gi, " ")
     .trim();
   if (rest.split(/\s+/).filter(Boolean).length > 2) return null;
 
@@ -96,7 +98,8 @@ export function parseTypedFlights(text: string, today = new Date()): WantedLeg[]
     const seg = text.slice(h.index! + h[0].length, i + 1 < hits.length ? hits[i + 1].index : undefined);
     const date = parseDate(seg, today) ?? (legs.length ? legs[legs.length - 1].date : null);
     if (!date) return null;
-    legs.push({ flight_number: `${h[1]}${h[2].replace(/^0+(?=\d)/, "")}`, date });
+    const route = /\b([A-Z]{3})\s*(?:to|-|–|→|>)\s*([A-Z]{3})\b/.exec(seg);
+    legs.push({ flight_number: `${h[1]}${h[2].replace(/^0+(?=\d)/, "")}`, date, ...(route ? { from: route[1], to: route[2] } : {}) });
   }
   return legs;
 }
@@ -240,13 +243,14 @@ export async function verifyLegs(
 export type TripLite = { id: string; destination_name: string; country_code: string | null; start_date: string; end_date: string };
 export type Plan =
   | { kind: "existing"; trip: TripLite }
-  | { kind: "new"; city: string; country: string | null; start: string; end: string | null };
+  | { kind: "new"; city: string; country: string | null; start: string; end: string | null }
+  | { kind: "return_only"; city: string; country: string | null; end: string };
 
 const addDays = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
 const localDate = (l: string | null, fallback: string) => (l ? l.slice(0, 10) : fallback);
 
 /** Which watched trip these flights belong to, or the trip they imply. */
-export function planTrip(legs: VerifiedLeg[], trips: TripLite[]): Plan | null {
+export function planTrip(legs: VerifiedLeg[], trips: TripLite[], homeCountry: string | null = null): Plan | null {
   if (!legs.length) return null;
   let best: { trip: TripLite; score: number } | null = null;
   for (const t of trips) {
@@ -269,7 +273,12 @@ export function planTrip(legs: VerifiedLeg[], trips: TripLite[]): Plan | null {
     const gap = b - a;
     if (Number.isFinite(gap) && gap >= 20 * 3600_000 && (!stay || gap > stay.gap)) stay = { i, gap };
   }
-  const arrive = stay ? legs[stay.i] : legs[legs.length - 1];
+  // Only flights home (e.g. BAQ → MIA for a US traveler): the trip is where they fly from.
+  const last = legs[legs.length - 1];
+  if (!stay && homeCountry && last.arr_country === homeCountry && legs[0].dep_country !== homeCountry) {
+    return { kind: "return_only", city: legs[0].dep_city ?? legs[0].dep_iata, country: legs[0].dep_country, end: legs[0].dep_date };
+  }
+  const arrive = stay ? legs[stay.i] : last;
   return {
     kind: "new",
     city: arrive.arr_city ?? arrive.arr_iata,
@@ -300,9 +309,21 @@ const range = (a: string, b: string) => {
 
 export function legLine(l: VerifiedLeg): string {
   const from = l.dep_city ?? l.dep_iata, to = l.arr_city ?? l.arr_iata;
-  const t = clock(l.sched_dep_local);
-  const term = l.dep_terminal ? `, Terminal ${l.dep_terminal}` : "";
-  return `${l.flight_number} ${from} → ${to}, ${day(l.dep_date)}${t ? ` ${t}` : ""}${term}`;
+  const t = clock(l.sched_dep_local), a = clock(l.sched_arr_local);
+  const nextDay = l.sched_arr_local && l.sched_arr_local.slice(0, 10) !== l.dep_date ? " the next day" : "";
+  const depTerm = l.dep_terminal ? ` from Terminal ${l.dep_terminal}` : "";
+  const arrTerm = l.arr_terminal ? ` at Terminal ${l.arr_terminal}` : "";
+  return `${l.flight_number} ${from} → ${to}, ${day(l.dep_date)}: departs ${t || "time not listed"}${depTerm}, lands ${a || "time not listed"}${nextDay}${arrTerm}.`;
+}
+
+/** What Travis will watch, worded for how far away the first flight is. */
+export function watchLine(legs: VerifiedLeg[], now = Date.now()): string {
+  const it = legs.length > 1 ? "them" : "it";
+  const h = (Date.parse(legs[0]?.sched_dep_utc ?? "") - now) / 3600_000;
+  const how = !Number.isFinite(h) || h > 72 ? "daily until 3 days out, then every few hours, and live on the day"
+    : h > 24 ? "every few hours, then live on the day"
+    : "live until it lands";
+  return `I'll watch ${it} for schedule changes, delays and cancellations: ${how}.`;
 }
 
 export function problemLine(p: LegProblem): string {
@@ -311,14 +332,23 @@ export function problemLine(p: LegProblem): string {
   return `I couldn't find ${p.flight_number} on ${day(p.date)} in flight data.`;
 }
 
-export function confirmText(legs: VerifiedLeg[], problems: LegProblem[], plan: Plan | null): string {
-  const lines = ["Here's what I read:", ...legs.map(legLine)];
+/**
+ * (a) what Travis understood, from flight data; (b) up to 2 insights computed
+ * for this traveler (passed in; empty when nothing qualifies); (c) what it
+ * will watch; then the one question.
+ */
+export function confirmText(legs: VerifiedLeg[], problems: LegProblem[], plan: Plan | null, insights: string[] = []): string {
+  const lines = [legs.length > 1 ? "Here's what I read:" : "Got it:", ...legs.map(legLine)];
   if (problems.length) lines.push(...problems.map(problemLine));
   if (!legs.length) return lines.slice(1).join("\n") + "\nSend the flight number and date, like DL1234 Dec 15.";
+  lines.push(...insights.slice(0, 2));
+  lines.push(watchLine(legs));
   if (plan?.kind === "existing") {
     lines.push(`Add ${legs.length > 1 ? "these" : "this"} to your ${plan.trip.destination_name} trip (${range(plan.trip.start_date, plan.trip.end_date)})? Reply YES, or tell me what's wrong.`);
   } else if (plan?.kind === "new" && plan.end) {
     lines.push(`Start watching a ${plan.city} trip, ${range(plan.start, plan.end)}, with ${legs.length > 1 ? "these flights" : "this flight"}? Reply YES, or tell me what's wrong.`);
+  } else if (plan?.kind === "return_only") {
+    lines.push(`Is this the end of a ${plan.city} trip? Reply with the day you got there and I'll set it up, or YES to just watch the flight.`);
   } else if (plan?.kind === "new") {
     lines.push(`When do you leave ${plan.city}? Send your return flight or the date, and I'll set up the trip.`);
   }

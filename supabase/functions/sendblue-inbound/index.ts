@@ -14,6 +14,7 @@
 
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 import { handleFlightIntake } from "./flights.ts";
+import { buildWatchStart, FLIGHT_ASK } from "./watchStart.ts";
 import { adminClient, isSuppressed, logOutbound, sendblueSend, sendblueSetOptOut, toE164 } from "../_shared/sendblue.ts";
 import { resolvePlace, runTool, timeZoneAt, type ToolContext, TOOLS } from "../_shared/tripTools.ts";
 import { dateRangeLabel, LINK_CODE_RE, listWatchedTrips, redeemLinkCode, saveTrip } from "../_shared/trips.ts";
@@ -214,9 +215,12 @@ async function handle(
         .eq("phone_e164", phone).eq("direction", "inbound").is("user_id", null)
         .gte("created_at", new Date(Date.now() - 10 * 60_000).toISOString());
       const t = linked.trip;
-      const body = t && t.status === "watching"
-        ? `Watching your ${t.destination_name} trip, ${dateRangeLabel(t.start_date, t.end_date)}. I'll text you if entry rules, weather or events change before you go. Text me any question about it. Reply STOP to opt out.`
-        : `You're set. I'll text you if anything changes on trips you watch. Text me any trip question. Reply STOP to opt out.`;
+      const specific = t && t.status === "watching"
+        ? await buildWatchStart(db, t.id).catch((e) => (console.error("[sendblue-inbound] watch start", String(e)), null))
+        : null;
+      const body = specific ?? (t && t.status === "watching"
+        ? `Watching your ${t.destination_name} trip, ${dateRangeLabel(t.start_date, t.end_date)}. I'll text you if entry rules or anything on the ground changes before you go. ${FLIGHT_ASK} Reply STOP to opt out.`
+        : `You're set. I'll text you if anything changes on trips you watch. Text me any trip question. Reply STOP to opt out.`);
       const result = await sendblueSend(phone, body, line);
       await logOutbound(db, { userId: linked.userId, phone, body, kind: "link_confirm", line, result });
       return;
