@@ -21,7 +21,7 @@ export type StepKind = 'auth' | 'form' | 'summary';
 
 export interface OnboardingStep {
   /** Stable id (mirrors the design's STEPS ids). */
-  id: 'signin' | 'verify' | 'identity' | 'passport' | 'airline' | 'legal' | 'complete';
+  id: 'signin' | 'verify' | 'identity' | 'passport' | 'programs' | 'airline' | 'legal' | 'complete';
   /** Rail label. */
   label: string;
   kind: StepKind;
@@ -32,6 +32,7 @@ export const STEPS: OnboardingStep[] = [
   { id: 'verify', label: 'Verify', kind: 'auth' },
   { id: 'identity', label: 'Identity', kind: 'form' },
   { id: 'passport', label: 'Passport', kind: 'form' },
+  { id: 'programs', label: 'Programs', kind: 'form' },
   { id: 'airline', label: 'Airline', kind: 'form' },
   { id: 'legal', label: 'Legal', kind: 'form' },
   { id: 'complete', label: 'Complete', kind: 'summary' },
