@@ -14,6 +14,7 @@ import { TripSections } from '@/components/travis/results/TripSections';
 import { PassportExpiryPrompt } from '@/components/travis/PassportExpiryPrompt';
 import { toCountryCode } from '@/lib/countryCodes';
 import { loadCdc, yellowFeverRequiredFromUS } from '@/lib/cdcHealth';
+import { shareBrief } from '@/lib/shareBrief';
 
 interface ResultsPageProps {
   placeDetails: SelectedPlace | null;
@@ -83,6 +84,26 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
     };
   }, [countryCode, passport]);
 
+  // Share: a read-only link to the brief as shown now.
+  const briefText = [insights?.greeting, insights?.summary].filter(Boolean).join('\n\n') || null;
+  const [shareState, setShareState] = useState<'idle' | 'busy' | 'copied'>('idle');
+  const handleShare = async () => {
+    if (!briefText) return;
+    setShareState('busy');
+    const r = await shareBrief({
+      destination_name: destinationName,
+      country_name: countryName,
+      country_code: countryCode,
+      start_date: dates.checkin,
+      end_date: dates.checkout,
+      brief_text: briefText,
+      passport_label: passportShort ? `${passportShort} passport` : null,
+      checked_at: checkedAt ? new Date(checkedAt).toISOString() : null,
+    });
+    setShareState(r === 'copied' ? 'copied' : 'idle');
+    if (r === 'copied') setTimeout(() => setShareState('idle'), 2500);
+  };
+
   // Verdict kicker counts the badged section icons, so it refers to dots on screen.
   const [badgeCount, setBadgeCount] = useState<number | null>(null);
 
@@ -121,6 +142,8 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             checkin={dates.checkin}
             checkout={dates.checkout}
             onNewQuery={onBack}
+            onShare={briefText && !insightsLoading ? handleShare : undefined}
+            shareState={shareState}
             entryBadge={
               factsReady && badgeCount !== null
                 ? {
@@ -155,7 +178,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
           <WatchTripBar
             placeDetails={placeDetails}
             dates={dates}
-            briefText={[insights?.greeting, insights?.summary].filter(Boolean).join('\n\n') || null}
+            briefText={briefText}
           />
         </main>
 

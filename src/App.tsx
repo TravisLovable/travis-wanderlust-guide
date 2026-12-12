@@ -9,6 +9,7 @@ import Index from "./pages/Index";
 import SearchResults from "./pages/SearchResults";
 import NotFound from "./pages/NotFound";
 import Onboarding from "./pages/Onboarding";
+import SharedBrief from "./pages/SharedBrief";
 import { RequireOnboarding } from "@/onboarding/RequireOnboarding";
 
 const queryClient = new QueryClient();
@@ -24,6 +25,7 @@ const App = () => (
         <TravelProvider>
           <Routes>
             <Route path="/onboarding" element={<Onboarding />} />
+            <Route path="/share/:id" element={<SharedBrief />} />
             <Route
               path="/"
               element={
