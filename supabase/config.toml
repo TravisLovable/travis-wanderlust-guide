@@ -23,6 +23,10 @@ verify_jwt = false
 [functions.airport-waits]
 verify_jwt = false
 
+# Flight-status watcher: pg_cron (x-sync-secret) + AeroDataBox webhooks (?token=HMAC).
+[functions.flight-watch]
+verify_jwt = false
+
 [functions.health-check-visa-sources]
 verify_jwt = false
 

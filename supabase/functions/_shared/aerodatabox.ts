@@ -23,7 +23,11 @@ export class AdbError extends Error {
 }
 
 /** GET a path (starting with "/"). Returns parsed JSON, or null for 204/404 (no such flight). */
-export async function adbGet(path: string): Promise<unknown> {
+export function adbGet(path: string): Promise<unknown> {
+  return adbRequest("GET", path);
+}
+
+export async function adbRequest(method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<unknown> {
   const key = KEY();
   if (!key) throw new AdbError(500, "AERODATABOX_API_KEY not set");
   const pinned = Deno.env.get("AERODATABOX_VIA") as Channel | undefined;
@@ -31,7 +35,12 @@ export async function adbGet(path: string): Promise<unknown> {
   let last: AdbError | null = null;
   for (const ch of order) {
     const c = CHANNELS[ch];
-    const r = await fetch(c.base + path, { headers: { Accept: "application/json", ...c.headers(key) }, signal: AbortSignal.timeout(20000) });
+    const r = await fetch(c.base + path, {
+      method,
+      headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}), ...c.headers(key) },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(20000),
+    });
     if (r.status === 401 || r.status === 403) {
       last = new AdbError(r.status, `${ch}: key not accepted`);
       await r.body?.cancel();
@@ -40,7 +49,8 @@ export async function adbGet(path: string): Promise<unknown> {
     chosen = ch;
     if (r.status === 204 || r.status === 404) return null;
     if (!r.ok) throw new AdbError(r.status, `${ch}: HTTP ${r.status} ${(await r.text()).slice(0, 160)}`);
-    return await r.json();
+    const t = await r.text();
+    return t ? JSON.parse(t) : null;
   }
   throw last ?? new AdbError(401, "key not accepted");
 }
