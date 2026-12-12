@@ -31,6 +31,10 @@ verify_jwt = false
 [functions.share-brief]
 verify_jwt = false
 
+# Weekly CBP customs wait refresh (pg_cron + x-sync-secret).
+[functions.cbp-waits]
+verify_jwt = false
+
 [functions.health-check-visa-sources]
 verify_jwt = false
 

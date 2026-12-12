@@ -7,6 +7,7 @@ import {
 } from "../_shared/flightIntake.ts";
 import { dateRangeLabel, listWatchedTrips, saveTrip } from "../_shared/trips.ts";
 import { entry, resolvePlace, type ToolContext } from "../_shared/tripTools.ts";
+import { customsLine, type Programs } from "../_shared/customs.ts";
 import { atCutoff, cutoffWithDate, EXPIRY_RE, formatExpiry, needPhrase, parseValidity, passportOk, validUntil } from "../_shared/passportRules.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -30,6 +31,7 @@ const hm = (ms: number) => `${Math.floor(ms / 3600_000)}h ${Math.round((ms % 360
  */
 async function insightsFor(db: Db, u: User, legs: VerifiedLeg[], plan: Plan | null, home: string | null): Promise<string[]> {
   const out: string[] = [];
+  const { data: me } = await db.from("users").select("passport_expires, travel_programs").eq("id", u.id).maybeSingle();
   // Separate bookings at a connection.
   for (let i = 0; i + 1 < legs.length; i++) {
     const a = legs[i], b = legs[i + 1];
@@ -42,7 +44,6 @@ async function insightsFor(db: Db, u: User, legs: VerifiedLeg[], plan: Plan | nu
   const dest = plan?.kind === "existing" ? { cc: plan.trip.country_code, start: plan.trip.start_date, end: plan.trip.end_date }
     : plan?.kind === "new" ? { cc: plan.country, start: plan.start, end: plan.end ?? plan.start } : null;
   if (dest?.cc && dest.cc !== home) {
-    const { data: me } = await db.from("users").select("passport_expires").eq("id", u.id).maybeSingle();
     const exp = me?.passport_expires && EXPIRY_RE.test(me.passport_expires) ? me.passport_expires : null;
     if (exp) {
       const place = { name: dest.cc, formatted_address: dest.cc, country_code: dest.cc, lat: 0, lng: 0, is_country: true };
@@ -59,6 +60,17 @@ async function insightsFor(db: Db, u: User, legs: VerifiedLeg[], plan: Plan | nu
         }
       }
     }
+  }
+  // Customs on arrival in the US from abroad (CBP data, where it exists).
+  const usPassport = /^(us|usa|united states)/i.test(u.passport_country ?? "");
+  for (const l of legs) {
+    if (out.length >= 2) break;
+    if (l.arr_country !== "US" || !l.dep_country || l.dep_country === "US") continue;
+    const line = await customsLine(db, {
+      arr_iata: l.arr_iata, arr_city: l.arr_city, arr_terminal: l.arr_terminal, arr_local: l.sched_arr_local,
+      usCitizen: usPassport, programs: (me?.travel_programs ?? {}) as Programs,
+    }).catch(() => null);
+    if (line) out.push(line);
   }
   return out.slice(0, 2);
 }
