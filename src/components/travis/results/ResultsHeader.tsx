@@ -21,6 +21,10 @@ type ResultsHeaderProps = {
   onNewQuery: () => void;
   /** Entry verdict badge (same source as the Entry card). Hidden while unknown. */
   entryBadge?: { text: string; ok: boolean } | null;
+  /** Share a read-only link to this brief. Hidden when not provided. */
+  onShare?: () => void;
+  /** Label state for the Share pill. */
+  shareState?: "idle" | "busy" | "copied";
 };
 
 export function ResultsHeader({
@@ -30,6 +34,8 @@ export function ResultsHeader({
   checkout,
   onNewQuery,
   entryBadge,
+  onShare,
+  shareState = "idle",
 }: ResultsHeaderProps) {
   const start = toDate(checkin);
   const end = toDate(checkout);
@@ -88,6 +94,25 @@ export function ResultsHeader({
             />
             {entryBadge.text}
           </span>
+        )}
+        {onShare && (
+          <button
+            type="button"
+            onClick={onShare}
+            disabled={shareState === "busy"}
+            className="ml-auto inline-flex items-center cursor-pointer bg-transparent font-travis-mono uppercase"
+            style={{
+              border: "1px solid var(--hair-strong)",
+              borderRadius: 4,
+              color: "var(--ink-3)",
+              padding: "4px 10px",
+              fontSize: 10,
+              letterSpacing: "0.1em",
+              opacity: shareState === "busy" ? 0.5 : 1,
+            }}
+          >
+            {shareState === "copied" ? "Link copied" : "Share"}
+          </button>
         )}
       </div>
 

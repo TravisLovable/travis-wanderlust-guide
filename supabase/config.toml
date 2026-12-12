@@ -27,6 +27,10 @@ verify_jwt = false
 [functions.flight-watch]
 verify_jwt = false
 
+# Shared brief links: GET is public (read-only snapshot); POST checks the user JWT itself.
+[functions.share-brief]
+verify_jwt = false
+
 [functions.health-check-visa-sources]
 verify_jwt = false
 
