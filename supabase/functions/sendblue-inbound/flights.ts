@@ -27,9 +27,9 @@ const hm = (ms: number) => `${Math.floor(ms / 3600_000)}h ${Math.round((ms % 360
 /**
  * Up to 2 facts for THIS traveler and THESE flights, computed from data.
  * Nothing qualifies → nothing is said. (Customs wait at the arrival hour and
- * PreCheck/Global Entry lanes come once CBP data and travel programs exist.)
+ * Customs at US arrival airports uses CBP data + their travel programs.)
  */
-async function insightsFor(db: Db, u: User, legs: VerifiedLeg[], plan: Plan | null, home: string | null): Promise<string[]> {
+export async function insightsFor(db: Db, u: User, legs: VerifiedLeg[], plan: Plan | null, home: string | null): Promise<string[]> {
   const out: string[] = [];
   const { data: me } = await db.from("users").select("passport_expires, travel_programs").eq("id", u.id).maybeSingle();
   // Separate bookings at a connection.
