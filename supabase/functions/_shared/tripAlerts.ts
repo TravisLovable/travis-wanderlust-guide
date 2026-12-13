@@ -11,6 +11,8 @@ import {
   ruleText, validUntil,
 } from "./passportRules.ts";
 import { entry, events, type Place, type ToolContext } from "./tripTools.ts";
+import { homePlace, locateLegs, type StopLeg, stopsFor, surfaced } from "./comingHome.ts";
+import { liveGround } from "./groundLive.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -31,6 +33,8 @@ export type AlertState = {
   holidays?: Record<string, { name: string; date: string; which: "arrival" | "departure" }>;
   passport?: PassportState;
   blank?: { pages: number; consecutive: boolean } | null;
+  /** Ground live layer, every stop (destination, connections, port of entry, home). */
+  live?: Record<string, LiveAlertItem>;
   /** Consecutive runs a previously listed event has been missing (removal needs 2). */
   missing?: Record<string, number>;
 };
@@ -41,6 +45,7 @@ type GroundAlertItem = {
   source_name: string;
   urgent: boolean;
 };
+type LiveAlertItem = { line: string; city: string; role: string; major: boolean; source_name: string; start_date: string; end_date: string };
 type PassportState =
   | { kind: "unknown" }
   | { kind: "ok" | "short" | "cutoff"; expires: string; validity: string; until: string };
@@ -195,7 +200,7 @@ export type AlertChange = {
 export function mergeBaseline(prev: AlertState | null, next: AlertState): AlertState {
   if (!prev) return next;
   const out: AlertState = { ...next };
-  for (const k of ["entry", "advisory", "ground", "events", "holidays", "passport", "blank"] as const) {
+  for (const k of ["entry", "advisory", "ground", "events", "holidays", "passport", "blank", "live"] as const) {
     // deno-lint-ignore no-explicit-any
     if ((next as any)[k] === undefined) (out as any)[k] = (prev as any)[k];
   }
@@ -416,4 +421,49 @@ export function deliveryDecision(a: { localHour: number; urgent: boolean; delive
   if (a.localHour < SEND_FROM_HOUR || a.localHour >= SEND_UNTIL_HOUR) return "wait_hours";
   if (!a.urgent && a.deliveredTodayForTrip >= DAILY_CAP) return "wait_cap";
   return "deliver";
+}
+
+// ------------------------------------------------------------ live layer
+
+/**
+ * Ground live items for every place the traveler is in on this trip, for the
+ * days they're there. Undefined if any place couldn't be checked (the
+ * previous baseline is kept, so nothing is reported as gone).
+ */
+export async function collectLive(db: Db, trip: Trip, who: Traveler, legs: StopLeg[], homeCC: string | null): Promise<AlertState["live"]> {
+  const ctx: ToolContext = { passport: who.passport_country, homeCity: who.home_city, homeTimeZone: null, placeCache: new Map() };
+  const [located, home] = await Promise.all([locateLegs(ctx, legs), homePlace(ctx, who.home_city)]);
+  const stops = stopsFor(trip, located, home, homeCC);
+  const results = await Promise.all(stops.map((s) => liveGround(db, s, { maxAgeHours: 20 }).catch((e) => ({ ok: false as const, error: String(e) }))));
+  const out: NonNullable<AlertState["live"]> = {};
+  for (const [i, r] of results.entries()) {
+    if (!r.ok) return (console.error("[trip-alerts] live unavailable", stops[i].city, r.error), undefined);
+    for (const it of surfaced(stops[i], r.items)) {
+      out[it.key] ??= {
+        line: it.line, city: stops[i].city, role: stops[i].role, major: it.major, source_name: it.source_name,
+        start_date: it.start_date, end_date: it.end_date,
+      };
+    }
+  }
+  return out;
+}
+
+/**
+ * New live items since the baseline, except ones already told by text
+ * (seen). The app doesn't show live items, so the first check of a trip
+ * reports them too (nothing is "seen" by being in the baseline alone).
+ */
+export function liveChanges(trip: Trip, prev: AlertState["live"] | undefined, next: AlertState["live"] | undefined, seen: Record<string, string>): AlertChange[] {
+  if (!next) return [];
+  const T = tripLabel(trip);
+  const out: AlertChange[] = [];
+  for (const [k, it] of Object.entries(next)) {
+    if (prev?.[k] || seen[k]) continue;
+    const where = it.role === "destination" ? "" : it.role === "home" ? ` Back home in ${it.city}:` : ` In ${it.city}:`;
+    out.push({
+      key: `live+:${k}`, kind: "live_new", urgent: it.major, resolution: false, detail: { key: k, ...it },
+      body: fit({ lead: `Heads up for your ${T}.${where} ${it.line}` }),
+    });
+  }
+  return out;
 }

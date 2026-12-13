@@ -6,14 +6,23 @@
 //      compared with its alert baseline. One trip_alerts row per material
 //      change (unique per trip + change key, so nothing is queued twice).
 //      The first check of a trip only stores the baseline.
+//      Ground's live layer runs for every place the traveler is in (destination,
+//      long connections, port of entry, home); new items are queued unless
+//      the traveler was already told by text (trips.seen_items).
+//      Coming home: 24–48 h before a return flight to the US, one check of the
+//      port of entry, the home city and the onward connection; queued only if
+//      something qualifies.
 //   2. Deliver: queued alerts go out within 9 am–8 pm in the traveler's home
 //      time zone, at most 2 per trip per local day unless urgent.
 //      ALERTS_MODE != "live" (the default) only RECORDS them; nothing is sent.
 
 import { adminClient, sendText } from "../_shared/sendblue.ts";
 import {
-  collectState, deliveryDecision, diffStates, hoursUntil, mergeBaseline, URGENT_ANY_HOUR_WITHIN_H, type AlertState, type Trip,
+  collectLive, collectState, deliveryDecision, diffStates, hoursUntil, liveChanges, MAX_CHARS, mergeBaseline, URGENT_ANY_HOUR_WITHIN_H,
+  type AlertChange, type AlertState, type Trip,
 } from "../_shared/tripAlerts.ts";
+import { comingHome, homePlace, locateLegs, returnLeg, type StopLeg } from "../_shared/comingHome.ts";
+import type { Programs } from "../_shared/customs.ts";
 import { resolvePlace, timeZoneAt, type ToolContext } from "../_shared/tripTools.ts";
 
 const json = (b: unknown, status = 200) =>
@@ -45,7 +54,7 @@ async function detect(db: Db, onlyTrip: string | null) {
   let q = db
     .from("trips")
     .select(
-      "id, user_id, destination_name, formatted_address, country_code, latitude, longitude, start_date, end_date, open_start, open_end, alert_baseline, alert_checked_at, users!inner(passport_country, passport_expires, home_city)",
+      "id, user_id, destination_name, formatted_address, country_code, latitude, longitude, start_date, end_date, open_start, open_end, alert_baseline, alert_checked_at, seen_items, coming_home_checked_at, users!inner(passport_country, passport_expires, home_city, travel_programs)",
     )
     .eq("status", "watching")
     .gte("end_date", today);
@@ -53,8 +62,32 @@ async function detect(db: Db, onlyTrip: string | null) {
   const { data: trips, error } = await q;
   if (error) throw new Error(error.message);
 
-  const summary = { checked: 0, baselined: 0, queued: 0, skipped_recent: 0 };
+  const summary = { checked: 0, baselined: 0, queued: 0, skipped_recent: 0, coming_home: 0 };
+  const ids = (trips ?? []).map((t: { id: string }) => t.id);
+  const { data: flights } = ids.length
+    ? await db.from("trip_flights").select("trip_id, flight_number, dep_date, dep_iata, arr_iata, dep_city, arr_city, sched_dep_utc, sched_arr_utc, sched_arr_local, arr_terminal").in("trip_id", ids)
+    : { data: [] };
+  const legsOf = (id: string) => ((flights ?? []) as (StopLeg & { trip_id: string })[]).filter((f) => f.trip_id === id);
+  const queue = async (t: { id: string; user_id: string }, c: AlertChange) => {
+    const { error: e } = await db.from("trip_alerts").insert({
+      trip_id: t.id, user_id: t.user_id, change_key: c.key, kind: c.kind, urgent: c.urgent, resolution: c.resolution, body: c.body, detail: c.detail,
+    });
+    if (!e) summary.queued++;
+    else if (!/duplicate key/i.test(e.message)) console.error("[trip-alerts] queue failed", t.id, e.message);
+  };
+
   for (const t of trips ?? []) {
+    const seen = { ...((t.seen_items ?? {}) as Record<string, string>) };
+    const homeCC = await homeCountryOf(t.users.home_city);
+    // Coming home: once, 24–48 h before the flight home (not gated by the recheck interval).
+    if (homeCC === "US" && !t.coming_home_checked_at && legsOf(t.id).length) {
+      const r = await checkComingHome(db, t, legsOf(t.id), seen).catch((e) => (console.error("[trip-alerts] coming home", t.id, String(e)), null));
+      if (r) {
+        summary.coming_home++;
+        if (r.change) await queue(t, r.change);
+        await db.from("trips").update({ coming_home_checked_at: new Date().toISOString(), seen_items: seen }).eq("id", t.id);
+      }
+    }
     const soon = hoursUntil(t.start_date, new Date()) <= URGENT_ANY_HOUR_WITHIN_H;
     if (!onlyTrip && t.alert_checked_at && Date.now() - Date.parse(t.alert_checked_at) < (soon ? RECHECK_SOON_MS : RECHECK_MS)) {
       summary.skipped_recent++;
@@ -62,35 +95,90 @@ async function detect(db: Db, onlyTrip: string | null) {
     }
     const trip = t as Trip;
     const next = await collectState(db, trip, t.users);
+    next.live = await collectLive(db, trip, t.users, legsOf(t.id), homeCC).catch(() => undefined);
     const prev = (t.alert_baseline ?? null) as AlertState | null;
     summary.checked++;
 
     let baseline: AlertState;
     if (!prev) {
-      baseline = next; // first check: nothing to compare against yet
+      baseline = next; // first check: nothing to compare against yet (except live items, below)
       summary.baselined++;
     } else {
       const merged = mergeBaseline(prev, next);
       const r = diffStates(trip, prev, merged);
       baseline = r.baseline;
-      for (const c of r.changes) {
-        const { error: e } = await db.from("trip_alerts").insert({
-          trip_id: t.id,
-          user_id: t.user_id,
-          change_key: c.key,
-          kind: c.kind,
-          urgent: c.urgent,
-          resolution: c.resolution,
-          body: c.body,
-          detail: c.detail,
-        });
-        if (!e) summary.queued++;
-        else if (!/duplicate key/i.test(e.message)) console.error("[trip-alerts] queue failed", t.id, e.message);
-      }
+      for (const c of r.changes) await queue(t, c);
     }
-    await db.from("trips").update({ alert_baseline: baseline, alert_checked_at: new Date().toISOString() }).eq("id", t.id);
+    // Live items aren't shown in the app, so they count as unseen until told by text.
+    const live = liveChanges(trip, prev?.live, next.live, seen);
+    for (const c of live) {
+      await queue(t, c);
+      seen[(c.detail as { key: string }).key] = new Date().toISOString();
+    }
+    await db.from("trips").update({
+      alert_baseline: baseline, alert_checked_at: new Date().toISOString(), ...(live.length ? { seen_items: seen } : {}),
+    }).eq("id", t.id);
   }
   return summary;
+}
+
+// ------------------------------------------------------------ coming home
+
+const ccCache = new Map<string, Promise<string | null>>();
+function homeCountryOf(homeCity: string | null): Promise<string | null> {
+  if (!homeCity) return Promise.resolve(null);
+  if (!ccCache.has(homeCity)) {
+    const ctx: ToolContext = { passport: null, homeCity, homeTimeZone: null, placeCache: new Map() };
+    ccCache.set(homeCity, resolvePlace(ctx, homeCity).then((p) => p?.country_code ?? null).catch(() => null));
+  }
+  return ccCache.get(homeCity)!;
+}
+
+const COMING_HOME_FROM_H = 24, COMING_HOME_TO_H = 48;
+
+/**
+ * Null = not time yet (no flight home in the next 24–48 h). Otherwise the
+ * check ran; `change` is set only if something qualifies that the traveler
+ * hasn't been told. Marks what it reports as seen (in `seen`).
+ */
+async function checkComingHome(
+  db: Db,
+  // deno-lint-ignore no-explicit-any
+  t: any,
+  legs: StopLeg[],
+  seen: Record<string, string>,
+): Promise<{ change: AlertChange | null } | null> {
+  const u = t.users;
+  const ctx: ToolContext = { passport: u.passport_country, homeCity: u.home_city, homeTimeZone: null, placeCache: new Map() };
+  const located = await locateLegs(ctx, legs);
+  const ret = returnLeg(located, "US");
+  const h = ret?.sched_dep_utc ? (Date.parse(ret.sched_dep_utc) - Date.now()) / 3_600_000 : NaN;
+  if (!ret || !(h > COMING_HOME_FROM_H && h <= COMING_HOME_TO_H)) return null;
+  const cm = await comingHome(db, {
+    ctx, legs: located, usCitizen: /^(us|usa|united states)/i.test(u.passport_country ?? ""),
+    programs: (u.travel_programs ?? {}) as Programs, home: await homePlace(ctx, u.home_city), maxAgeHours: 6,
+  });
+  const fresh = (cm?.lines ?? []).filter((l) => l.qualifies && !seen[l.key]);
+  if (!cm || !fresh.length) return { change: null };
+  const day = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" })
+    .format(new Date(cm.dep_date + "T12:00:00Z"));
+  const customs = cm.lines.find((l) => !l.qualifies)?.text;
+  // Fit 320: drop the customs line first, then extra items.
+  let lines = [...fresh.map((l) => l.text), ...(customs ? [customs] : [])];
+  let body = `Coming home ${day} on ${cm.flight}: ${lines.join(" ")}`;
+  while (body.length > MAX_CHARS && lines.length > 1) {
+    lines = lines.slice(0, -1);
+    body = `Coming home ${day} on ${cm.flight}: ${lines.join(" ")}`;
+  }
+  if (body.length > MAX_CHARS) body = body.slice(0, MAX_CHARS - 1).replace(/\s+\S*$/, "") + "…";
+  const now = new Date().toISOString();
+  for (const l of fresh) seen[l.key] = now;
+  return {
+    change: {
+      key: `coming_home:${cm.flight}:${cm.dep_date}`, kind: "coming_home", urgent: false, resolution: false, body,
+      detail: { port: cm.port_iata, lines: cm.lines },
+    },
+  };
 }
 
 // ---------------------------------------------------------------- deliver

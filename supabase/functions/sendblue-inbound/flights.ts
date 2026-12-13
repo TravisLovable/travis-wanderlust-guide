@@ -9,6 +9,8 @@ import { dateRangeLabel, listWatchedTrips, saveTrip, type TripRow } from "../_sh
 import { entry, type Place, resolvePlace, type ToolContext } from "../_shared/tripTools.ts";
 import { buildBrief } from "../_shared/briefInsights.ts";
 import { customsLine, type Programs } from "../_shared/customs.ts";
+import { comingHome, homePlace, LONG_LAYOVER_HOURS, locateLegs, surfaced } from "../_shared/comingHome.ts";
+import { liveGround, type LiveStop } from "../_shared/groundLive.ts";
 import { atCutoff, cutoffWithDate, EXPIRY_RE, formatExpiry, needPhrase, parseValidity, passportOk, validUntil } from "../_shared/passportRules.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -25,20 +27,24 @@ export async function homeCountry(u: User): Promise<string | null> {
 
 const hm = (ms: number) => `${Math.floor(ms / 3600_000)}h ${Math.round((ms % 3600_000) / 60_000)}m`;
 
+export type Insight = { text: string; key?: string };
+const timeout = <T>(p: Promise<T>, ms: number, v: T) => Promise.race([p.catch(() => v), new Promise<T>((r) => setTimeout(() => r(v), ms))]);
+
 /**
- * Up to 2 facts for THIS traveler and THESE flights, computed from data.
- * Nothing qualifies → nothing is said. (Customs wait at the arrival hour and
- * Customs at US arrival airports uses CBP data + their travel programs.)
+ * Facts for THIS traveler and THESE flights, computed from data. Nothing
+ * qualifies → nothing is said. Up to 2, or 3 when coming home to the US has
+ * something that qualifies (Ground items, a tight connection) plus the
+ * customs line. Ground items carry a key so alerts don't repeat them.
  */
-export async function insightsFor(db: Db, u: User, legs: VerifiedLeg[], plan: Plan | null, home: string | null): Promise<string[]> {
-  const out: string[] = [];
+export async function insightsDetailed(db: Db, u: User, legs: VerifiedLeg[], plan: Plan | null, home: string | null): Promise<Insight[]> {
+  const out: Insight[] = [];
   const { data: me } = await db.from("users").select("passport_expires, travel_programs").eq("id", u.id).maybeSingle();
   // Separate bookings at a connection.
   for (let i = 0; i + 1 < legs.length; i++) {
     const a = legs[i], b = legs[i + 1];
     const gap = Date.parse(b.sched_dep_utc ?? "") - Date.parse(a.sched_arr_utc ?? "");
     if (a.arr_iata === b.dep_iata && gap > 0 && gap < 24 * 3600_000 && a.booking_group && b.booking_group && a.booking_group !== b.booking_group) {
-      out.push(`${a.flight_number} and ${b.flight_number} are on separate bookings, with ${hm(gap)} to change planes in ${a.arr_city ?? a.arr_iata}.`);
+      out.push({ text: `${a.flight_number} and ${b.flight_number} are on separate bookings, with ${hm(gap)} to change planes in ${a.arr_city ?? a.arr_iata}.` });
     }
   }
   // Passport against the destination's rule, for these dates (only when it's a problem).
@@ -55,26 +61,76 @@ export async function insightsFor(db: Db, u: User, legs: VerifiedLeg[], plan: Pl
         const name = new Intl.DisplayNames(["en"], { type: "region" }).of(dest.cc) ?? dest.cc;
         const until = validUntil(rule, dest.start, dest.end);
         if (atCutoff(exp, rule, dest.start, dest.end)) {
-          out.push(`Your passport expires ${formatExpiry(exp)}, right at ${cutoffWithDate(rule, name, longDay(until))}. Check the exact date.`);
+          out.push({ text: `Your passport expires ${formatExpiry(exp)}, right at ${cutoffWithDate(rule, name, longDay(until))}. Check the exact date.` });
         } else if (!passportOk(exp, rule, dest.start, dest.end)) {
-          out.push(`Your passport expires ${formatExpiry(exp)}; ${name} needs it valid until ${longDay(until)} (${needPhrase(rule)}).`);
+          out.push({ text: `Your passport expires ${formatExpiry(exp)}; ${name} needs it valid until ${longDay(until)} (${needPhrase(rule)}).` });
         }
       }
     }
   }
-  // Customs on arrival in the US from abroad (CBP data, where it exists).
+  const ctx = ctxFor(u);
   const usPassport = /^(us|usa|united states)/i.test(u.passport_country ?? "");
+  const programs = (me?.travel_programs ?? {}) as Programs;
+  const located = await locateLegs(ctx, legs);
+
+  // Landing day in each city they arrive in abroad (and long layovers): Ground items for that day.
+  const arrivals: LiveStop[] = [];
+  located.forEach((l, i) => {
+    const next = located[i + 1];
+    const gapH = next ? (Date.parse(next.sched_dep_utc ?? "") - Date.parse(l.sched_arr_utc ?? "")) / 3_600_000 : Infinity;
+    if (!l.arr_place?.country_code || (home && l.arr_country === home) || gapH < LONG_LAYOVER_HOURS) return;
+    const day = l.sched_arr_local?.slice(0, 10) ?? l.dep_date;
+    arrivals.push({
+      role: next ? "connection" : "destination", city: l.arr_city ?? l.arr_iata, region: null, country_code: l.arr_place.country_code,
+      lat: l.arr_place.lat, lng: l.arr_place.lng, start: day, end: day,
+    });
+  });
+  const [cm, ...landed] = await Promise.all([
+    home === "US"
+      ? comingHome(db, { ctx, legs: located, usCitizen: usPassport, programs, home: await homePlace(ctx, u.home_city) }).catch((e) => {
+        console.error("[flights] coming home", String(e));
+        return null;
+      })
+      : Promise.resolve(null),
+    ...arrivals.map((s) => timeout(liveGround(db, s), 45_000, { ok: false as const, error: "timeout" })),
+  ]);
+  const keys = new Set<string>();
+  arrivals.forEach((s, i) => {
+    const r = landed[i];
+    if (r.ok) for (const it of surfaced(s, r.items)) if (!keys.has(it.key)) (keys.add(it.key), out.push({ text: it.line, key: it.key }));
+  });
+
+  if (cm) {
+    const q = cm.lines.filter((l) => l.qualifies && !keys.has(l.key));
+    out.push(...q.map((l) => ({ text: l.text, key: l.key })));
+    out.push(...cm.lines.filter((l) => !l.qualifies).map((l) => ({ text: l.text })));
+    return out.slice(0, q.length ? 3 : 2);
+  }
+  // Customs on arrival in the US from abroad for travelers who don't live in the US (CBP data, where it exists).
   for (const l of legs) {
     if (out.length >= 2) break;
     if (l.arr_country !== "US" || !l.dep_country || l.dep_country === "US") continue;
     const line = await customsLine(db, {
-      arr_iata: l.arr_iata, arr_city: l.arr_city, arr_terminal: l.arr_terminal, arr_local: l.sched_arr_local,
-      usCitizen: usPassport, programs: (me?.travel_programs ?? {}) as Programs,
+      arr_iata: l.arr_iata, arr_city: l.arr_city, arr_terminal: l.arr_terminal, arr_local: l.sched_arr_local, usCitizen: usPassport, programs,
     }).catch(() => null);
-    if (line) out.push(line);
+    if (line) out.push({ text: line });
   }
   return out.slice(0, 2);
 }
+
+export async function insightsFor(db: Db, u: User, legs: VerifiedLeg[], plan: Plan | null, home: string | null): Promise<string[]> {
+  return (await insightsDetailed(db, u, legs, plan, home)).map((i) => i.text);
+}
+
+/** Ground items told by text count as seen for this trip: alerts won't repeat them. */
+export async function markSeen(db: Db, tripId: string, keys: string[]) {
+  if (!keys.length) return;
+  const { data } = await db.from("trips").select("seen_items").eq("id", tripId).maybeSingle();
+  const now = new Date().toISOString();
+  const seen = { ...((data?.seen_items ?? {}) as Record<string, string>), ...Object.fromEntries(keys.map((k) => [k, now])) };
+  await db.from("trips").update({ seen_items: seen }).eq("id", tripId);
+}
+
 type Reply = (body: string, kind: string, tools?: unknown[] | null) => Promise<void>;
 export const PHOTO_FAIL = "I couldn't read that photo. Try a screenshot, or type the flight number and date.";
 type Pending = { id: string; legs: VerifiedLeg[]; plan: Plan | null; source: "photo" | "typed" };
@@ -212,11 +268,13 @@ async function readAndConfirm(
   const legs = [...merged.values()].sort((a, b) => String(a.sched_dep_utc).localeCompare(String(b.sched_dep_utc)));
   const home = await homeCountry(user);
   const plan = planTrip(legs, await tripsLite(db, user.id), home);
-  const insights = legs.length ? await insightsFor(db, user, legs, plan, home).catch(() => []) : [];
+  const detailed = legs.length ? await insightsDetailed(db, user, legs, plan, home).catch(() => [] as Insight[]) : [];
+  const insights = detailed.map((i) => i.text);
   if (pending) await db.from("flight_intake_pending").update({ status: "discarded" }).eq("id", pending.id);
   const saved = legs.length ? await autoSave(db, user, legs, plan, home) : null;
   if (saved) {
     await rememberSaved(db, user, legs, source, { trip_id: saved.trip.id, created: saved.created, base: plan });
+    await markSeen(db, saved.trip.id, detailed.flatMap((i) => (i.key ? [i.key] : [])));
     const items = saved.created && saved.row ? await tripItems(db, user, { ...saved.row, ...saved.trip }, insights) : [];
     await reply(savedText(legs, problems, insights, savedLine(saved.trip, saved.created), items), "flight_intake", tools);
     return;
