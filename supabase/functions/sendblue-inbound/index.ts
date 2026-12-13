@@ -15,7 +15,7 @@
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 import { handleFlightIntake } from "./flights.ts";
 import { buildWatchStart, FLIGHT_ASK } from "./watchStart.ts";
-import { adminClient, isSuppressed, logOutbound, sendblueMarkRead, sendblueSend, sendblueSetOptOut, toE164 } from "../_shared/sendblue.ts";
+import { adminClient, isSuppressed, logOutbound, sendblueSend, sendblueSetOptOut, toE164 } from "../_shared/sendblue.ts";
 import { parseTypedFlights } from "../_shared/flightIntake.ts";
 import { startTyping, type Typing } from "./typing.ts";
 import { resolvePlace, runTool, timeZoneAt, type ToolContext, TOOLS } from "../_shared/tripTools.ts";
@@ -128,12 +128,11 @@ Deno.serve(async (req) => {
     return new Response("Log failed", { status: 500 }); // let Sendblue retry
   }
 
-  // Read receipt + typing bubble right away, before any slow work. iMessage
-  // only (not SMS fallback), never for STOP/START/HELP or opted-out numbers.
+  // Typing bubble right away, before any slow work. iMessage only (not SMS
+  // fallback), never for STOP/START/HELP or opted-out numbers. No read receipts.
   const imessage = String(p.service ?? "").toLowerCase() === "imessage";
   let typing: Typing | null = null;
   if (imessage && !keyword(text) && !user?.sms_opted_out_at && !(await isSuppressed(db, phone))) {
-    void sendblueMarkRead(phone, line).catch(() => {});
     typing = startTyping(phone, line);
   }
 
