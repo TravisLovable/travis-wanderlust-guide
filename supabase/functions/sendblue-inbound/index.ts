@@ -15,7 +15,9 @@
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 import { handleFlightIntake } from "./flights.ts";
 import { buildWatchStart, FLIGHT_ASK } from "./watchStart.ts";
-import { adminClient, isSuppressed, logOutbound, sendblueSend, sendblueSetOptOut, toE164 } from "../_shared/sendblue.ts";
+import { adminClient, isSuppressed, logOutbound, sendblueMarkRead, sendblueSend, sendblueSetOptOut, toE164 } from "../_shared/sendblue.ts";
+import { parseTypedFlights } from "../_shared/flightIntake.ts";
+import { startTyping, type Typing } from "./typing.ts";
 import { resolvePlace, runTool, timeZoneAt, type ToolContext, TOOLS } from "../_shared/tripTools.ts";
 import { dateRangeLabel, LINK_CODE_RE, listWatchedTrips, redeemLinkCode, saveTrip } from "../_shared/trips.ts";
 
@@ -39,6 +41,8 @@ const START_TEXT = "You're back on. Text me any trip question anytime. Reply STO
 const SIGNUP_TEXT =
   `Hi, this is Travis. I don't recognize this number yet. Sign up at ${SIGNUP_URL} with this phone number and I can help with your trips.`;
 const FALLBACK_TEXT = "I hit a snag answering that. Try again in a minute.";
+// If no reply has gone out by then, send one short status line first.
+const SLOW_MS = 8_000;
 
 type Payload = {
   from_number?: string;
@@ -49,6 +53,7 @@ type Payload = {
   is_outbound?: boolean;
   group_id?: string | null;
   media_url?: string | null;
+  service?: string | null; // "iMessage" | "SMS" | ...
 };
 
 type UserRow = {
@@ -123,9 +128,18 @@ Deno.serve(async (req) => {
     return new Response("Log failed", { status: 500 }); // let Sendblue retry
   }
 
-  const work = handle(db, { phone, line, text, hasMedia: !!p.media_url, mediaUrl: p.media_url ?? null, user }).catch((e) =>
-    console.error("[sendblue-inbound] handler error", String(e))
-  );
+  // Read receipt + typing bubble right away, before any slow work. iMessage
+  // only (not SMS fallback), never for STOP/START/HELP or opted-out numbers.
+  const imessage = String(p.service ?? "").toLowerCase() === "imessage";
+  let typing: Typing | null = null;
+  if (imessage && !keyword(text) && !user?.sms_opted_out_at && !(await isSuppressed(db, phone))) {
+    void sendblueMarkRead(phone, line).catch(() => {});
+    typing = startTyping(phone, line);
+  }
+
+  const work = handle(db, { phone, line, text, hasMedia: !!p.media_url, mediaUrl: p.media_url ?? null, user, typing })
+    .catch((e) => console.error("[sendblue-inbound] handler error", String(e)))
+    .finally(() => typing?.stop());
   if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(work);
   else await work;
   return ok();
@@ -148,11 +162,18 @@ async function findUser(db: any, phone: string): Promise<UserRow | null> {
 async function handle(
   // deno-lint-ignore no-explicit-any
   db: any,
-  m: { phone: string; line: string | null; text: string; hasMedia: boolean; mediaUrl?: string | null; user: UserRow | null },
+  m: {
+    phone: string; line: string | null; text: string; hasMedia: boolean; mediaUrl?: string | null; user: UserRow | null;
+    typing?: Typing | null;
+  },
 ) {
   const { phone, line, text, user } = m;
   const now = new Date().toISOString();
+  let sent = 0;
   const reply = async (body: string, kind: string, tools: unknown[] | null = null) => {
+    sent++;
+    // Stop refreshing first so the bubble can't reappear after the reply lands.
+    await m.typing?.stop();
     const result = await sendblueSend(phone, body, line);
     await logOutbound(db, { userId: user?.id ?? null, phone, body, kind, line, result, tools });
     if (!result.ok) console.error("[sendblue-inbound] send failed", result.reason);
@@ -221,6 +242,7 @@ async function handle(
       const body = specific ?? (t && t.status === "watching"
         ? `Watching your ${t.destination_name} trip, ${dateRangeLabel(t.start_date, t.end_date)}. I'll text you if entry rules or anything on the ground changes before you go. ${FLIGHT_ASK} Reply STOP to opt out.`
         : `You're set. I'll text you if anything changes on trips you watch. Text me any trip question. Reply STOP to opt out.`);
+      await m.typing?.stop();
       const result = await sendblueSend(phone, body, line);
       await logOutbound(db, { userId: linked.userId, phone, body, kind: "link_confirm", line, result });
       return;
@@ -255,24 +277,58 @@ async function handle(
       .eq("id", user.id);
   }
 
+  // Slow replies (photos, flight lookups, AI with tools) get one short status
+  // line first: right away for a photo, otherwise if nothing has gone out by
+  // SLOW_MS. Only while the typing bubble is on (iMessage, not keywords).
+  let statusSent = false;
+  const status = async (body: string) => {
+    if (!m.typing || statusSent || sent) return;
+    statusSent = true;
+    const result = await sendblueSend(phone, body, line);
+    await logOutbound(db, { userId: user.id, phone, body, kind: "status", line, result });
+    m.typing.kick(); // the status bubble cleared the typing bubble
+  };
+  const slowLine = m.mediaUrl
+    ? "Reading your confirmation…"
+    : parseTypedFlights(text, new Date())?.length
+    ? "Looking up your flight…"
+    : "Checking on that…";
+  if (m.mediaUrl) await status(slowLine);
+  const slowTimer = setTimeout(() => void status(slowLine).catch(() => {}), SLOW_MS);
+  try {
+    await answer(db, user, phone, text, m.mediaUrl ?? null, reply);
+  } finally {
+    clearTimeout(slowTimer);
+  }
+}
+
+async function answer(
+  // deno-lint-ignore no-explicit-any
+  db: any,
+  user: UserRow,
+  phone: string,
+  text: string,
+  mediaUrl: string | null,
+  reply: (body: string, kind: string, tools?: unknown[] | null) => Promise<void>,
+) {
   // Flights by text: a photo of a confirmation/boarding pass, a typed
   // "DL1234 Dec 15", or the YES/NO/return date for flights already read.
-  if (await handleFlightIntake(db, user, text, m.mediaUrl ?? null, reply)) return;
+  if (await handleFlightIntake(db, user, text, mediaUrl, reply)) return;
 
   if (!text) {
     await reply("I can read flight confirmations and boarding passes, and text messages. What would you like to know?", "chat");
     return;
   }
 
-  let answer: string;
+  let out: string;
   let tools: ToolLog[] = [];
   try {
-    ({ text: answer, tools } = await generateReply(db, user, phone));
+    ({ text: out, tools } = await generateReply(db, user, phone));
   } catch (e) {
     console.error("[sendblue-inbound] AI error", String(e));
-    answer = FALLBACK_TEXT;
+    out = FALLBACK_TEXT;
   }
-  await reply(answer, "chat", tools.length ? tools : null);
+  await reply(out, "chat", tools.length ? tools : null);
 }
 
 type ToolLog = { name: string; input: unknown; ok: boolean; ms: number };
@@ -382,6 +438,7 @@ async function generateReply(db: any, user: UserRow, phone: string): Promise<{ t
       .select("direction, body, kind, error")
       .eq("phone_e164", phone)
       .neq("body", "")
+      .neq("kind", "status") // "Checking on that…" isn't conversation
       .gte("created_at", new Date(Date.now() - HISTORY_HOURS * 3600_000).toISOString())
       .order("created_at", { ascending: false })
       .limit(HISTORY_LIMIT),

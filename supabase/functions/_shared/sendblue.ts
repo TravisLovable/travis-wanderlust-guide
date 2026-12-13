@@ -98,6 +98,65 @@ export async function sendblueSetOptOut(number: string, optedOut: boolean): Prom
   }
 }
 
+/**
+ * Mark a 1:1 conversation read (POST /api/mark-read; docs.sendblue.com,
+ * checked 2026-12-13). Both fields required; works on any service, but the
+ * sender only sees "Read" where their service supports it. Best effort.
+ */
+export async function sendblueMarkRead(number: string, fromNumber: string | null): Promise<boolean> {
+  const from = fromNumber || Deno.env.get("SENDBLUE_FROM_NUMBER");
+  const r = await sbPost("/api/mark-read", { number, from_number: from });
+  if (!r.ok) console.warn("[sendblue] mark-read failed", r.status, r.body.slice(0, 160));
+  return r.ok;
+}
+
+/**
+ * Typing bubble (POST /api/send-typing-indicator; docs.sendblue.com, checked
+ * 2026-12-13). iMessage 1:1 only, needs an existing conversation, best effort.
+ * It shows for max_duration_ms (default 60 s, max 300 s) or until state "stop"
+ * (a no-op if none is showing). Lines on older firmware answer 503 to
+ * stop/duration requests; then a plain start is used and stop is skipped.
+ */
+export async function sendblueTyping(
+  number: string,
+  fromNumber: string | null,
+  state: "start" | "stop",
+  maxDurationMs?: number,
+): Promise<{ ok: boolean; legacy?: boolean }> {
+  const from = fromNumber || Deno.env.get("SENDBLUE_FROM_NUMBER") || undefined;
+  const body: Record<string, unknown> = { number, state, ...(from ? { from_number: from } : {}) };
+  if (state === "start" && maxDurationMs) body.max_duration_ms = maxDurationMs;
+  let r = await sbPost("/api/send-typing-indicator", body);
+  if (r.status === 503) {
+    if (state === "stop") return { ok: false, legacy: true };
+    r = await sbPost("/api/send-typing-indicator", { number, ...(from ? { from_number: from } : {}) });
+    if (r.ok) return { ok: true, legacy: true };
+  }
+  if (!r.ok) console.warn("[sendblue] typing", state, "failed", r.status, r.body.slice(0, 160));
+  return { ok: r.ok };
+}
+
+async function sbPost(path: string, body: unknown): Promise<{ ok: boolean; status: number; body: string }> {
+  const keyId = Deno.env.get("SENDBLUE_API_KEY_ID");
+  const secret = Deno.env.get("SENDBLUE_API_SECRET");
+  if (!keyId || !secret) return { ok: false, status: 0, body: "sendblue_not_configured" };
+  try {
+    const r = await fetch(`${API_BASE}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "sb-api-key-id": keyId, "sb-api-secret-key": secret },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(8000),
+    });
+    const text = await r.text().catch(() => "");
+    let j: Record<string, unknown> = {};
+    try { j = JSON.parse(text); } catch { /* not JSON */ }
+    const bad = j.status === "ERROR" || j.status === "DECLINED" || !!j.error_key;
+    return { ok: r.ok && !bad, status: r.status, body: text };
+  } catch (e) {
+    return { ok: false, status: 0, body: String(e) };
+  }
+}
+
 /** Log an outbound attempt (sent or blocked). */
 export async function logOutbound(
   db: SupabaseClient,
