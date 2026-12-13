@@ -25,6 +25,15 @@ const TRIP_COLS =
   "id, user_id, destination_name, formatted_address, country_code, latitude, longitude, start_date, end_date, status, source, open_start, open_end";
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 
+/**
+ * The earliest date that is still "today" somewhere (UTC−12): a trip ending on
+ * or after it hasn't ended for the traveler yet. Using UTC "today" rejected a
+ * Colombian traveler's same-day trip after 7 pm local time.
+ */
+export function earliestToday(now = new Date()): string {
+  return new Date(now.getTime() - 12 * 3600_000).toISOString().slice(0, 10);
+}
+
 /** Great-circle distance in km. */
 function km(aLat: number, aLng: number, bLat: number, bLng: number): number {
   const r = (d: number) => (d * Math.PI) / 180;
@@ -46,9 +55,8 @@ export function dateRangeLabel(start: string, end: string): string {
 
 /** Upcoming or in-progress trips the user is watching, soonest first. */
 export async function listWatchedTrips(db: SupabaseClient, userId: string): Promise<TripRow[]> {
-  const today = new Date().toISOString().slice(0, 10);
   const { data } = await db.from("trips").select(TRIP_COLS)
-    .eq("user_id", userId).eq("status", "watching").gte("end_date", today)
+    .eq("user_id", userId).eq("status", "watching").gte("end_date", earliestToday())
     .order("start_date").limit(20);
   return (data ?? []) as TripRow[];
 }
@@ -73,7 +81,7 @@ export async function saveTrip(
   },
 ): Promise<{ trip: TripRow; existing: boolean; snapshot: Promise<void> } | { error: string }> {
   if (!isDate(a.start) || !isDate(a.end) || a.end < a.start) return { error: "invalid dates" };
-  if (a.end < new Date().toISOString().slice(0, 10)) return { error: "trip is in the past" };
+  if (a.end < earliestToday()) return { error: "trip is in the past" };
   if (a.place.is_country) return { error: "needs a city, not a whole country" };
 
   const { data: same } = await db.from("trips").select(TRIP_COLS)
