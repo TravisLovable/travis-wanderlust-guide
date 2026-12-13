@@ -41,6 +41,8 @@ interface InsightRequestBody {
   dates?: { start?: string; end?: string };
   user?: { firstName?: string; originCity?: string; originCountry?: string; passportExpires?: string | null; localHour?: number };
   widgetData?: Record<string, unknown>;
+  /** Traveler is there now (dates include today or device at destination). */
+  here?: boolean;
 }
 
 serve(async (req) => {
@@ -109,6 +111,7 @@ serve(async (req) => {
         entry: w.entry ?? null,
         currency: w.currency ?? null,
         passport: { country: user?.originCountry ?? null, expires: user?.passportExpires ?? null },
+        here: body?.here === true,
       });
       // Code picked the insights; Claude only rephrases them, and a validator
       // falls back to the template wording if anything doesn't check out.

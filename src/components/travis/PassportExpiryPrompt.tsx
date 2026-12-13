@@ -6,7 +6,8 @@ import { PassportExpiryEditor } from './PassportExpiryField';
 
 /**
  * One-time ask on a search result: shown once to travelers with no passport
- * expiry saved, on an international trip, a moment after the results load.
+ * expiry saved, on an international trip, a few seconds after the brief is
+ * visible (never over the first look at the results).
  * Marked as shown in the profile, so it never appears again (dismissed or not).
  * The permanent field lives in the Travel context sheet's Passport tab.
  */
@@ -23,7 +24,7 @@ export function PassportExpiryPrompt({ ready, international }: { ready: boolean;
       setOpen(true);
       markExpiryPrompted(user.id).catch(() => undefined);
       updateProfile({ ...userProfile, passport_expiry_prompted_at: new Date().toISOString() });
-    }, 1500);
+    }, 4000);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eligible]);

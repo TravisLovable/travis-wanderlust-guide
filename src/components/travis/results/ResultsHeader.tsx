@@ -25,6 +25,8 @@ type ResultsHeaderProps = {
   onShare?: () => void;
   /** Label state for the Share pill. */
   shareState?: "idle" | "busy" | "copied";
+  /** Traveler is there now: "In Palomino · through Dec 13" instead of the trip line. */
+  here?: boolean;
 };
 
 export function ResultsHeader({
@@ -36,6 +38,7 @@ export function ResultsHeader({
   entryBadge,
   onShare,
   shareState = "idle",
+  here = false,
 }: ResultsHeaderProps) {
   const start = toDate(checkin);
   const end = toDate(checkout);
@@ -48,7 +51,7 @@ export function ResultsHeader({
         ? `${format(start, "MMM d")}–${format(end, "d")}`
         : `${format(start, "MMM d")}–${format(end, "MMM d")}`
       : "";
-  const line = [
+  const line = here && end ? `In ${city} · through ${format(end, "MMM d")}` : [
     country,
     dateRange,
     nights !== null ? `${nights} night${nights === 1 ? "" : "s"}` : null,

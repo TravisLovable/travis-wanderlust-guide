@@ -17,10 +17,9 @@ const SKELETON_LINE = (
  */
 export function SummaryGrid({ facts }: { facts: VerifiedTripFacts | null }) {
   const unit = useTempUnit();
-  const all = facts ? factCells(facts, unit) : [];
   const cells: Cell[] = !facts
     ? ["Entry", "Weather", "Currency", "Time"].map((k) => ({ k, a: "", d: "", tone: "plain" }))
-    : all.slice(0, 4);
+    : fillGrid(facts, unit);
 
   return (
     <div
@@ -32,7 +31,9 @@ export function SummaryGrid({ facts }: { facts: VerifiedTripFacts | null }) {
           key={c.k}
           style={{
             padding: "var(--rs-cell-pad, 12px 14px)",
-            borderRight: i % 2 === 0 ? "1px solid var(--hair)" : 0,
+            // Never an empty square: an odd last tile spans the row.
+            gridColumn: i === cells.length - 1 && cells.length % 2 === 1 ? "span 2" : undefined,
+            borderRight: i % 2 === 0 && !(i === cells.length - 1 && cells.length % 2 === 1) ? "1px solid var(--hair)" : 0,
             borderBottom: i < 2 && cells.length > 2 ? "1px solid var(--hair)" : 0,
             minWidth: 0,
           }}
@@ -86,6 +87,43 @@ const TONE: Record<Tone, string> = {
 const shortDate = (iso: string) =>
   new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
+/**
+ * Always 4 tiles when the data allows: the decision-relevant cells first, then
+ * the next most relevant ones in place of any that have nothing to show
+ * (e.g. Time with no difference, Weather with no forecast days left).
+ */
+export function fillGrid(f: VerifiedTripFacts, unit: TempUnit): Cell[] {
+  const out = factCells(f, unit);
+  for (const c of fillerCells(f, unit)) {
+    if (out.length >= 4) break;
+    if (!out.some((x) => x.k === c.k)) out.push(c);
+  }
+  return out.slice(0, 4);
+}
+
+/** Next most relevant tiles, in order. Only used to fill the grid. */
+function fillerCells(f: VerifiedTripFacts, unit: TempUnit): Cell[] {
+  const out: Cell[] = [];
+  const F = unit === "F";
+  // Weather now (trip under way, no forecast days left in range).
+  if (f.weather?.currentTempC != null) {
+    const t = Math.round(F ? (f.weather.currentTempC * 9) / 5 + 32 : f.weather.currentTempC);
+    out.push({ k: "Weather", a: `Now ${t}°${F ? "F" : "C"}`.replace("-", "−"), d: f.weather.currentCondition ?? "", tone: "plain" });
+  }
+  if (f.time) {
+    const local = new Date().toLocaleTimeString("en-US", { timeZone: f.time.destinationTimeZone, hour: "numeric", minute: "2-digit" });
+    out.push({ k: "Time", a: "Same time", d: `It's ${local} there`, tone: "plain" });
+    if (f.time.sunset) out.push({ k: "Sun", a: `Sunset ${f.time.sunset.replace(/^0/, "")}`, d: f.time.sunrise ? `Sunrise ${f.time.sunrise.replace(/^0/, "")}` : "", tone: "plain" });
+  }
+  if (f.power) {
+    const plugs = `Type ${f.power.plugTypes.join("/")} · ${f.power.voltage}V`;
+    // "No adapter" only when we know their home plugs (else just the plug type).
+    out.push(f.power.homePlugTypes ? { k: "Power", a: "No adapter needed", d: plugs, tone: "plain" } : { k: "Power", a: plugs, d: "", tone: "plain" });
+  }
+  if (f.water) out.push({ k: "Water", a: "Tap water", d: `${f.water.safelyManagedPct}% safely managed (WHO)`, tone: "plain" });
+  return out;
+}
+
 /** Verified facts → at most ~7 one-glance cells, most decision-relevant first. */
 function factCells(f: VerifiedTripFacts, unit: TempUnit): Cell[] {
   const out: Cell[] = [];
@@ -126,7 +164,10 @@ function factCells(f: VerifiedTripFacts, unit: TempUnit): Cell[] {
     })();
     const r = f.currency.perUSD;
     const amount = r >= 100 ? Math.round(r).toLocaleString("en-US") : r >= 10 ? r.toFixed(1) : r.toFixed(2);
-    const a = sym && sym !== f.currency.code ? `$1 = ${sym}${amount}` : `$1 = ${amount} ${f.currency.code}`;
+    // "$1 = COP 3,506": the ISO code when the local symbol is also "$" (pesos, CAD, AUD…).
+    const a = sym && sym.includes("$") && f.currency.code !== "USD"
+      ? `$1 = ${f.currency.code} ${amount}`
+      : sym && sym !== f.currency.code ? `$1 = ${sym}${amount}` : `$1 = ${amount} ${f.currency.code}`;
     out.push({ k: "Currency", a, d: f.currency.name, tone: "plain" });
   }
 
