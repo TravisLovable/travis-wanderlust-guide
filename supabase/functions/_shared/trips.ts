@@ -17,10 +17,12 @@ export type TripRow = {
   end_date: string;
   status: string;
   source: string;
+  open_start: boolean;
+  open_end: boolean;
 };
 
 const TRIP_COLS =
-  "id, user_id, destination_name, formatted_address, country_code, latitude, longitude, start_date, end_date, status, source";
+  "id, user_id, destination_name, formatted_address, country_code, latitude, longitude, start_date, end_date, status, source, open_start, open_end";
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 /** Great-circle distance in km. */
@@ -66,6 +68,8 @@ export async function saveTrip(
     source: "web" | "sms";
     briefText?: string | null;
     ctx: ToolContext;
+    /** Texted flights: only the flight home (open_start) or only the outbound (open_end) is known. */
+    open?: "start" | "end" | null;
   },
 ): Promise<{ trip: TripRow; existing: boolean; snapshot: Promise<void> } | { error: string }> {
   if (!isDate(a.start) || !isDate(a.end) || a.end < a.start) return { error: "invalid dates" };
@@ -91,6 +95,8 @@ export async function saveTrip(
     start_date: a.start,
     end_date: a.end,
     source: a.source,
+    open_start: a.open === "start",
+    open_end: a.open === "end",
     brief_text: a.briefText ? a.briefText.slice(0, 4000) : null,
   }).select(TRIP_COLS).single();
   if (error || !data) return { error: error?.message ?? "insert failed" };

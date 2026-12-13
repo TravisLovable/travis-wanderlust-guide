@@ -93,10 +93,9 @@ Deno.serve(async (req) => {
       const plan = planTrip(ok, trips, home);
       const insights = u && ok.length ? await insightsFor(db, u, ok, plan, home).catch(() => []) : [];
       // The line an automatic save would add (preview only).
-      const today = new Date().toISOString().slice(0, 10);
-      const preview = plan?.kind === "existing" ? savedLine(plan.trip, "no")
-        : plan?.kind === "new" && plan.end ? savedLine({ destination_name: plan.city, start_date: plan.start, end_date: plan.end }, "new")
-        : plan?.kind === "return_only" ? savedLine({ destination_name: plan.city, start_date: today, end_date: plan.end }, "ending")
+      const preview = plan?.kind === "existing" ? savedLine(plan.trip, false)
+        : plan?.kind === "new" ? savedLine({ destination_name: plan.city, start_date: plan.start, end_date: plan.end ?? plan.start, open_end: !plan.end }, true)
+        : plan?.kind === "return_only" ? savedLine({ destination_name: plan.city, start_date: plan.end, end_date: plan.end, open_start: true }, true)
         : null;
       return json({
         service: msg?.service ?? null,

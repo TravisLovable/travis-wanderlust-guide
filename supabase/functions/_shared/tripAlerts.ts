@@ -54,6 +54,10 @@ export type Trip = {
   longitude: number;
   start_date: string;
   end_date: string;
+  /** Only the flight home is known (texted return flight). */
+  open_start?: boolean;
+  /** Only the outbound flight is known. */
+  open_end?: boolean;
 };
 export type Traveler = {
   passport_country: string | null;
@@ -69,6 +73,8 @@ const noDot = (s: string) => s.trim().replace(/[.\s]+$/, "");
 
 export function tripLabel(t: Trip): string {
   const s = t.start_date, e = t.end_date;
+  if (t.open_start) return `${t.destination_name} trip (return ${md(e)})`;
+  if (t.open_end) return `${t.destination_name} trip (from ${md(s)})`;
   const range = s === e ? md(s) : s.slice(0, 7) === e.slice(0, 7) ? `${md(s)}–${Number(e.slice(8, 10))}` : `${md(s)}–${md(e)}`;
   return `${t.destination_name} trip (${range})`;
 }

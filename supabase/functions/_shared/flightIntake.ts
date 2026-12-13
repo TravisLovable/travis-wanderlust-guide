@@ -1,6 +1,7 @@
 // Flight intake by text: a photo of a booking confirmation or boarding pass,
-// or a typed "DL1234 Dec 15". Travis replies "Here's what I read" and saves
-// nothing until the traveler confirms.
+// or a typed "DL1234 Dec 15". Every flight goes straight onto a monitored
+// trip (the one it matches, or a new one); the reply says which, and
+// "wrong" undoes it.
 //
 // The photo step only READS what's printed (flight numbers, dates, airports).
 // Every leg is then looked up in AeroDataBox, and the saved times, airports and
@@ -257,7 +258,13 @@ export async function verifyLegs(
 
 // ------------------------------------------------------------ trip match
 
-export type TripLite = { id: string; destination_name: string; country_code: string | null; start_date: string; end_date: string };
+export type TripLite = {
+  id: string; destination_name: string; country_code: string | null; start_date: string; end_date: string;
+  /** Only the flight home is known; start_date is a placeholder (= end_date). */
+  open_start?: boolean;
+  /** Only the outbound flight is known; end_date is a placeholder (= start_date). */
+  open_end?: boolean;
+};
 export type Plan =
   | { kind: "existing"; trip: TripLite }
   | { kind: "new"; city: string; country: string | null; start: string; end: string | null }
@@ -265,6 +272,8 @@ export type Plan =
 
 const addDays = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
 const localDate = (l: string | null, fallback: string) => (l ? l.slice(0, 10) : fallback);
+/** How far apart the outbound and return flights of one trip can be. */
+const OPEN_DAYS = 90;
 
 /** Which watched trip these flights belong to, or the trip they imply. */
 export function planTrip(legs: VerifiedLeg[], trips: TripLite[], homeCountry: string | null = null): Plan | null {
@@ -280,6 +289,11 @@ export function planTrip(legs: VerifiedLeg[], trips: TripLite[], homeCountry: st
       // Flying home from the trip's country during the trip: its last leg.
       else if (homeCountry && l.arr_country === homeCountry && l.dep_country === t.country_code && dep >= t.start_date && dep <= addDays(t.end_date, 2)) score += 2;
       if (dep >= t.start_date && dep <= t.end_date) score += 1;
+      // A trip with one date missing: the flight that supplies it.
+      if (t.open_start && l.arr_country === t.country_code && l.dep_country !== t.country_code &&
+        arr <= t.end_date && arr >= addDays(t.end_date, -OPEN_DAYS)) score += 3;
+      if (t.open_end && l.dep_country === t.country_code && l.arr_country !== t.country_code &&
+        dep >= t.start_date && dep <= addDays(t.start_date, OPEN_DAYS)) score += 3;
     }
     if (score >= 2 && (!best || score > best.score)) best = { trip: t, score };
   }
@@ -370,18 +384,33 @@ export function confirmText(legs: VerifiedLeg[], problems: LegProblem[], plan: P
   return lines.join("\n");
 }
 
-/** After an automatic save: where the flights went, and how to undo. */
-export function savedLine(trip: { destination_name: string; start_date: string; end_date: string }, created: "no" | "new" | "ending"): string {
-  const where = created === "ending"
-    ? `a new ${trip.destination_name} trip ending ${range(trip.end_date, trip.end_date)}`
-    : `${created === "new" ? "a new" : "your"} ${trip.destination_name} trip, ${range(trip.start_date, trip.end_date)}`;
-  return `Added to ${where}. Reply "wrong" if that's not right.`;
+type TripDates = { destination_name: string; start_date: string; end_date: string; open_start?: boolean; open_end?: boolean };
+
+/** "Barranquilla trip, Dec 8–13" / "return from Barranquilla, Dec 13" / "Lisbon trip, from Dec 20". */
+export function tripPhrase(t: TripDates): string {
+  if (t.open_start) return `return from ${t.destination_name}, ${range(t.end_date, t.end_date)}`;
+  if (t.open_end) return `${t.destination_name} trip, from ${range(t.start_date, t.start_date)}`;
+  return `${t.destination_name} trip, ${range(t.start_date, t.end_date)}`;
 }
 
-/** Reply text for flights saved automatically: what I read, insights, watching, where it went. */
-export function savedText(legs: VerifiedLeg[], problems: LegProblem[], insights: string[], saved: string): string {
+/** After an automatic save: where the flights went, and how to undo. */
+export function savedLine(trip: TripDates, created: boolean): string {
+  const undo = `Reply "wrong" if that's not right.`;
+  if (!created) return `Added to your ${tripPhrase(trip)}. ${undo}`;
+  const what = trip.open_start
+    ? `your return from ${trip.destination_name}, ${range(trip.end_date, trip.end_date)}`
+    : `your trip to ${trip.destination_name}, ${trip.open_end ? `from ${range(trip.start_date, trip.start_date)}` : range(trip.start_date, trip.end_date)}`;
+  return `Now watching ${what}. It's in your Monitoring list in the app. ${undo}`;
+}
+
+/**
+ * Reply text for flights saved automatically: what I read, flight insights,
+ * watching, where it went, then (new trips only) the trip's top 1–2 items,
+ * since the traveler hasn't seen this trip in the app.
+ */
+export function savedText(legs: VerifiedLeg[], problems: LegProblem[], insights: string[], saved: string, items: string[] = []): string {
   const lines = [legs.length > 1 ? "Here's what I read:" : "Got it:", ...legs.map(legLine), ...problems.map(problemLine)];
-  lines.push(...insights.slice(0, 2), watchLine(legs), saved);
+  lines.push(...insights.slice(0, 2), watchLine(legs), saved, ...items.slice(0, 2));
   return lines.join("\n");
 }
 

@@ -1,13 +1,11 @@
 import * as React from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import {
-  usePinnedLocationsDb,
-  type PinnedLocationRow,
-} from "@/hooks/usePinnedLocationsDb";
+import { useMonitoredTrips, type MonitoredTrip } from "@/hooks/useMonitoredTrips";
 import { ChevronDownIcon } from "./IconSet";
 
 type MonitoringListProps = {
-  onPick: (row: PinnedLocationRow) => void;
+  /** Opens the results page for this trip's destination and dates. */
+  onPick: (trip: MonitoredTrip) => void;
 };
 
 type StatusKind = "cleared" | "note" | "blocker" | "idle";
@@ -24,7 +22,7 @@ type RowVM = {
   key: string;
   flag: string;
   title: string;
-  /** Mono secondary line — trip date range, or region for real pins. */
+  /** Mono secondary line — the trip's dates. */
   meta: string;
   statusKind: StatusKind;
   statusLabel: string;
@@ -72,17 +70,17 @@ const MOCK_ROWS: RowVM[] = [
 
 export function MonitoringList({ onPick }: MonitoringListProps) {
   const { isAuthenticated, loading: authLoading, openAuthModal } = useAuth();
-  const { rows, loading, error } = usePinnedLocationsDb();
+  const { rows, loading, error } = useMonitoredTrips();
   const [collapsed, setCollapsed] = React.useState(false);
 
-  const realRows: RowVM[] = rows.map((row) => ({
-    key: row.id,
-    flag: row.country_code ? countryCodeToFlag(row.country_code) : "📍",
-    title: row.name,
-    meta: row.region ?? row.formatted_address,
+  const realRows: RowVM[] = rows.map((trip) => ({
+    key: trip.id,
+    flag: trip.country_code ? countryCodeToFlag(trip.country_code) : "📍",
+    title: placeTitle(trip),
+    meta: tripDates(trip),
     statusKind: "idle",
-    statusLabel: `Monitored · ${timeSince(row.pinned_at)}`,
-    onPick: () => onPick(row),
+    statusLabel: `Monitored · ${timeSince(trip.created_at)}`,
+    onPick: () => onPick(trip),
   }));
 
   const busy = authLoading || loading;
@@ -143,7 +141,7 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
             ) : error ? (
               <StateRow label={`Error · ${error}`} tone="warn" />
             ) : realRows.length === 0 ? (
-              <StateRow label="No destinations monitored yet. Search a destination to start." />
+              <StateRow label="No trips monitored yet. Search a destination, or text Travis your flight." />
             ) : (
               <RowList rows={realRows} />
             )}
@@ -277,6 +275,23 @@ function StateRow({
       {label}
     </div>
   );
+}
+
+const fmtDay = (iso: string) =>
+  new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(new Date(`${iso}T00:00:00Z`));
+
+/** "Dec 16 → Dec 23", "Return · Dec 13" (only the flight home known), "From Dec 20" (only the outbound). */
+function tripDates(t: MonitoredTrip): string {
+  if (t.open_start) return `Return · ${fmtDay(t.end_date)}`;
+  if (t.open_end) return `From ${fmtDay(t.start_date)}`;
+  if (t.start_date === t.end_date) return fmtDay(t.start_date);
+  return `${fmtDay(t.start_date)} → ${fmtDay(t.end_date)}`;
+}
+
+/** "Lisbon, Portugal": the city plus the country from the address. */
+function placeTitle(t: MonitoredTrip): string {
+  const country = t.formatted_address?.split(",").pop()?.trim();
+  return country && country !== t.destination_name ? `${t.destination_name}, ${country}` : t.destination_name;
 }
 
 function timeSince(iso: string): string {
