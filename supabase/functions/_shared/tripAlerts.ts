@@ -11,8 +11,7 @@ import {
   ruleText, validUntil,
 } from "./passportRules.ts";
 import { entry, events, type Place, type ToolContext } from "./tripTools.ts";
-import { homePlace, locateLegs, type StopLeg, stopsFor, surfaced } from "./comingHome.ts";
-import { liveGround } from "./groundLive.ts";
+import { groundForStop, homePlace, locateLegs, type StopLeg, stopsFor, surfaced } from "./comingHome.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -434,7 +433,7 @@ export async function collectLive(db: Db, trip: Trip, who: Traveler, legs: StopL
   const ctx: ToolContext = { passport: who.passport_country, homeCity: who.home_city, homeTimeZone: null, placeCache: new Map() };
   const [located, home] = await Promise.all([locateLegs(ctx, legs), homePlace(ctx, who.home_city)]);
   const stops = stopsFor(trip, located, home, homeCC);
-  const results = await Promise.all(stops.map((s) => liveGround(db, s, { maxAgeHours: 20 }).catch((e) => ({ ok: false as const, error: String(e) }))));
+  const results = await Promise.all(stops.map((s) => groundForStop(db, s, { maxAgeHours: 20, scheduled: s.role !== "destination" }).catch((e) => ({ ok: false as const, error: String(e) }))));
   const out: NonNullable<AlertState["live"]> = {};
   for (const [i, r] of results.entries()) {
     if (!r.ok) return (console.error("[trip-alerts] live unavailable", stops[i].city, r.error), undefined);

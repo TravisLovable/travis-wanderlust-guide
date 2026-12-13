@@ -9,8 +9,8 @@ import { dateRangeLabel, listWatchedTrips, saveTrip, type TripRow } from "../_sh
 import { entry, type Place, resolvePlace, type ToolContext } from "../_shared/tripTools.ts";
 import { buildBrief } from "../_shared/briefInsights.ts";
 import { customsLine, type Programs } from "../_shared/customs.ts";
-import { comingHome, homePlace, LONG_LAYOVER_HOURS, locateLegs, surfaced } from "../_shared/comingHome.ts";
-import { liveGround, type LiveStop } from "../_shared/groundLive.ts";
+import { comingHome, groundForStop, homePlace, LONG_LAYOVER_HOURS, locateLegs, surfaced } from "../_shared/comingHome.ts";
+import type { LiveStop } from "../_shared/groundLive.ts";
 import { atCutoff, cutoffWithDate, EXPIRY_RE, formatExpiry, needPhrase, parseValidity, passportOk, validUntil } from "../_shared/passportRules.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -92,7 +92,7 @@ export async function insightsDetailed(db: Db, u: User, legs: VerifiedLeg[], pla
         return null;
       })
       : Promise.resolve(null),
-    ...arrivals.map((s) => timeout(liveGround(db, s), 45_000, { ok: false as const, error: "timeout" })),
+    ...arrivals.map((s) => timeout(groundForStop(db, s), 45_000, { ok: false as const, error: "timeout" })),
   ]);
   const keys = new Set<string>();
   arrivals.forEach((s, i) => {

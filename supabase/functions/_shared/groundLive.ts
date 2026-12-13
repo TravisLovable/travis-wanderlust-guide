@@ -40,7 +40,7 @@ export type LiveStop = {
   end: string;
 };
 
-export type LiveCategory = "security_event" | "closure" | "strike" | "airport_disruption" | "weather_warning";
+export type LiveCategory = "security_event" | "closure" | "strike" | "airport_disruption" | "weather_warning" | "civic_rule" | "safety";
 
 export type LiveItem = {
   /** Stable across runs: category + event + start date (+ place). */
@@ -143,6 +143,7 @@ const overlaps = (a1: string, a2: string, b1: string, b2: string) => a1 <= b2 &&
 
 /** Security events, travel strikes, airport disruptions and weather warnings are major; closures when official and wide. */
 export function isMajor(category: LiveCategory, official: boolean, scope: string): boolean {
+  if (category === "civic_rule") return false; // scheduled local rules: destination only
   if (category === "closure") return official && /^(countywide|citywide|regional|statewide)$/.test(scope);
   return true;
 }
