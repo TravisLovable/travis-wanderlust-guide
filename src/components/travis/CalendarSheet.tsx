@@ -28,7 +28,7 @@ export function toISO(d: CalDate): string {
 export function formatRange(dep: CalDate | null, ret: CalDate | null): string {
   if (!dep) return "";
   const d1 = `${MONTHS_SHORT[dep.m]} ${dep.d}`;
-  if (!ret) return d1;
+  if (!ret || (ret.d === dep.d && ret.m === dep.m && ret.y === dep.y)) return d1;
   const sameMonth = dep.m === ret.m && dep.y === ret.y;
   const d2 = sameMonth ? String(ret.d) : `${MONTHS_SHORT[ret.m]} ${ret.d}`;
   return `${d1} → ${d2}`;

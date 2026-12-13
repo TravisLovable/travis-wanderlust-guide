@@ -2,8 +2,8 @@
 // the message (the assistant doesn't answer it then).
 
 import {
-  confirmText, isNo, isYes, parseDate, parseTypedFlights, type Plan, planTrip, readFlightImage, type TripLite,
-  type VerifiedLeg, verifyLegs, type WantedLeg,
+  confirmText, isNo, isWrong, isYes, type LegProblem, parseDate, parseTypedFlights, type Plan, planTrip, readFlightImage,
+  savedLine, savedText, type TripLite, type VerifiedLeg, verifyLegs, type WantedLeg,
 } from "../_shared/flightIntake.ts";
 import { dateRangeLabel, listWatchedTrips, saveTrip } from "../_shared/trips.ts";
 import { entry, resolvePlace, type ToolContext } from "../_shared/tripTools.ts";
@@ -17,7 +17,7 @@ const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
 const longDay = (d: string) => `${MON[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}`;
 const ctxFor = (u: User): ToolContext => ({ passport: u.passport_country, homeCity: u.home_city, homeTimeZone: null, placeCache: new Map() });
 
-async function homeCountry(u: User): Promise<string | null> {
+export async function homeCountry(u: User): Promise<string | null> {
   if (!u.home_city) return null;
   return (await resolvePlace(ctxFor(u), u.home_city).catch(() => null))?.country_code ?? null;
 }
@@ -74,7 +74,8 @@ export async function insightsFor(db: Db, u: User, legs: VerifiedLeg[], plan: Pl
   }
   return out.slice(0, 2);
 }
-type Reply = (body: string, kind: string) => Promise<void>;
+type Reply = (body: string, kind: string, tools?: unknown[] | null) => Promise<void>;
+export const PHOTO_FAIL = "I couldn't read that photo. Try a screenshot, or type the flight number and date.";
 type Pending = { id: string; legs: VerifiedLeg[]; plan: Plan | null; source: "photo" | "typed" };
 
 async function activePending(db: Db, userId: string): Promise<Pending | null> {
@@ -88,19 +89,152 @@ async function tripsLite(db: Db, userId: string): Promise<TripLite[]> {
   return ((await listWatchedTrips(db, userId).catch(() => [])) as TripLite[]);
 }
 
-/** New legs (merged with flights still waiting for a YES) → "Here's what I read". */
-async function readAndConfirm(db: Db, user: User, pending: Pending | null, wants: WantedLeg[], group: string | null, source: "photo" | "typed", reply: Reply) {
+type TripRef = { id: string; destination_name: string; start_date: string; end_date: string };
+type SavedInfo = { trip_id: string; created: boolean; base: Plan | null; options?: string[] };
+const legKey = (l: VerifiedLeg) => `${l.flight_number}:${l.dep_date}`;
+/** Return flights more than this far out don't start a trip on their own (we don't know when they arrive). */
+const RETURN_AUTO_DAYS = 7;
+
+/** Today's date where the first flight departs (the traveler is there or nearby). */
+function localToday(legs: VerifiedLeg[]): string {
+  const m = /([+-])(\d{2}):?(\d{2})$/.exec(legs[0]?.sched_dep_local ?? "");
+  const off = m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 0;
+  return new Date(Date.now() + off * 60_000).toISOString().slice(0, 10);
+}
+
+/** Write the flights onto a trip, stretching the trip's dates to cover them. */
+async function attach(db: Db, user: User, trip: TripRef, legs: VerifiedLeg[], home: string | null): Promise<TripRef | null> {
+  const rows = legs.map((l) => ({
+    trip_id: trip.id, user_id: user.id, flight_number: l.flight_number, dep_date: l.dep_date,
+    airline_iata: l.airline_iata, airline_name: l.airline_name, dep_iata: l.dep_iata, arr_iata: l.arr_iata,
+    dep_city: l.dep_city, arr_city: l.arr_city, sched_dep_utc: l.sched_dep_utc, sched_dep_local: l.sched_dep_local,
+    sched_arr_utc: l.sched_arr_utc, sched_arr_local: l.sched_arr_local, dep_terminal: l.dep_terminal, arr_terminal: l.arr_terminal,
+    booking_group: l.booking_group, source: "text", last_checked_at: new Date().toISOString(),
+  }));
+  const { error } = await db.from("trip_flights").upsert(rows, { onConflict: "trip_id,flight_number,dep_date" });
+  if (error) return (console.error("[flights] save failed", error.message), null);
+  // A flight home is the trip's last leg: end the trip no earlier than it.
+  let end = trip.end_date;
+  for (const l of legs) if (home && l.arr_country === home && l.dep_date > end) end = l.dep_date;
+  if (end !== trip.end_date) {
+    await db.from("trips").update({ end_date: end }).eq("id", trip.id);
+    return { ...trip, end_date: end };
+  }
+  return trip;
+}
+
+/** Attach automatically when the trip is clear. Null = need to ask. */
+async function autoSave(db: Db, user: User, legs: VerifiedLeg[], plan: Plan | null, home: string | null):
+  Promise<{ trip: TripRef; created: "no" | "new" | "ending" } | null> {
+  if (!plan) return null;
+  if (plan.kind === "existing") {
+    const t = await attach(db, user, plan.trip, legs, home);
+    return t ? { trip: t, created: "no" } : null;
+  }
+  let start: string, end: string, created: "new" | "ending";
+  if (plan.kind === "new" && plan.end) [start, end, created] = [plan.start, plan.end, "new"];
+  else if (plan.kind === "return_only") {
+    const today = localToday(legs);
+    const days = (Date.parse(plan.end) - Date.parse(today)) / 86_400_000;
+    if (days < 0 || days > RETURN_AUTO_DAYS) return null;
+    [start, end, created] = [today, plan.end, "ending"]; // they're there now; arrival day unknown
+  } else return null;
+  const ctx = ctxFor(user);
+  const place = await resolvePlace(ctx, [plan.city, plan.country].filter(Boolean).join(", ")).catch(() => null);
+  const r = place ? await saveTrip(db, { userId: user.id, place, start, end, source: "sms", ctx }) : { error: "place" };
+  if ("error" in r) return null;
+  const t = await attach(db, user, r.trip, legs, home);
+  return t ? { trip: t, created: r.existing ? "no" : created } : null;
+}
+
+async function rememberSaved(db: Db, user: User, legs: VerifiedLeg[], source: "photo" | "typed", info: SavedInfo) {
+  await db.from("flight_intake_pending").insert({
+    user_id: user.id, legs, source, status: "saved", plan: { saved: info },
+    expires_at: new Date(Date.now() + 24 * 3600_000).toISOString(),
+  });
+}
+
+/** New legs (merged with flights still waiting) → saved automatically, or one question. */
+async function readAndConfirm(
+  db: Db, user: User, pending: Pending | null, wants: WantedLeg[], group: string | null, source: "photo" | "typed", reply: Reply,
+  tools: unknown[] | null = null,
+) {
   const { ok, problems } = await verifyLegs(wants, group);
-  const key = (l: VerifiedLeg) => `${l.flight_number}:${l.dep_date}`;
   const merged = new Map<string, VerifiedLeg>();
-  for (const l of [...(pending?.legs ?? []), ...ok]) merged.set(key(l), l);
+  for (const l of [...(pending?.legs ?? []), ...ok]) merged.set(legKey(l), l);
   const legs = [...merged.values()].sort((a, b) => String(a.sched_dep_utc).localeCompare(String(b.sched_dep_utc)));
   const home = await homeCountry(user);
   const plan = planTrip(legs, await tripsLite(db, user.id), home);
   const insights = legs.length ? await insightsFor(db, user, legs, plan, home).catch(() => []) : [];
   if (pending) await db.from("flight_intake_pending").update({ status: "discarded" }).eq("id", pending.id);
+  const saved = legs.length ? await autoSave(db, user, legs, plan, home) : null;
+  if (saved) {
+    await rememberSaved(db, user, legs, source, { trip_id: saved.trip.id, created: saved.created !== "no", base: plan });
+    await reply(savedText(legs, problems, insights, savedLine(saved.trip, saved.created)), "flight_intake", tools);
+    return;
+  }
   if (legs.length) await db.from("flight_intake_pending").insert({ user_id: user.id, legs, plan, source });
-  await reply(confirmText(legs, problems, plan, insights), "flight_intake");
+  await reply(confirmText(legs, problems, plan, insights), "flight_intake", tools);
+}
+
+/** "wrong" after an automatic save: take the flights off, ask which trip. */
+async function undoSaved(db: Db, user: User, row: { id: string; legs: VerifiedLeg[]; plan: { saved: SavedInfo } }, reply: Reply) {
+  const info = row.plan.saved;
+  for (const l of row.legs) {
+    await db.from("trip_flights").delete().eq("trip_id", info.trip_id).eq("flight_number", l.flight_number).eq("dep_date", l.dep_date);
+  }
+  if (info.created) {
+    const { count } = await db.from("trip_flights").select("id", { count: "exact", head: true }).eq("trip_id", info.trip_id);
+    if (!count) await db.from("trips").update({ status: "removed" }).eq("id", info.trip_id);
+  }
+  const trips = (await tripsLite(db, user.id)).filter((t) => t.id !== info.trip_id).slice(0, 4);
+  await db.from("flight_intake_pending").update({ status: "picking", plan: { saved: { ...info, options: trips.map((t) => t.id) } } })
+    .eq("id", row.id);
+  const it = row.legs.length > 1 ? "them" : "it";
+  const list = trips.map((t, i) => `${i + 1} for ${t.destination_name} (${dateRangeLabel(t.start_date, t.end_date)})`).join(", ");
+  await reply(
+    trips.length
+      ? `Okay, I took ${it} off. Which trip is it for? Reply ${list}, or NEW for a new trip.`
+      : `Okay, I took ${it} off. Reply NEW and I'll set up a new trip for ${it}, or text me the city and dates.`,
+    "flight_intake",
+  );
+}
+
+/** Answer to "which trip?": a number, or NEW. */
+async function pickTrip(db: Db, user: User, row: { id: string; legs: VerifiedLeg[]; source: "photo" | "typed"; plan: { saved: SavedInfo } }, text: string, reply: Reply): Promise<boolean> {
+  const info = row.plan.saved;
+  const home = await homeCountry(user);
+  const n = /^\s*(\d)\s*$/.exec(text)?.[1];
+  if (n && info.options?.[Number(n) - 1]) {
+    const { data: t } = await db.from("trips").select("id, destination_name, start_date, end_date").eq("id", info.options[Number(n) - 1]).maybeSingle();
+    const trip = t ? await attach(db, user, t, row.legs, home) : null;
+    if (!trip) return false;
+    await db.from("flight_intake_pending").update({ status: "saved", plan: { saved: { trip_id: trip.id, created: false, base: info.base } } }).eq("id", row.id);
+    await reply(savedLine(trip, "no"), "flight_intake");
+    return true;
+  }
+  if (!/^\s*new( trip)?\s*[.!]*$/i.test(text)) return false;
+  const base = info.base;
+  if (base?.kind === "new" && base.end) {
+    const saved = await autoSave(db, user, row.legs, base, home);
+    if (saved) {
+      await db.from("flight_intake_pending").update({ status: "saved", plan: { saved: { trip_id: saved.trip.id, created: true, base } } }).eq("id", row.id);
+      await reply(savedLine(saved.trip, "new"), "flight_intake");
+      return true;
+    }
+  }
+  // Need a date first: back to a normal pending row with the original plan.
+  await db.from("flight_intake_pending").update({
+    status: "pending", plan: base, expires_at: new Date(Date.now() + 2 * 3600_000).toISOString(),
+  }).eq("id", row.id);
+  const city = base && base.kind !== "existing" ? base.city : "there";
+  await reply(
+    base?.kind === "return_only" ? `When did you get to ${city}? Reply with the day, like Dec 8.`
+      : base?.kind === "new" ? `When do you leave ${city}? Send your return flight or the date.`
+      : "Text me the city and dates of the trip and I'll set it up.",
+    "flight_intake",
+  );
+  return true;
 }
 
 async function commit(db: Db, user: User, p: Pending, reply: Reply) {
@@ -108,7 +242,7 @@ async function commit(db: Db, user: User, p: Pending, reply: Reply) {
   if (p.plan?.kind === "existing") trip = p.plan.trip;
   else if ((p.plan?.kind === "new" && p.plan.end) || p.plan?.kind === "return_only") {
     const ctx = ctxFor(user);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localToday(p.legs);
     const start = p.plan.kind === "new" ? p.plan.start : (p.plan.end < today ? p.plan.end : today);
     const end = p.plan.kind === "new" ? p.plan.end! : p.plan.end;
     const place = await resolvePlace(ctx, [p.plan.city, p.plan.country].filter(Boolean).join(", "));
@@ -145,22 +279,29 @@ export async function handleFlightIntake(db: Db, user: User, text: string, media
   const pending = await activePending(db, user.id);
 
   if (mediaUrl) {
-    let read;
-    try {
-      read = await readFlightImage(mediaUrl);
-    } catch (e) {
-      console.error("[flights] image read failed", String(e).slice(0, 200));
-      await reply("I couldn't open that picture. Send it again, or text the flight number and date, like DL1234 Dec 15.", "flight_intake");
-      return true;
-    }
+    const t0 = Date.now();
+    const read = await readFlightImage(mediaUrl);
+    // What happened at each step (no image content), kept with the reply in messages.tools.
+    const log = [{ name: "photo_read", ok: read.legs.length > 0, ms: Date.now() - t0, input: read.diag ?? {} }];
+    console.log("[flights] photo", JSON.stringify(log[0]));
     if (!read.legs.length) {
-      if (text) return false; // a picture with a question: let the assistant answer the question
-      await reply("I couldn't find flight details in that picture. Send a screenshot of your booking confirmation, or the flight number and date, like DL1234 Dec 15.", "flight_intake");
+      if (text && !read.diag?.error) return false; // a non-flight picture with a question: the assistant answers the question
+      await reply(PHOTO_FAIL, "flight_intake", log);
       return true;
     }
-    await readAndConfirm(db, user, pending, read.legs, read.group, "photo", reply);
+    await readAndConfirm(db, user, pending, read.legs, read.group, "photo", reply, log);
     return true;
   }
+
+  // "wrong" after an automatic save, or the answer to "which trip?".
+  const { data: savedRow } = await db.from("flight_intake_pending").select("id, legs, plan, source, status")
+    .eq("user_id", user.id).in("status", ["saved", "picking"]).gt("expires_at", new Date().toISOString())
+    .order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (savedRow?.status === "saved" && isWrong(text)) {
+    await undoSaved(db, user, savedRow, reply);
+    return true;
+  }
+  if (savedRow?.status === "picking" && (await pickTrip(db, user, savedRow, text, reply))) return true;
 
   if (!text) return false;
 
@@ -186,6 +327,7 @@ export async function handleFlightIntake(db: Db, user: User, text: string, media
     if (start && start > pending.plan.end) start = `${Number(start.slice(0, 4)) - 1}${start.slice(4)}`; // "Dec 1" = this past Dec 1
     if (start && start <= pending.plan.end) {
       const plan: Plan = { kind: "new", city: pending.plan.city, country: pending.plan.country, start, end: pending.plan.end };
+      if (await saveFromPending(db, user, pending, plan, reply)) return true;
       await db.from("flight_intake_pending").update({ plan }).eq("id", pending.id);
       await reply(confirmText(pending.legs, [], plan), "flight_intake");
       return true;
@@ -196,10 +338,24 @@ export async function handleFlightIntake(db: Db, user: User, text: string, media
     const end = parseDate(text);
     if (end && end >= pending.plan.start) {
       const plan: Plan = { ...pending.plan, end };
+      if (await saveFromPending(db, user, pending, plan, reply)) return true;
       await db.from("flight_intake_pending").update({ plan }).eq("id", pending.id);
       await reply(confirmText(pending.legs, [], plan), "flight_intake");
       return true;
     }
   }
   return false;
+}
+
+/** A pending question was answered with the missing date: save now. */
+async function saveFromPending(db: Db, user: User, pending: Pending, plan: Plan, reply: Reply): Promise<boolean> {
+  const home = await homeCountry(user);
+  const saved = await autoSave(db, user, pending.legs, plan, home);
+  if (!saved) return false;
+  await db.from("flight_intake_pending").update({
+    status: "saved", plan: { saved: { trip_id: saved.trip.id, created: saved.created !== "no", base: plan } },
+    expires_at: new Date(Date.now() + 24 * 3600_000).toISOString(),
+  }).eq("id", pending.id);
+  await reply(savedLine(saved.trip, saved.created), "flight_intake");
+  return true;
 }

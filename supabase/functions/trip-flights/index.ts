@@ -12,8 +12,9 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.54.0";
 import { adbChannel, AdbError, flightStatus, type AdbFlight } from "../_shared/aerodatabox.ts";
 import { hashPnr, julianToDate, parseBcbp } from "../_shared/bcbp.ts";
-import { adminClient } from "../_shared/sendblue.ts";
-import { confirmText, parseTypedFlights, planTrip, readFlightBytes, type TripLite, verifyLegs } from "../_shared/flightIntake.ts";
+import { adminClient, sendblueGetMessage } from "../_shared/sendblue.ts";
+import { confirmText, parseTypedFlights, planTrip, readFlightBytes, readFlightImage, savedLine, savedText, type TripLite, verifyLegs } from "../_shared/flightIntake.ts";
+import { homeCountry, insightsFor } from "../sendblue-inbound/flights.ts";
 import { listWatchedTrips } from "../_shared/trips.ts";
 
 const cors = {
@@ -75,6 +76,40 @@ Deno.serve(async (req) => {
   }
 
   // Ops: dry run of text intake (what Travis would reply). Saves and sends nothing.
+  // Ops: re-read a photo texted earlier (by its Sendblue message handle) and
+  // show the reply Travis would send now. Reads and looks up only; saves nothing.
+  if (body?.action === "media_rerun") {
+    const secret = Deno.env.get("SYNC_SECRET");
+    if (!secret || req.headers.get("x-sync-secret") !== secret) return json({ error: "unauthorized" }, 401);
+    try {
+      const msg = await sendblueGetMessage(String(body.message_handle ?? ""));
+      const mediaUrl = typeof msg?.media_url === "string" ? msg.media_url : null;
+      if (!mediaUrl) return json({ error: "no media_url for that message", found: !!msg, keys: msg ? Object.keys(msg) : [] }, 404);
+      const read = await readFlightImage(mediaUrl);
+      const { data: u } = await db.from("users").select("id, home_city, passport_country").eq("id", String(body.user_id ?? "")).maybeSingle();
+      const { ok, problems } = await verifyLegs(read.legs, read.group);
+      const home = u ? await homeCountry(u) : null;
+      const trips = u ? ((await listWatchedTrips(db, u.id).catch(() => [])) as TripLite[]) : [];
+      const plan = planTrip(ok, trips, home);
+      const insights = u && ok.length ? await insightsFor(db, u, ok, plan, home).catch(() => []) : [];
+      // The line an automatic save would add (preview only).
+      const today = new Date().toISOString().slice(0, 10);
+      const preview = plan?.kind === "existing" ? savedLine(plan.trip, "no")
+        : plan?.kind === "new" && plan.end ? savedLine({ destination_name: plan.city, start_date: plan.start, end_date: plan.end }, "new")
+        : plan?.kind === "return_only" ? savedLine({ destination_name: plan.city, start_date: today, end_date: plan.end }, "ending")
+        : null;
+      return json({
+        service: msg?.service ?? null,
+        diag: read.diag,
+        read: { kind: read.kind, legs: read.legs },
+        plan,
+        reply: ok.length && preview ? savedText(ok, problems, insights, preview) : confirmText(ok, problems, plan, insights),
+      });
+    } catch (e) {
+      return json({ error: String((e as Error).message ?? e).slice(0, 300) }, 502);
+    }
+  }
+
   if (body?.action === "intake_preview") {
     const secret = Deno.env.get("SYNC_SECRET");
     if (!secret || req.headers.get("x-sync-secret") !== secret) return json({ error: "unauthorized" }, 401);

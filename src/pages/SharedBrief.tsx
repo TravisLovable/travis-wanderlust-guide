@@ -33,7 +33,9 @@ export default function SharedBrief() {
   }, [id]);
 
   const start = data ? d(data.start_date) : null, end = data ? d(data.end_date) : null;
-  const range = start && end
+  const range = start && end && data!.start_date === data!.end_date
+    ? format(start, "MMM d")
+    : start && end
     ? start.getMonth() === end.getMonth() ? `${format(start, "MMM d")}–${format(end, "d")}` : `${format(start, "MMM d")}–${format(end, "MMM d")}`
     : "";
 

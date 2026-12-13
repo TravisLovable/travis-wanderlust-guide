@@ -11,13 +11,20 @@
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 import { AdbError, type AdbFlight, flightStatus } from "./aerodatabox.ts";
 import { hashPnr } from "./bcbp.ts";
+import { type MediaDiag, prepareMedia } from "./media.ts";
 
 const MODEL = "claude-sonnet-4-6"; // same model as the texting assistant
 const MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MONTH_LABEL = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export type WantedLeg = { flight_number: string; date: string; from?: string; to?: string };
-export type ReadResult = { legs: WantedLeg[]; group: string | null; kind: "booking_confirmation" | "boarding_pass" | "typed" | "other" };
+export type ReadResult = {
+  legs: WantedLeg[];
+  group: string | null;
+  kind: "booking_confirmation" | "boarding_pass" | "typed" | "other";
+  /** Photo path only: what happened at each step (no image content). */
+  diag?: MediaDiag;
+};
 
 export type VerifiedLeg = {
   flight_number: string;
@@ -132,25 +139,30 @@ const READ_TOOL: Anthropic.Tool = {
   },
 };
 
-const READ_PROMPT = `This is a photo a traveler texted to a travel assistant. If it shows a flight booking confirmation, itinerary or boarding pass, report every flight on it with report_flights: flight number, departure date, and airport codes when printed. Copy only what is printed. Skip any flight whose number or date you can't read clearly. Never report names, seats, ticket numbers or prices. If it isn't a flight document, report document "other" with no flights.`;
+const READ_PROMPT = `This is a photo, screenshot or PDF a traveler texted to a travel assistant. If it shows a flight booking confirmation, itinerary or boarding pass, report every flight on it with report_flights: flight number, departure date, and airport codes when printed. Copy only what is printed. Skip any flight whose number or date you can't read clearly. Never report names, seats, ticket numbers or prices. If it isn't a flight document, report document "other" with no flights.`;
 
-const IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
-
-/** Read flights from a texted image. The image is fetched into memory only. */
+/**
+ * Read flights from a texted photo/file. Fetched into memory only. Never
+ * throws: failures come back as no legs, with diag saying where it stopped.
+ */
 export async function readFlightImage(mediaUrl: string, today = new Date()): Promise<ReadResult> {
-  const r = await fetch(mediaUrl, { signal: AbortSignal.timeout(20000) });
-  if (!r.ok) throw new Error(`media HTTP ${r.status}`);
-  const type = (r.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-  return readFlightBytes(new Uint8Array(await r.arrayBuffer()), type, today);
+  const diag: MediaDiag = {};
+  try {
+    const r = await fetch(mediaUrl, { signal: AbortSignal.timeout(20000) });
+    diag.http_status = r.status;
+    diag.content_type = (r.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    if (!r.ok) return { legs: [], group: null, kind: "other", diag: { ...diag, error: "download failed" } };
+    return await readFlightBytes(new Uint8Array(await r.arrayBuffer()), diag.content_type, today, diag);
+  } catch (e) {
+    diag.error = String((e as Error)?.message ?? e).slice(0, 200);
+    return { legs: [], group: null, kind: "other", diag };
+  }
 }
 
 /** Same as readFlightImage, from bytes already in memory. */
-export async function readFlightBytes(buf: Uint8Array, type: string, today = new Date()): Promise<ReadResult> {
-  if (!IMAGE_TYPES.includes(type as typeof IMAGE_TYPES[number]) || buf.length > 5_000_000) {
-    return { legs: [], group: null, kind: "other" };
-  }
-  let bin = "";
-  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+export async function readFlightBytes(buf: Uint8Array, type: string, today = new Date(), diag: MediaDiag = {}): Promise<ReadResult> {
+  const prep = await prepareMedia(buf, type, diag);
+  if (!prep) return { legs: [], group: null, kind: "other", diag };
 
   const client = new Anthropic();
   const res = await client.messages.create({
@@ -161,7 +173,9 @@ export async function readFlightBytes(buf: Uint8Array, type: string, today = new
     messages: [{
       role: "user",
       content: [
-        { type: "image", source: { type: "base64", media_type: type as typeof IMAGE_TYPES[number], data: btoa(bin) } },
+        prep.kind === "pdf"
+          ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: prep.data } }
+          : { type: "image", source: { type: "base64", media_type: prep.media_type, data: prep.data } },
         { type: "text", text: READ_PROMPT },
       ],
     }],
@@ -181,7 +195,8 @@ export async function readFlightBytes(buf: Uint8Array, type: string, today = new
   }
   const pnr = String(out.booking_reference ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   const group = pnr.length >= 5 && pnr.length <= 8 ? await hashPnr(pnr, Deno.env.get("SYNC_SECRET") ?? "travis") : null;
-  return { legs: kind === "other" ? [] : legs, group, kind };
+  diag.vision = { document: String(out.document ?? "none"), flights: legs.length, stop_reason: res.stop_reason ?? null };
+  return { legs: kind === "other" ? [] : legs, group, kind, diag };
 }
 
 // ----------------------------------------------------------- verification
@@ -260,6 +275,8 @@ export function planTrip(legs: VerifiedLeg[], trips: TripLite[], homeCountry: st
       const arr = localDate(l.sched_arr_local, l.dep_date), dep = l.dep_date;
       if (l.arr_country === t.country_code && arr >= addDays(t.start_date, -2) && arr <= addDays(t.start_date, 1)) score += 2;
       if (l.dep_country === t.country_code && dep >= addDays(t.end_date, -1) && dep <= addDays(t.end_date, 2)) score += 2;
+      // Flying home from the trip's country during the trip: its last leg.
+      else if (homeCountry && l.arr_country === homeCountry && l.dep_country === t.country_code && dep >= t.start_date && dep <= addDays(t.end_date, 2)) score += 2;
       if (dep >= t.start_date && dep <= t.end_date) score += 1;
     }
     if (score >= 2 && (!best || score > best.score)) best = { trip: t, score };
@@ -301,6 +318,7 @@ function day(d: string): string {
   return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][t.getUTCDay()]} ${MONTH_LABEL[t.getUTCMonth()]} ${t.getUTCDate()}`;
 }
 const range = (a: string, b: string) => {
+  if (a === b) return day(a).slice(4);
   const [x, y] = [new Date(a + "T12:00:00Z"), new Date(b + "T12:00:00Z")];
   return x.getUTCMonth() === y.getUTCMonth()
     ? `${MONTH_LABEL[x.getUTCMonth()]} ${x.getUTCDate()}–${y.getUTCDate()}`
@@ -317,13 +335,8 @@ export function legLine(l: VerifiedLeg): string {
 }
 
 /** What Travis will watch, worded for how far away the first flight is. */
-export function watchLine(legs: VerifiedLeg[], now = Date.now()): string {
-  const it = legs.length > 1 ? "them" : "it";
-  const h = (Date.parse(legs[0]?.sched_dep_utc ?? "") - now) / 3600_000;
-  const how = !Number.isFinite(h) || h > 72 ? "daily until 3 days out, then every few hours, and live on the day"
-    : h > 24 ? "every few hours, then live on the day"
-    : "live until it lands";
-  return `I'll watch ${it} for schedule changes, delays and cancellations: ${how}.`;
+export function watchLine(legs: VerifiedLeg[]): string {
+  return `I'll watch ${legs.length > 1 ? "them" : "it"} for schedule changes, delays and cancellations until you land.`;
 }
 
 export function problemLine(p: LegProblem): string {
@@ -354,6 +367,23 @@ export function confirmText(legs: VerifiedLeg[], problems: LegProblem[], plan: P
   }
   return lines.join("\n");
 }
+
+/** After an automatic save: where the flights went, and how to undo. */
+export function savedLine(trip: { destination_name: string; start_date: string; end_date: string }, created: "no" | "new" | "ending"): string {
+  const where = created === "ending"
+    ? `a new ${trip.destination_name} trip ending ${range(trip.end_date, trip.end_date)}`
+    : `${created === "new" ? "a new" : "your"} ${trip.destination_name} trip, ${range(trip.start_date, trip.end_date)}`;
+  return `Added to ${where}. Reply "wrong" if that's not right.`;
+}
+
+/** Reply text for flights saved automatically: what I read, insights, watching, where it went. */
+export function savedText(legs: VerifiedLeg[], problems: LegProblem[], insights: string[], saved: string): string {
+  const lines = [legs.length > 1 ? "Here's what I read:" : "Got it:", ...legs.map(legLine), ...problems.map(problemLine)];
+  lines.push(...insights.slice(0, 2), watchLine(legs), saved);
+  return lines.join("\n");
+}
+
+export const isWrong = (t: string) => /^["'“”]?(wrong|that'?s wrong|not right|that'?s not right|incorrect|wrong trip)["'“”]?[.!\s]*$/i.test(t.trim());
 
 export const isYes = (t: string) => /^(y|yes|yep|yeah|yup|correct|confirm|ok|okay|looks good|that'?s right|right)[.!\s]*$/i.test(t.trim());
 export const isNo = (t: string) => /^(n|no|nope|wrong|cancel|not right|that'?s wrong|incorrect)[.!\s]*$/i.test(t.trim());

@@ -99,6 +99,27 @@ export async function sendblueSetOptOut(number: string, optedOut: boolean): Prom
 }
 
 /**
+ * One message by its handle (GET /api/v2/messages/:id; docs.sendblue.com,
+ * checked 2026-12-13): media_url, service, content. Ops use only.
+ */
+export async function sendblueGetMessage(handle: string): Promise<Record<string, unknown> | null> {
+  const keyId = Deno.env.get("SENDBLUE_API_KEY_ID");
+  const secret = Deno.env.get("SENDBLUE_API_SECRET");
+  if (!keyId || !secret) return null;
+  for (const base of [...new Set([API_BASE, "https://api.sendblue.com"])]) {
+    const r = await fetch(`${base}/api/v2/messages/${encodeURIComponent(handle)}`, {
+      headers: { "sb-api-key-id": keyId, "sb-api-secret-key": secret },
+      signal: AbortSignal.timeout(10000),
+    }).catch(() => null);
+    if (r?.ok) {
+      const j = await r.json().catch(() => null);
+      return (j?.data ?? j) as Record<string, unknown> | null;
+    }
+  }
+  return null;
+}
+
+/**
  * Typing bubble (POST /api/send-typing-indicator; docs.sendblue.com, checked
  * 2026-12-13). iMessage 1:1 only, needs an existing conversation, best effort.
  * It shows for max_duration_ms (default 60 s, max 300 s) or until state "stop"

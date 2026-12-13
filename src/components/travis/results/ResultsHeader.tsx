@@ -41,7 +41,9 @@ export function ResultsHeader({
   const end = toDate(checkout);
   const nights = start && end ? Math.max(0, differenceInDays(end, start)) : null;
   const dateRange =
-    start && end
+    start && end && checkin === checkout
+      ? format(start, "MMM d")
+      : start && end
       ? start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear()
         ? `${format(start, "MMM d")}–${format(end, "d")}`
         : `${format(start, "MMM d")}–${format(end, "MMM d")}`
