@@ -309,6 +309,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      phone_signin_blocked: {
+        Args: { p_phone: string }
+        Returns: boolean
+      }
       list_owned_storage_objects: {
         Args: { p_uid: string }
         Returns: {
