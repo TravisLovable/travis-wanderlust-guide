@@ -18,6 +18,8 @@ interface UseTravisInsightsProps {
   };
   widgetData: Record<string, unknown>;
   enabled?: boolean;
+  /** Traveler is there now: the brief covers what matters today, not getting there. */
+  here?: boolean;
 }
 
 const asString = (v: unknown): string | null => {
@@ -61,6 +63,7 @@ export function useTravisInsights({
   dates,
   widgetData,
   enabled = true,
+  here = false,
 }: UseTravisInsightsProps) {
   const [insights, setInsights] = useState<TravisInsights | null>(null);
   const [loading, setLoading] = useState(false);
@@ -97,6 +100,7 @@ export function useTravisInsights({
             body: JSON.stringify({
               destination,
               dates,
+              here,
               user: {
                 firstName,
                 originCity,
@@ -147,6 +151,7 @@ export function useTravisInsights({
     originCity,
     originCountry,
     passportExpires,
+    here,
   ]);
 
   return { insights, loading, error };

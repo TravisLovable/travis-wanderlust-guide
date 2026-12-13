@@ -9,6 +9,8 @@ type Props = {
   dates: { checkin: string; checkout: string };
   /** The AI brief paragraph as shown, stored with the trip. */
   briefText?: string | null;
+  /** Traveler is there now: alerts are about the rest of the stay, not "before" it. */
+  here?: boolean;
 };
 
 type State =
@@ -56,7 +58,7 @@ function km(aLat: number, aLng: number, bLat: number, bLng: number): number {
  * offers "Text Travis", which opens Messages with a pre-filled first text
  * carrying a one-time code that links the phone to this account.
  */
-export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
+export function WatchTripBar({ placeDetails, dates, briefText, here = false }: Props) {
   const { isAuthenticated, openAuthModal } = useAuth();
   const [state, setState] = React.useState<State>({ kind: "idle" });
   const [prompt, setPrompt] = React.useState<LinkPrompt>(null);
@@ -204,8 +206,12 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
         )}
         {!watching && state.kind !== "error" && (
           <p className="font-travis text-center rs-hide-short" style={{ textWrap: "balance", marginTop: 8, fontSize: 12, color: "var(--ink-4)" }}>
-            Travis texts you if entry rules, weather or events change before{" "}
-            <span className="whitespace-nowrap">{startLabel}.</span>
+            {here ? "Travis texts you if anything changes while you're there." : (
+              <>
+                Travis texts you if entry rules, weather or events change before{" "}
+                <span className="whitespace-nowrap">{startLabel}.</span>
+              </>
+            )}
           </p>
         )}
       </div>
@@ -225,7 +231,7 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
             Monitoring {city}, {rangeLabel}
           </DialogTitle>
           <DialogDescription className="font-travis" style={{ fontSize: 15, color: "var(--ink-2)", lineHeight: 1.5 }}>
-            Travis will text you if entry rules, weather or events change before {startLabel}.
+            {here ? "Travis will text you if anything changes while you're there." : `Travis will text you if entry rules, weather or events change before ${startLabel}.`}
           </DialogDescription>
           <button
             type="button"
@@ -271,7 +277,7 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
             Monitoring {city}, {rangeLabel}
           </DialogTitle>
           <DialogDescription className="font-travis" style={{ fontSize: 15, color: "var(--ink-2)", lineHeight: 1.5 }}>
-            Travis will text you if entry rules, weather or events change before {startLabel}. Send one text to
+            {here ? "Travis will text you if anything changes while you're there." : `Travis will text you if entry rules, weather or events change before ${startLabel}.`} Send one text to
             connect your phone.
           </DialogDescription>
           {prompt && (

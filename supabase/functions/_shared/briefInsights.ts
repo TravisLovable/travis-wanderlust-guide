@@ -54,7 +54,16 @@ export type BriefInput = {
   currency?: Json | null;
   /** Traveler's passport: country name and expiry (YYYY-MM), when known. */
   passport?: { country?: string | null; expires?: string | null } | null;
+  /**
+   * Traveler is there now: entry, passport and airport-transfer items are
+   * behind them, so only what matters from today on (Ground, events,
+   * holidays) is picked. Dates should start today.
+   */
+  here?: boolean;
 };
+
+/** Sources that are about getting there; skipped once the traveler is there. */
+const ARRIVAL_SOURCES = new Set(["entry", "passport", "airport"]);
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const md = (d: string) => `${MON[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
@@ -282,6 +291,7 @@ export async function buildBrief(db: Db, i: BriefInput) {
   ])).flat();
 
   all.sort((a, b) => b.total - a.total);
+  if (i.here) for (const c of all) if (ARRIVAL_SOURCES.has(c.source)) (c.eligible = false, c.note = "here now: already arrived");
   const greeting = `${i.timeOfDay}, ${i.firstName}.`;
   const picked: Candidate[] = [];
   for (const c of all.filter((x) => x.eligible)) {

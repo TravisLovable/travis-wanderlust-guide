@@ -22,8 +22,10 @@ export function PassportExpiryField({
   }, [value]);
 
   const now = new Date().getFullYear();
-  // Passports last up to 10 years; include last year for one that just expired.
-  const years = Array.from({ length: 12 }, (_, i) => String(now - 1 + i));
+  // Passports last up to 10 years: this year onward. A saved past year stays
+  // listed so the field still shows it.
+  const years = Array.from({ length: 11 }, (_, i) => String(now + i));
+  if (year && Number(year) < now) years.unshift(year);
 
   const emit = (m: string, y: string) => onChange(m && y ? `${y}-${m}` : null);
   const style: React.CSSProperties = {

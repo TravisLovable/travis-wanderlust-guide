@@ -4,6 +4,7 @@ import { InsightsProvider } from '@/contexts/InsightsContext';
 import { useTravisInsights } from '@/hooks/useTravisInsights';
 import { useVerifiedTripFacts } from '@/hooks/useVerifiedTripFacts';
 import { originChip, passportLabel } from '@/lib/origins';
+import { isHereNow, localToday } from '@/lib/hereNow';
 import { useTravelContext } from '@/contexts/TravelContext';
 import { Topbar } from '@/components/travis/Topbar';
 import { ContextPicker } from '@/components/travis/ContextPicker';
@@ -28,6 +29,9 @@ interface ResultsPageProps {
 
 const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   const { passport, origin, location, setPassport, setOrigin } = useTravelContext();
+  // "I'm here now": dates include today, or the device is at the destination.
+  const here = isHereNow(dates.checkin, dates.checkout, location, placeDetails);
+  const today = localToday();
   const [contextOpen, setContextOpen] = useState(false);
   const [widgetKey, setWidgetKey] = useState(0);
 
@@ -67,9 +71,11 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
       // A country pick has no comma in its address ("Japan").
       isCountry: !!placeDetails && !placeDetails.formatted_address.includes(','),
     },
-    dates: { start: dates.checkin, end: dates.checkout },
+    // Here now: from today on (what already happened, like the arrival, is out).
+    dates: { start: here && dates.checkin < today ? (today <= dates.checkout ? today : dates.checkout) : dates.checkin, end: dates.checkout },
     widgetData: facts ?? {},
     enabled: !!destinationName && factsReady,
+    here,
   });
 
   // When the verified facts arrived ("Checked X min ago").
@@ -150,10 +156,13 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             onNewQuery={onBack}
             onShare={briefText && !insightsLoading ? handleShare : undefined}
             shareState={shareState}
+            here={here}
             entryBadge={
               factsReady && badgeCount !== null
                 ? {
-                    text: badgeCount
+                    text: here
+                      ? badgeCount ? `${badgeCount} thing${badgeCount === 1 ? '' : 's'} to know now` : 'All clear'
+                      : badgeCount
                       ? `${badgeCount} thing${badgeCount === 1 ? '' : 's'} before you go`
                       : 'Clear to go',
                     ok: true,
@@ -185,11 +194,13 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             placeDetails={placeDetails}
             dates={dates}
             briefText={briefText}
+            here={here}
           />
         </main>
 
         <PassportExpiryPrompt
-          ready={factsReady}
+          // Only once the brief is on screen, so it never covers the first look at the results.
+          ready={factsReady && !insightsLoading && !!insights}
           international={!!countryCode && toCountryCode(passport || 'US') !== countryCode}
         />
 
