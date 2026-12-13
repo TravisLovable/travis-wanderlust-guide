@@ -17,6 +17,7 @@
 //      status links in a second bubble). See planB.ts.
 // Only 2–4 "qualify" (worth a text on their own); the customs line rides along.
 
+import { adbGet } from "./aerodatabox.ts";
 import { customsLine, type Programs } from "./customs.ts";
 import { liveGround, type LiveItem, liveKey, type LiveResult, type LiveStop } from "./groundLive.ts";
 import { onTheGround } from "./onTheGround.ts";
@@ -86,13 +87,48 @@ function regionOf(addr: string | null | undefined): string | null {
   return parts[parts.length - 2].replace(/\s*\d[\d\s-]*$/, "").trim() || null;
 }
 
+const countryName = (cc: string) => {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(cc) ?? cc;
+  } catch {
+    return cc;
+  }
+};
+
+const airports = new Map<string, Promise<{ countryCode?: string; municipalityName?: string } | null>>();
+function airportInfo(iata: string) {
+  if (!airports.has(iata)) {
+    airports.set(iata, (adbGet(`/airports/iata/${encodeURIComponent(iata)}`) as Promise<{ countryCode?: string; municipalityName?: string } | null>).catch(() => null));
+  }
+  return airports.get(iata)!;
+}
+
+/**
+ * The city an airport serves, as a place. Place search only returns cities
+ * and regions (never airports or businesses), so look up the airport's city
+ * ("Miami, United States") and require the country to match.
+ */
+export async function airportPlace(ctx: ToolContext, iata: string, city: string | null, cc: string | null): Promise<Place | null> {
+  // Legs saved in the database carry no country: ask AeroDataBox for the airport's.
+  if (!cc || !city) {
+    const a = await airportInfo(iata);
+    cc = cc ?? a?.countryCode ?? null;
+    city = city ?? a?.municipalityName ?? null;
+  }
+  if (city) {
+    const p = await resolvePlace(ctx, cc ? `${city}, ${countryName(cc)}` : city).catch(() => null);
+    if (p && (!cc || p.country_code === cc)) return p;
+  }
+  return null;
+}
+
 /** Airport → place (country, coordinates, state), so legs from the database work too. */
 export async function locateLegs(ctx: ToolContext, legs: StopLeg[]): Promise<Located[]> {
   const sorted = [...legs].sort((a, b) => String(a.sched_dep_utc).localeCompare(String(b.sched_dep_utc)));
   return await Promise.all(sorted.map(async (l) => {
     const [dep_place, arr_place] = await Promise.all([
-      resolvePlace(ctx, `${l.dep_iata} airport`).catch(() => null),
-      resolvePlace(ctx, `${l.arr_iata} airport`).catch(() => null),
+      airportPlace(ctx, l.dep_iata, l.dep_city, l.dep_country ?? null),
+      airportPlace(ctx, l.arr_iata, l.arr_city, l.arr_country ?? null),
     ]);
     return {
       ...l, dep_place, arr_place,

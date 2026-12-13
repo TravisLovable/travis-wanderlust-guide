@@ -321,6 +321,32 @@ export function planTrip(legs: VerifiedLeg[], trips: TripLite[], homeCountry: st
   };
 }
 
+/** A trip's dates as its flights set them. */
+export type TripDateFields = { start_date: string; end_date: string; open_start?: boolean; open_end?: boolean; country_code: string | null };
+
+/**
+ * Fix a trip's dates from its flights: a flight into the trip's country fills
+ * a missing start or moves the start earlier (up to 2 days); a flight out of
+ * it fills a missing end or moves the end later (up to 2 days); a flight home
+ * never ends before the trip does. Pure: the caller saves.
+ */
+export function datesFromFlights<T extends TripDateFields>(trip: T, legs: VerifiedLeg[], home: string | null): T {
+  const cc = trip.country_code;
+  let start = trip.start_date, end = trip.end_date, openStart = !!trip.open_start, openEnd = !!trip.open_end;
+  for (const l of legs) {
+    const arr = localDate(l.sched_arr_local, l.dep_date);
+    const into = !!cc && l.arr_country === cc && l.dep_country !== cc;
+    const outOf = !!cc && l.dep_country === cc && l.arr_country !== cc;
+    if (into && openStart && arr <= end) [start, openStart] = [arr, false];
+    else if (into && !openStart && arr < start && arr >= addDays(start, -2)) start = arr;
+    if (outOf && openEnd && l.dep_date >= start) [end, openEnd] = [l.dep_date, false];
+    else if (outOf && !openEnd && l.dep_date > end && l.dep_date <= addDays(end, 2)) end = l.dep_date;
+    else if (home && l.arr_country === home && l.dep_date > end) end = l.dep_date;
+  }
+  if (openStart) start = end;
+  return { ...trip, start_date: start, end_date: end, open_start: openStart, open_end: openEnd };
+}
+
 // ------------------------------------------------------------------ copy
 
 function clock(local: string | null): string {

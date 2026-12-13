@@ -192,17 +192,26 @@ async function searchLive(stop: LiveStop, spend: Spend): Promise<{ raws: Raw[]; 
   const messages: any[] = [{ role: "user", content: user }];
   const resultUrls = new Map<string, string | null>();
   let text = "";
+  // Web search localizes by country only for some countries (e.g. not CO):
+  // on "Country code XX is not supported", search without the location.
+  let localize = true;
   for (let turn = 0; turn < 3; turn++) {
-    const r = await client.messages.create({
-      model: MODEL,
-      max_tokens: 2000,
-      system: SYSTEM,
-      messages,
-      tools: [{
-        type: "web_search_20250305", name: "web_search", max_uses: MAX_SEARCHES,
-        user_location: { type: "approximate", city: stop.city, ...(stop.region ? { region: stop.region } : {}), country: stop.country_code },
-      }],
-    });
+    const tool = {
+      type: "web_search_20250305", name: "web_search", max_uses: MAX_SEARCHES,
+      ...(localize ? { user_location: { type: "approximate", city: stop.city, ...(stop.region ? { region: stop.region } : {}), country: stop.country_code } } : {}),
+    };
+    let r;
+    try {
+      // deno-lint-ignore no-explicit-any
+      r = await client.messages.create({ model: MODEL, max_tokens: 2000, system: SYSTEM, messages, tools: [tool as any] });
+    } catch (e) {
+      if (localize && /country code .* not supported/i.test(String(e))) {
+        localize = false;
+        turn--;
+        continue;
+      }
+      throw e;
+    }
     spend.add(r.usage as never);
     for (const b of r.content as Block[]) {
       if (b.type === "web_search_tool_result" && Array.isArray(b.content)) {
