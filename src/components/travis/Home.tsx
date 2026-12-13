@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { SelectedPlace } from "@/hooks/useGooglePlaces";
 import { useTravelContext } from "@/contexts/TravelContext";
-import { originLabel, passportLabel } from "@/lib/origins";
+import { originChip, passportLabel } from "@/lib/origins";
 
 import { Topbar } from "./Topbar";
 import { MobileHeader } from "./MobileHeader";
@@ -24,8 +24,8 @@ export function Home({ onSearch }: HomeProps) {
 
   // Passport + home come from the shared TravelContext (profile passport,
   // detected or picked home city) so Home, loading and results always agree.
-  const { passport, setPassport, origin, setOrigin } = useTravelContext();
-  const originShort = originLabel(origin) ?? "—";
+  const { passport, setPassport, origin, setOrigin, location } = useTravelContext();
+  const originShort = originChip(origin, location?.source) ?? "—";
   const passportShort = passportLabel(passport);
 
   const systemContext = { clockLocal: localClock(), passport: passportShort, home: originShort };

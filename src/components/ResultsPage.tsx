@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { SelectedPlace } from '@/types/place';
 import { InsightsProvider } from '@/contexts/InsightsContext';
 import { useTravisInsights } from '@/hooks/useTravisInsights';
 import { useVerifiedTripFacts } from '@/hooks/useVerifiedTripFacts';
-import { originLabel, passportLabel } from '@/lib/origins';
+import { originChip, passportLabel } from '@/lib/origins';
 import { useTravelContext } from '@/contexts/TravelContext';
 import { Topbar } from '@/components/travis/Topbar';
 import { ContextPicker } from '@/components/travis/ContextPicker';
@@ -27,7 +27,7 @@ interface ResultsPageProps {
 }
 
 const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
-  const { passport, origin, setPassport, setOrigin } = useTravelContext();
+  const { passport, origin, location, setPassport, setOrigin } = useTravelContext();
   const [contextOpen, setContextOpen] = useState(false);
   const [widgetKey, setWidgetKey] = useState(0);
 
@@ -38,7 +38,13 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   const countryCode = placeDetails?.country_code?.toUpperCase() || null;
 
   const passportShort = passportLabel(passport);
-  const originShort = originLabel(origin);
+  const originShort = originChip(origin, location?.source);
+  // The location picker sets the context directly: refresh the widgets when it changes.
+  const firstOrigin = useRef(true);
+  useEffect(() => {
+    if (firstOrigin.current) { firstOrigin.current = false; return; }
+    setWidgetKey((k) => k + 1);
+  }, [origin]);
 
 
   // The AI brief is grounded: it only receives (and may only restate) facts

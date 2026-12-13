@@ -1,5 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import {
+  type CurrentLocation, deviceLocation, type DeviceResult, readManualLocation, saveManualLocation,
+} from '@/lib/currentLocation';
+import type { SelectedPlace } from '@/types/place';
 
 // ── Normalized country reference ──
 export interface CountryRef {
@@ -18,9 +22,21 @@ export type BaselineState = 'loading' | 'resolved' | 'unavailable';
 interface TravelContextType {
   // Travel identity
   passport: string;
+  /**
+   * Current location label for the header chip ("Barranquilla, Colombia").
+   * NOT the home city: that's users.home_city (profile), used for coming home,
+   * texting time zone and units.
+   */
   origin: string;
+  /** Where `origin` came from: device GPS, picked by the traveler, or IP (approximate). */
+  location: CurrentLocation | null;
   setPassport: (v: string) => void;
+  /** Set the current location by name (picked by the traveler). */
   setOrigin: (v: string) => void;
+  /** Set the current location from a Places pick (any city worldwide). */
+  setLocationFromPlace: (p: SelectedPlace) => void;
+  /** Ask the device where we are (permission prompt the first time). Clears a picked location. */
+  locateDevice: () => Promise<DeviceResult>;
   ready: boolean;
 
   // Baseline country resolution
@@ -34,8 +50,11 @@ interface TravelContextType {
 const TravelContext = createContext<TravelContextType>({
   passport: 'United States',
   origin: '',
+  location: null,
   setPassport: () => {},
   setOrigin: () => {},
+  setLocationFromPlace: () => {},
+  locateDevice: async () => ({ ok: false, reason: 'unavailable' }),
   ready: false,
   manualBaselineCountry: null,
   ipDetectedCountry: null,
@@ -45,6 +64,10 @@ const TravelContext = createContext<TravelContextType>({
 });
 
 export const useTravelContext = () => useContext(TravelContext);
+
+const ipLocation = (c: CountryRef): CurrentLocation => ({
+  label: c.city ? `${c.city}, ${c.name}` : c.name, city: c.city, country: c.name, code: c.code, lat: c.lat, lng: c.lng, source: 'ip',
+});
 
 const COUNTRIES = [
   'United States', 'United Kingdom', 'Canada', 'Australia', 'Germany', 'France',
@@ -61,7 +84,43 @@ export const TravelProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   console.log('[TravelContext] ===== TravelProvider MOUNTED =====');
 
   const [passport, setPassportRaw] = useState('United States');
-  const [origin, setOrigin] = useState('');
+  // Current location: a picked city (kept across launches) wins, then the
+  // device's location, then IP lookup, which is only approximate (roaming
+  // data often exits through the home carrier's US gateway).
+  const [location, setLocation] = useState<CurrentLocation | null>(() => readManualLocation());
+  const origin = location?.label ?? '';
+  const setOrigin = useCallback((v: string) => {
+    const l: CurrentLocation = { label: v, source: 'manual' };
+    saveManualLocation(l);
+    setLocation(l);
+  }, []);
+  const setLocationFromPlace = useCallback((p: SelectedPlace) => {
+    const tail = p.country_code?.toLowerCase() === 'us' ? p.region_code : p.country;
+    const l: CurrentLocation = {
+      label: tail ? `${p.name}, ${tail}` : p.formatted_address || p.name,
+      city: p.name, country: p.country, code: p.country_code?.toUpperCase(), lat: p.latitude, lng: p.longitude, source: 'manual',
+    };
+    saveManualLocation(l);
+    setLocation(l);
+  }, []);
+  const locateDevice = useCallback(async () => {
+    const r = await deviceLocation().catch(() => ({ ok: false as const, reason: 'unavailable' as const }));
+    if (r.ok) {
+      saveManualLocation(null);
+      setLocation(r.location);
+    }
+    return r;
+  }, []);
+
+  // Device location on launch, unless the traveler picked a city.
+  useEffect(() => {
+    if (readManualLocation()) return;
+    deviceLocation()
+      .then((r) => {
+        if (r.ok) setLocation((prev) => (prev?.source === 'manual' ? prev : r.location));
+      })
+      .catch(() => {});
+  }, []);
   const [ready, setReady] = useState(false);
 
   // ── Baseline country state ──
@@ -86,7 +145,8 @@ export const TravelProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (ipCache) {
       console.debug('[TravelContext] Using cached IP result:', ipCache);
       setIpDetectedCountry(ipCache);
-      if (!origin) setOrigin(ipCache.city ? `${ipCache.city}, ${ipCache.name}` : ipCache.name);
+      const c = ipCache;
+      setLocation((prev) => prev ?? ipLocation(c));
       setIpLookupFinished(true);
       return;
     }
@@ -151,16 +211,13 @@ export const TravelProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           setIpDetectedCountry(result);
           console.debug('[TravelContext] ipDetectedCountry set to:', result);
 
-          if (!origin) {
-            setOrigin(result.city ? `${result.city}, ${result.name}` : result.name);
-          }
+          const r = result;
+          setLocation((prev) => prev ?? ipLocation(r));
         } else {
           console.warn('[TravelContext] All IP geolocation providers failed');
-          if (!origin) setOrigin('United States');
         }
       } catch (err) {
         console.warn('[TravelContext] IP geolocation unexpected error:', err);
-        if (!origin) setOrigin('United States');
       } finally {
         setIpLookupFinished(true);
         console.debug('[TravelContext] IP lookup finished');
@@ -195,10 +252,14 @@ export const TravelProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   // ── Derived baseline resolution ──
-  // Precedence: manual > IP > unavailable
+  // Precedence: manual > current location (picked or device) > IP > unavailable
   const resolvedBaselineCountry = useMemo(
-    () => manualBaselineCountry ?? ipDetectedCountry ?? null,
-    [manualBaselineCountry, ipDetectedCountry]
+    () => manualBaselineCountry
+      ?? (location && location.source !== 'ip' && location.code && location.country
+        ? { code: location.code, name: location.country, city: location.city, lat: location.lat, lng: location.lng }
+        : null)
+      ?? ipDetectedCountry ?? null,
+    [manualBaselineCountry, ipDetectedCountry, location]
   );
 
   const baselineState: BaselineState = useMemo(() => {
@@ -219,15 +280,18 @@ export const TravelProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const value = useMemo<TravelContextType>(() => ({
     passport,
     origin,
+    location,
     setPassport,
     setOrigin,
+    setLocationFromPlace,
+    locateDevice,
     ready,
     manualBaselineCountry,
     ipDetectedCountry,
     resolvedBaselineCountry,
     baselineState,
     setManualBaselineCountry,
-  }), [passport, origin, setPassport, ready, manualBaselineCountry, ipDetectedCountry, resolvedBaselineCountry, baselineState]);
+  }), [passport, origin, location, setPassport, setOrigin, setLocationFromPlace, locateDevice, ready, manualBaselineCountry, ipDetectedCountry, resolvedBaselineCountry, baselineState]);
 
   return (
     <TravelContext.Provider value={value}>
