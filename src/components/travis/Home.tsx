@@ -129,17 +129,17 @@ export function Home({ onSearch }: HomeProps) {
 
         <div className="max-w-[1180px] mx-auto w-full">
           <MonitoringList
-            onPick={(row) => {
-              const synth: SelectedPlace = {
-                name: row.name,
-                formatted_address: row.formatted_address,
-                country_code: row.country_code ?? undefined,
-                latitude: Number(row.latitude),
-                longitude: Number(row.longitude),
-                region: row.region ?? undefined,
-                place_id: row.place_id ?? row.id,
+            onPick={(trip) => {
+              // Straight to the normal results page for this trip's destination and dates.
+              const place: SelectedPlace = {
+                name: trip.destination_name,
+                formatted_address: trip.formatted_address ?? trip.destination_name,
+                country_code: trip.country_code ?? undefined,
+                latitude: Number(trip.latitude),
+                longitude: Number(trip.longitude),
+                place_id: trip.place_id ?? trip.id,
               };
-              openSearch(synth);
+              onSearch(place, { checkin: trip.start_date, checkout: trip.end_date });
             }}
           />
         </div>

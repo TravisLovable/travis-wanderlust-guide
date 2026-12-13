@@ -247,7 +247,7 @@ async function handle(
       return;
     }
     if (!user) {
-      await reply("That link has expired. Tap Watch this trip on the results page again and I'll send a new one.", "keyword");
+      await reply("That link has expired. Tap Monitor this trip on the results page again and I'll send a new one.", "keyword");
       return;
     }
     // Known user with a stale code: carry on and answer the text normally.

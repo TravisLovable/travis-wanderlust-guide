@@ -45,7 +45,7 @@ async function detect(db: Db, onlyTrip: string | null) {
   let q = db
     .from("trips")
     .select(
-      "id, user_id, destination_name, formatted_address, country_code, latitude, longitude, start_date, end_date, alert_baseline, alert_checked_at, users!inner(passport_country, passport_expires, home_city)",
+      "id, user_id, destination_name, formatted_address, country_code, latitude, longitude, start_date, end_date, open_start, open_end, alert_baseline, alert_checked_at, users!inner(passport_country, passport_expires, home_city)",
     )
     .eq("status", "watching")
     .gte("end_date", today);

@@ -18,7 +18,7 @@ type State =
   | { kind: "error"; message: string };
 
 /**
- * Dev-only: `?preview=not-linked` makes "Watch this trip" act as if this
+ * Dev-only: `?preview=not-linked` makes "Monitor this trip" act as if this
  * account had no linked phone / texting opt-in, so the opt-in screen can be
  * reviewed. Nothing is saved: no trip, no link code, no account change. The
  * check is compiled out of production builds (import.meta.env.DEV).
@@ -48,7 +48,7 @@ function km(aLat: number, aLng: number, bLat: number, bLng: number): number {
 }
 
 /**
- * "Watch this trip" — sits directly under the AI brief.
+ * "Monitor this trip" — sits directly under the AI brief.
  *
  * Saves the destination + the search's dates via the watch-trip function
  * (which also snapshots entry/weather/events as the alert baseline). If
@@ -66,7 +66,8 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
   const lat = placeDetails?.latitude;
   const lng = placeDetails?.longitude;
 
-  // Already watching this destination for these dates? Show that instead.
+  // Already monitoring this destination on these dates (any monitored trip there,
+  // from the app or started by text, that overlaps them)? Show that instead.
   React.useEffect(() => {
     if (PREVIEW_NOT_LINKED || !isAuthenticated || lat == null || lng == null || !dates.checkin) return;
     let cancelled = false;
@@ -76,8 +77,8 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
       .from("trips")
       .select("id, latitude, longitude")
       .eq("status", "watching")
-      .eq("start_date", dates.checkin)
-      .eq("end_date", dates.checkout)
+      .lte("start_date", dates.checkout)
+      .gte("end_date", dates.checkin)
       .then(({ data }: { data: { id: string; latitude: number; longitude: number }[] | null }) => {
         if (cancelled || !data) return;
         const hit = data.find((t) => km(t.latitude, t.longitude, lat, lng) < 25);
@@ -176,7 +177,7 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
               aria-hidden
               style={{ width: 8, height: 8, borderRadius: 999, background: "var(--signal-ok)", flex: "none" }}
             />
-            <span role="status">Watching. Travis will text you if anything changes.</span>
+            <span role="status">Monitoring</span>
           </button>
         ) : (
           <button
@@ -193,7 +194,7 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
               opacity: state.kind === "saving" ? 0.6 : 1,
             }}
           >
-            {state.kind === "saving" ? "Saving…" : "Watch this trip"}
+            {state.kind === "saving" ? "Saving…" : "Monitor this trip"}
           </button>
         )}
         {state.kind === "error" && (
@@ -221,7 +222,7 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
           }}
         >
           <DialogTitle className="font-travis" style={{ fontSize: 20, letterSpacing: "-0.01em" }}>
-            Watching {city}, {rangeLabel}
+            Monitoring {city}, {rangeLabel}
           </DialogTitle>
           <DialogDescription className="font-travis" style={{ fontSize: 15, color: "var(--ink-2)", lineHeight: 1.5 }}>
             Travis will text you if entry rules, weather or events change before {startLabel}.
@@ -242,7 +243,7 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
               opacity: stopping ? 0.6 : 1,
             }}
           >
-            {stopping ? "Stopping…" : "Stop watching"}
+            {stopping ? "Stopping…" : "Stop monitoring"}
           </button>
           <button
             type="button"
@@ -250,7 +251,7 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
             className="w-full cursor-pointer bg-transparent border-0 font-travis"
             style={{ fontSize: 14, color: "var(--ink-3)", padding: "6px 0" }}
           >
-            Keep watching
+            Keep monitoring
           </button>
         </DialogContent>
       </Dialog>
@@ -267,7 +268,7 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
           }}
         >
           <DialogTitle className="font-travis" style={{ fontSize: 20, letterSpacing: "-0.01em" }}>
-            Watching {city}, {rangeLabel}
+            Monitoring {city}, {rangeLabel}
           </DialogTitle>
           <DialogDescription className="font-travis" style={{ fontSize: 15, color: "var(--ink-2)", lineHeight: 1.5 }}>
             Travis will text you if entry rules, weather or events change before {startLabel}. Send one text to
