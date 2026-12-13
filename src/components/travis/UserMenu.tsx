@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import PrivacyModal from "@/components/PrivacyModal";
 import TermsModal from "@/components/TermsModal";
 import { DeleteAccountDialog } from "./DeleteAccountDialog";
+import { ProfileSheet } from "./ProfileSheet";
 
 type UserMenuProps = {
   /** Opens a profile/settings surface. Destination wired by the parent. */
@@ -49,6 +50,7 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
   const [open, setOpen] = React.useState(false);
   const [legal, setLegal] = React.useState<null | "privacy" | "terms">(null);
   const [showDelete, setShowDelete] = React.useState(false);
+  const [showProfile, setShowProfile] = React.useState(false);
 
   // Signed out: the account slot becomes the way in. Without this the only
   // sign-in entry point is MonitoringList's CTA, which sits below the fold.
@@ -169,12 +171,13 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
         {/* Actions */}
         <div style={{ padding: 6 }}>
           {/* Only rendered once a destination is wired — a dead row reads as broken. */}
-          {onEditProfile && (
+          {(
             <button
               type="button"
               onClick={() => {
                 setOpen(false);
-                onEditProfile();
+                if (onEditProfile) onEditProfile();
+                else setShowProfile(true);
               }}
               className={rowClass}
               style={{ padding: "10px 10px", fontSize: 13, color: "var(--ink-2)" }}
@@ -233,6 +236,7 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
       <PrivacyModal isOpen={legal === "privacy"} onClose={() => setLegal(null)} />
       <TermsModal isOpen={legal === "terms"} onClose={() => setLegal(null)} />
       <DeleteAccountDialog isOpen={showDelete} onClose={() => setShowDelete(false)} />
+      <ProfileSheet open={showProfile} onOpenChange={setShowProfile} />
     </>
   );
 }

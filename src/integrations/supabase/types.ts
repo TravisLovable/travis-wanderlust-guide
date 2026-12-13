@@ -150,6 +150,7 @@ export type Database = {
           onboarding_completed: boolean
           passport_country: string | null
           passport_expires: string | null
+          travel_programs: Json
           passport_expiry_prompted_at: string | null
           phone: string | null
           phone_country_code: string | null
@@ -182,6 +183,7 @@ export type Database = {
           onboarding_completed?: boolean
           passport_country?: string | null
           passport_expires?: string | null
+          travel_programs?: Json
           passport_expiry_prompted_at?: string | null
           phone?: string | null
           phone_country_code?: string | null
@@ -214,6 +216,7 @@ export type Database = {
           onboarding_completed?: boolean
           passport_country?: string | null
           passport_expires?: string | null
+          travel_programs?: Json
           passport_expiry_prompted_at?: string | null
           phone?: string | null
           phone_country_code?: string | null

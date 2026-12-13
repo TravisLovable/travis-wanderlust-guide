@@ -12,6 +12,7 @@
 // targets the columns added in Checkpoint A.
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { cleanPrograms, type TravelPrograms } from '@/lib/travelPrograms';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import type { Database } from '@/integrations/supabase/types';
@@ -41,6 +42,8 @@ export interface OnboardingData {
   passportCountry?: string;
   /** Optional passport expiry, YYYY-MM (month + year only). */
   passportExpires?: string | null;
+  /** Trusted traveler programs with optional expiry (users.travel_programs). */
+  travelPrograms?: TravelPrograms;
   airlines?: string[];
   /**
    * Per-airline tier: IATA code -> tier key (see frequentFlyerPrograms.ts).
@@ -86,6 +89,7 @@ function mapDataToUsersRow(d: OnboardingData): UsersUpdate {
   if (d.homeCity !== undefined) row.home_city = d.homeCity || null;
   if (d.passportCountry !== undefined) row.passport_country = d.passportCountry || null;
   if (d.passportExpires !== undefined) row.passport_expires = d.passportExpires || null;
+  if (d.travelPrograms !== undefined) row.travel_programs = cleanPrograms(d.travelPrograms);
   if (d.airlines !== undefined) row.airlines = d.airlines.length ? d.airlines : null;
   // frequent_flyer_status (legacy, global) is intentionally never written here.
   if (d.frequentFlyerStatusByAirline !== undefined) {

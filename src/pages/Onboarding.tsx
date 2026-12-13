@@ -21,6 +21,7 @@ import { STEPS, FIRST_WIZARD_INDEX } from '@/onboarding/steps';
 import IdentityStep from '@/onboarding/steps/IdentityStep';
 import PassportStep from '@/onboarding/steps/PassportStep';
 import AirlineStep from '@/onboarding/steps/AirlineStep';
+import ProgramsStep from '@/onboarding/steps/ProgramsStep';
 import LegalStep from '@/onboarding/steps/LegalStep';
 import CompleteStep from '@/onboarding/steps/CompleteStep';
 
@@ -29,6 +30,7 @@ import CompleteStep from '@/onboarding/steps/CompleteStep';
 const STEP_BODY: Record<string, ComponentType> = {
   identity: IdentityStep,
   passport: PassportStep,
+  programs: ProgramsStep,
   airline: AirlineStep,
   legal: LegalStep,
 };
@@ -45,6 +47,11 @@ const STEP_COPY: Record<string, { strong: string; muted: string; sub: string }> 
     strong: 'Which passport',
     muted: 'do you carry?',
     sub: 'This determines every visa, entry, and border rule Travis checks for you.',
+  },
+  programs: {
+    strong: 'Any travel',
+    muted: 'programs?',
+    sub: 'Global Entry, TSA PreCheck, CLEAR or NEXUS. Optional, and no member numbers.',
   },
   airline: {
     strong: 'Who do',
