@@ -14,7 +14,7 @@ import { adbChannel, AdbError, flightStatus, type AdbFlight } from "../_shared/a
 import { hashPnr, julianToDate, parseBcbp } from "../_shared/bcbp.ts";
 import { adminClient, sendblueGetMessage } from "../_shared/sendblue.ts";
 import { confirmText, parseTypedFlights, planTrip, readFlightBytes, readFlightImage, savedLine, savedText, type TripLite, verifyLegs } from "../_shared/flightIntake.ts";
-import { homeCountry, insightsFor } from "../sendblue-inbound/flights.ts";
+import { homeCountry, insightsDetailed, insightsFor } from "../sendblue-inbound/flights.ts";
 import { listWatchedTrips } from "../_shared/trips.ts";
 
 const cors = {
@@ -103,6 +103,38 @@ Deno.serve(async (req) => {
         read: { kind: read.kind, legs: read.legs },
         plan,
         reply: ok.length && preview ? savedText(ok, problems, insights, preview) : confirmText(ok, problems, plan, insights),
+      });
+    } catch (e) {
+      return json({ error: String((e as Error).message ?? e).slice(0, 300) }, 502);
+    }
+  }
+
+  // Ops dry run of the full flight reply with Ground + Coming home, optionally
+  // with another home city (e.g. "Tampa, FL"). Saves nothing except the
+  // Ground search cache.
+  if (body?.action === "reply_preview") {
+    const secret = Deno.env.get("SYNC_SECRET");
+    if (!secret || req.headers.get("x-sync-secret") !== secret) return json({ error: "unauthorized" }, 401);
+    try {
+      const wants = parseTypedFlights(String(body.text ?? "")) ?? [];
+      const { ok, problems } = await verifyLegs(wants, null);
+      const { data: u0 } = await db.from("users").select("id, home_city, passport_country").eq("id", String(body.user_id ?? "")).maybeSingle();
+      if (!u0) return json({ error: "user not found" }, 404);
+      const u = { ...u0, home_city: body.home_city ? String(body.home_city) : u0.home_city };
+      const home = await homeCountry(u);
+      const trips = (await listWatchedTrips(db, u.id).catch(() => [])) as TripLite[];
+      const plan = planTrip(ok, trips, home);
+      const t0 = Date.now();
+      const insights = await insightsDetailed(db, u, ok, plan, home);
+      const preview = plan?.kind === "existing" ? savedLine(plan.trip, false)
+        : plan?.kind === "new" ? savedLine({ destination_name: plan.city, start_date: plan.start, end_date: plan.end ?? plan.start, open_end: !plan.end }, true)
+        : plan?.kind === "return_only" ? savedLine({ destination_name: plan.city, start_date: plan.end, end_date: plan.end, open_start: true }, true)
+        : null;
+      const { data: checks } = await db.from("ground_live_checks").select("place_key, start_date, end_date, ok, items, rejected, searches, error, checked_at")
+        .gte("checked_at", new Date(t0 - 60_000).toISOString()).order("checked_at");
+      return json({
+        home_city: u.home_city, plan, insights, ms: Date.now() - t0, ground_checks: checks,
+        reply: ok.length && preview ? savedText(ok, problems, insights.map((i) => i.text), preview) : confirmText(ok, problems, plan, insights.map((i) => i.text)),
       });
     } catch (e) {
       return json({ error: String((e as Error).message ?? e).slice(0, 300) }, 502);

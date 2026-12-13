@@ -1,0 +1,242 @@
+// Where a traveler is, and when (stops), and the "Coming home" check for a
+// trip's return to the US.
+//
+// Stops: the destination (trip dates), the departure city on departure day,
+// connections with long layovers (the days they're there), the port of entry
+// on the way home (landing day + 2 days) and the home city from the profile
+// if it's somewhere else (same days). Ground runs for each stop.
+//
+// Coming home (return to the US):
+//   1. Port of entry: CBP "usually runs" line with their Global Entry / MPC
+//      lane, plus any disruption at that airport or in that city.
+//   2. Port-of-entry city/county/state, landing day + 2 days: major Ground
+//      items (security events, official closure/traffic warnings, strikes,
+//      severe weather warnings).
+//   3. Home city/state, if different: the same.
+//   4. Onward domestic connection: if tight, bags usually need re-checking
+//      and security again.
+// Only 2–4 "qualify" (worth a text on their own); the customs line rides along.
+
+import { customsLine, type Programs } from "./customs.ts";
+import { liveGround, type LiveItem, liveKey, type LiveResult, type LiveStop } from "./groundLive.ts";
+import { onTheGround } from "./onTheGround.ts";
+import { type Place, resolvePlace, type ToolContext } from "./tripTools.ts";
+
+// deno-lint-ignore no-explicit-any
+type Db = any;
+
+/** Layovers at least this long count as being in that city. */
+export const LONG_LAYOVER_HOURS = 6;
+/** Coming home covers the landing day and this many days after. */
+export const COMING_HOME_DAYS = 2;
+/** A domestic connection after customs shorter than this is "tight". */
+export const TIGHT_CONNECTION_MIN = 50;
+
+export type StopLeg = {
+  flight_number: string;
+  dep_date: string;
+  dep_iata: string;
+  arr_iata: string;
+  dep_city: string | null;
+  arr_city: string | null;
+  dep_country?: string | null;
+  arr_country?: string | null;
+  sched_dep_utc: string | null;
+  sched_arr_utc: string | null;
+  sched_arr_local: string | null;
+  arr_terminal: string | null;
+};
+export type TripPlace = {
+  destination_name: string;
+  formatted_address: string | null;
+  country_code: string | null;
+  latitude: number;
+  longitude: number;
+  start_date: string;
+  end_date: string;
+  open_start?: boolean;
+};
+type Located = StopLeg & { dep_place: Place | null; arr_place: Place | null };
+
+const addDays = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
+const arrDate = (l: StopLeg) => l.sched_arr_local?.slice(0, 10) ?? l.dep_date;
+const hm = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, "0")}m` : `${min} min`);
+
+function km(aLat: number, aLng: number, bLat: number, bLng: number): number {
+  const r = (d: number) => (d * Math.PI) / 180;
+  const h = Math.sin(r(bLat - aLat) / 2) ** 2 + Math.cos(r(aLat)) * Math.cos(r(bLat)) * Math.sin(r(bLng - aLng) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+
+/** "…, Miami, FL 33142, USA" → "FL". */
+function regionOf(addr: string | null | undefined): string | null {
+  const parts = (addr ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (parts.length < 3) return null;
+  return parts[parts.length - 2].replace(/\s*\d[\d\s-]*$/, "").trim() || null;
+}
+
+/** Airport → place (country, coordinates, state), so legs from the database work too. */
+export async function locateLegs(ctx: ToolContext, legs: StopLeg[]): Promise<Located[]> {
+  const sorted = [...legs].sort((a, b) => String(a.sched_dep_utc).localeCompare(String(b.sched_dep_utc)));
+  return await Promise.all(sorted.map(async (l) => {
+    const [dep_place, arr_place] = await Promise.all([
+      resolvePlace(ctx, `${l.dep_iata} airport`).catch(() => null),
+      resolvePlace(ctx, `${l.arr_iata} airport`).catch(() => null),
+    ]);
+    return {
+      ...l, dep_place, arr_place,
+      dep_country: l.dep_country ?? dep_place?.country_code ?? null,
+      arr_country: l.arr_country ?? arr_place?.country_code ?? null,
+    };
+  }));
+}
+
+const stopAt = (role: LiveStop["role"], city: string, p: Place | null, start: string, end: string): LiveStop | null =>
+  p?.country_code ? { role, city, region: regionOf(p.formatted_address), country_code: p.country_code, lat: p.lat, lng: p.lng, start, end } : null;
+
+/** The first flight that lands in `homeCC` from abroad (the port of entry), if any. */
+export function returnLeg(legs: Located[], homeCC: string): Located | null {
+  return legs.find((l) => l.dep_country && l.dep_country !== homeCC && l.arr_country === homeCC) ?? null;
+}
+
+/** Every place the traveler is in, with the days they're there. */
+export function stopsFor(trip: TripPlace | null, legs: Located[], home: { city: string; place: Place } | null, homeCC: string | null): LiveStop[] {
+  const out: (LiveStop | null)[] = [];
+  if (trip?.country_code) {
+    out.push({
+      role: "destination", city: trip.destination_name, region: regionOf(trip.formatted_address), country_code: trip.country_code,
+      lat: trip.latitude, lng: trip.longitude, start: trip.open_start ? trip.end_date : trip.start_date, end: trip.end_date,
+    });
+  }
+  if (legs[0]) out.push(stopAt("departure", legs[0].dep_city ?? legs[0].dep_iata, legs[0].dep_place, legs[0].dep_date, legs[0].dep_date));
+  for (let i = 0; i + 1 < legs.length; i++) {
+    const a = legs[i], b = legs[i + 1];
+    const gapH = (Date.parse(b.sched_dep_utc ?? "") - Date.parse(a.sched_arr_utc ?? "")) / 3_600_000;
+    if (a.arr_iata === b.dep_iata && gapH >= LONG_LAYOVER_HOURS && gapH < 72) {
+      out.push(stopAt("connection", a.arr_city ?? a.arr_iata, a.arr_place, arrDate(a), b.dep_date));
+    }
+  }
+  const ret = homeCC ? returnLeg(legs, homeCC) : null;
+  if (ret) {
+    const d = arrDate(ret);
+    out.push(stopAt("port_of_entry", ret.arr_city ?? ret.arr_iata, ret.arr_place, d, addDays(d, COMING_HOME_DAYS)));
+    if (home && ret.arr_place && km(home.place.lat, home.place.lng, ret.arr_place.lat, ret.arr_place.lng) > 50) {
+      out.push(stopAt("home", home.city.split(",")[0], home.place, d, addDays(d, COMING_HOME_DAYS)));
+    }
+  }
+  // One search per place and window.
+  const seen = new Set<string>();
+  return out.filter((s): s is LiveStop => {
+    if (!s) return false;
+    const k = `${s.city.toLowerCase()}|${s.start}|${s.end}`;
+    return !seen.has(k) && !!seen.add(k);
+  });
+}
+
+/**
+ * Ground for one stop: scheduled sources (verified civic rules, US State Dept
+ * guidance naming the place) + the live layer. Fails only if the live layer
+ * does (scheduled sources are best-effort on top).
+ */
+export async function groundForStop(db: Db, stop: LiveStop, opts: { maxAgeHours?: number; scheduled?: boolean } = {}): Promise<LiveResult> {
+  const [live, sched] = await Promise.all([
+    liveGround(db, stop, opts),
+    opts.scheduled === false ? null : onTheGround(db, {
+      country_code: stop.country_code, start_date: stop.start, end_date: stop.end, places: [stop.city, stop.region ?? ""].filter(Boolean),
+    }).catch((e) => (console.error("[ground] scheduled sources failed", stop.city, String(e).slice(0, 120)), null)),
+  ]);
+  if (!live.ok) return live;
+  const scheduled: LiveItem[] = (sched?.items ?? []).filter((g) => g.dot).map((g) => {
+    const start = g.start_date ?? stop.start, end = g.end_date ?? stop.end;
+    const category = g.kind === "safety" ? "safety" as const : "civic_rule" as const;
+    return {
+      key: liveKey(category, g.headline, start), category, event: g.headline, effect: g.short, scope: "area", area: null,
+      start_date: start, end_date: end, official: true, major: category === "safety", source_name: g.source_name,
+      sources: [{ url: g.source_url, title: null }], line: `${g.headline}, ${g.when} (${g.source_name}).`,
+    };
+  });
+  return { ...live, items: [...scheduled, ...live.items] };
+}
+
+/** Items worth telling this traveler about at this stop: major ones everywhere, the rest only at the destination. */
+export function surfaced(stop: LiveStop, items: LiveItem[]): LiveItem[] {
+  return items.filter((i) => i.major || stop.role === "destination");
+}
+
+export type ComingHomeLine = { text: string; key: string; qualifies: boolean };
+export type ComingHome = {
+  port_iata: string; port_city: string; flight: string; dep_date: string; dep_utc: string | null; lines: ComingHomeLine[];
+  /** Cities whose Ground check ran (port of entry, home). */
+  checked: string[];
+  /** True only if every Ground check ran: required before saying "nothing unusual". */
+  complete: boolean;
+};
+
+const withTimeout = <T>(p: Promise<T>, ms: number, fallback: T) =>
+  Promise.race([p.catch(() => fallback), new Promise<T>((res) => setTimeout(() => res(fallback), ms))]);
+
+/** The coming-home check for a trip's return to the US. Null when there's no flight home from abroad. */
+export async function comingHome(db: Db, a: {
+  ctx: ToolContext;
+  legs: StopLeg[];
+  usCitizen: boolean;
+  programs: Programs;
+  home: { city: string; place: Place } | null;
+  timeoutMs?: number;
+  maxAgeHours?: number;
+}): Promise<ComingHome | null> {
+  const legs = await locateLegs(a.ctx, a.legs);
+  const ret = returnLeg(legs, "US");
+  if (!ret) return null;
+  const stops = stopsFor(null, legs, a.home, "US").filter((s) => s.role === "port_of_entry" || s.role === "home");
+  const port = ret.arr_city ?? ret.arr_iata;
+  const ms = a.timeoutMs ?? 45_000;
+
+  const [customs, ...live] = await Promise.all([
+    customsLine(db, {
+      arr_iata: ret.arr_iata, arr_city: ret.arr_city, arr_terminal: ret.arr_terminal, arr_local: ret.sched_arr_local,
+      usCitizen: a.usCitizen, programs: a.programs,
+    }).catch(() => null),
+    ...stops.map((s) => withTimeout(groundForStop(db, s, { maxAgeHours: a.maxAgeHours }), ms, { ok: false as const, error: "timeout" })),
+  ]);
+
+  const lines: ComingHomeLine[] = [];
+  const keys = new Set<string>();
+  const checked: string[] = [];
+  let complete = stops.length > 0;
+  stops.forEach((s, i) => {
+    const r = live[i];
+    if (!r.ok) {
+      complete = false;
+      return console.error("[coming-home] ground unavailable", s.city, r.error);
+    }
+    checked.push(s.city);
+    for (const it of surfaced(s, r.items)) {
+      if (keys.has(it.key)) continue;
+      keys.add(it.key);
+      lines.push({ text: s.role === "home" ? `Back home in ${s.city}: ${it.line}` : it.line, key: it.key, qualifies: true });
+    }
+  });
+
+  // Onward domestic flight from the port of entry.
+  const i = legs.indexOf(ret);
+  const next = legs[i + 1];
+  if (next && next.dep_iata === ret.arr_iata) {
+    const gap = Math.round((Date.parse(next.sched_dep_utc ?? "") - Date.parse(ret.sched_arr_utc ?? "")) / 60_000);
+    if (Number.isFinite(gap) && gap > 0 && gap < TIGHT_CONNECTION_MIN) {
+      lines.push({
+        text: `You have ${hm(gap)} in ${port} to make ${next.flight_number} to ${next.arr_city ?? next.arr_iata}. After customs, bags usually need re-checking and you go through security again.`,
+        key: `connection:${next.flight_number}:${next.dep_date}`, qualifies: true,
+      });
+    }
+  }
+  if (customs) lines.push({ text: customs, key: `customs:${ret.flight_number}:${ret.dep_date}`, qualifies: false });
+  return { port_iata: ret.arr_iata, port_city: port, flight: ret.flight_number, dep_date: ret.dep_date, dep_utc: ret.sched_dep_utc, lines, checked, complete };
+}
+
+/** The traveler's home city as a place, from the profile. */
+export async function homePlace(ctx: ToolContext, homeCity: string | null): Promise<{ city: string; place: Place } | null> {
+  if (!homeCity) return null;
+  const place = await resolvePlace(ctx, homeCity).catch(() => null);
+  return place ? { city: homeCity, place } : null;
+}
