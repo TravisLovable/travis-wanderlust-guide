@@ -30,7 +30,7 @@ export const LONG_LAYOVER_HOURS = 6;
 /** Coming home covers the landing day and this many days after. */
 export const COMING_HOME_DAYS = 2;
 /** A domestic connection after customs shorter than this is "tight". */
-export const TIGHT_CONNECTION_MIN = 120;
+export const TIGHT_CONNECTION_MIN = 50;
 
 export type StopLeg = {
   flight_number: string;
@@ -164,7 +164,13 @@ export function surfaced(stop: LiveStop, items: LiveItem[]): LiveItem[] {
 }
 
 export type ComingHomeLine = { text: string; key: string; qualifies: boolean };
-export type ComingHome = { port_iata: string; port_city: string; flight: string; dep_date: string; dep_utc: string | null; lines: ComingHomeLine[] };
+export type ComingHome = {
+  port_iata: string; port_city: string; flight: string; dep_date: string; dep_utc: string | null; lines: ComingHomeLine[];
+  /** Cities whose Ground check ran (port of entry, home). */
+  checked: string[];
+  /** True only if every Ground check ran: required before saying "nothing unusual". */
+  complete: boolean;
+};
 
 const withTimeout = <T>(p: Promise<T>, ms: number, fallback: T) =>
   Promise.race([p.catch(() => fallback), new Promise<T>((res) => setTimeout(() => res(fallback), ms))]);
@@ -196,9 +202,15 @@ export async function comingHome(db: Db, a: {
 
   const lines: ComingHomeLine[] = [];
   const keys = new Set<string>();
+  const checked: string[] = [];
+  let complete = stops.length > 0;
   stops.forEach((s, i) => {
     const r = live[i];
-    if (!r.ok) return console.error("[coming-home] ground unavailable", s.city, r.error);
+    if (!r.ok) {
+      complete = false;
+      return console.error("[coming-home] ground unavailable", s.city, r.error);
+    }
+    checked.push(s.city);
     for (const it of surfaced(s, r.items)) {
       if (keys.has(it.key)) continue;
       keys.add(it.key);
@@ -219,7 +231,7 @@ export async function comingHome(db: Db, a: {
     }
   }
   if (customs) lines.push({ text: customs, key: `customs:${ret.flight_number}:${ret.dep_date}`, qualifies: false });
-  return { port_iata: ret.arr_iata, port_city: port, flight: ret.flight_number, dep_date: ret.dep_date, dep_utc: ret.sched_dep_utc, lines };
+  return { port_iata: ret.arr_iata, port_city: port, flight: ret.flight_number, dep_date: ret.dep_date, dep_utc: ret.sched_dep_utc, lines, checked, complete };
 }
 
 /** The traveler's home city as a place, from the profile. */

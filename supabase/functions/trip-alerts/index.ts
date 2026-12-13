@@ -10,8 +10,9 @@
 //      long connections, port of entry, home); new items are queued unless
 //      the traveler was already told by text (trips.seen_items).
 //      Coming home: 24–48 h before a return flight to the US, one check of the
-//      port of entry, the home city and the onward connection; queued only if
-//      something qualifies.
+//      port of entry, the home city and the onward connection. Queued if
+//      something new qualifies, or as an "all clear" ("nothing unusual in …")
+//      when nothing qualifies and every check ran.
 //   2. Deliver: queued alerts go out within 9 am–8 pm in the traveler's home
 //      time zone, at most 2 per trip per local day unless urgent.
 //      ALERTS_MODE != "live" (the default) only RECORDS them; nothing is sent.
@@ -158,11 +159,27 @@ async function checkComingHome(
     ctx, legs: located, usCitizen: /^(us|usa|united states)/i.test(u.passport_country ?? ""),
     programs: (u.travel_programs ?? {}) as Programs, home: await homePlace(ctx, u.home_city), maxAgeHours: 6,
   });
-  const fresh = (cm?.lines ?? []).filter((l) => l.qualifies && !seen[l.key]);
-  if (!cm || !fresh.length) return { change: null };
+  if (!cm) return { change: null };
   const day = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" })
     .format(new Date(cm.dep_date + "T12:00:00Z"));
   const customs = cm.lines.find((l) => !l.qualifies)?.text;
+  const qualifying = cm.lines.filter((l) => l.qualifies);
+  const fresh = qualifying.filter((l) => !seen[l.key]);
+  // All clear: nothing qualifies anywhere, and every check actually ran.
+  if (!qualifying.length) {
+    if (!cm.complete) return { change: null };
+    const where = cm.checked.length > 1 ? `${cm.checked.slice(0, -1).join(", ")} or ${cm.checked[cm.checked.length - 1]}` : cm.checked[0];
+    let body = `Coming home ${day} on ${cm.flight}: nothing unusual in ${where}.`;
+    if (customs && `${body} ${customs}`.length <= MAX_CHARS) body = `${body} ${customs}`;
+    return {
+      change: {
+        key: `coming_home_clear:${cm.flight}:${cm.dep_date}`, kind: "coming_home_clear", urgent: false, resolution: false, body,
+        detail: { port: cm.port_iata, checked: cm.checked, lines: cm.lines },
+      },
+    };
+  }
+  // Something qualifies but they've been told all of it already: no text.
+  if (!fresh.length) return { change: null };
   // Fit 320: drop the customs line first, then extra items.
   let lines = [...fresh.map((l) => l.text), ...(customs ? [customs] : [])];
   let body = `Coming home ${day} on ${cm.flight}: ${lines.join(" ")}`;
