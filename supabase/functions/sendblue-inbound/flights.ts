@@ -3,13 +3,14 @@
 
 import {
   confirmText, isNo, isWrong, isYes, type LegProblem, parseDate, parseTypedFlights, type Plan, planTrip, readFlightImage,
-  savedLine, savedText, type TripLite, type VerifiedLeg, verifyLegs, type WantedLeg,
+  savedLine, savedText, SHOWN_INSIGHTS, type TripLite, type VerifiedLeg, verifyLegs, type WantedLeg,
 } from "../_shared/flightIntake.ts";
 import { dateRangeLabel, listWatchedTrips, saveTrip, type TripRow } from "../_shared/trips.ts";
 import { entry, type Place, resolvePlace, type ToolContext } from "../_shared/tripTools.ts";
 import { buildBrief } from "../_shared/briefInsights.ts";
 import { customsLine, type Programs } from "../_shared/customs.ts";
-import { comingHome, groundForStop, homePlace, LONG_LAYOVER_HOURS, locateLegs, surfaced } from "../_shared/comingHome.ts";
+import { comingHome, groundForStop, homePlace, LONG_LAYOVER_HOURS, locateLegs, planLeg, returnLeg, surfaced } from "../_shared/comingHome.ts";
+import { planB } from "../_shared/planB.ts";
 import type { LiveStop } from "../_shared/groundLive.ts";
 import { atCutoff, cutoffWithDate, EXPIRY_RE, formatExpiry, needPhrase, parseValidity, passportOk, validUntil } from "../_shared/passportRules.ts";
 
@@ -27,7 +28,8 @@ export async function homeCountry(u: User): Promise<string | null> {
 
 const hm = (ms: number) => `${Math.floor(ms / 3600_000)}h ${Math.round((ms % 3600_000) / 60_000)}m`;
 
-export type Insight = { text: string; key?: string };
+/** links: plan B status links, sent as a second short bubble. */
+export type Insight = { text: string; key?: string; links?: string };
 const timeout = <T>(p: Promise<T>, ms: number, v: T) => Promise.race([p.catch(() => v), new Promise<T>((r) => setTimeout(() => r(v), ms))]);
 
 /**
@@ -73,6 +75,17 @@ export async function insightsDetailed(db: Db, u: User, legs: VerifiedLeg[], pla
   const programs = (me?.travel_programs ?? {}) as Programs;
   const located = await locateLegs(ctx, legs);
 
+  // Tight connections: plan B ("just in case" next flights). The connection
+  // after the flight home into the US is covered by coming home below.
+  const ret = home === "US" ? returnLeg(located, "US") : null;
+  const plans = await Promise.all(located.slice(0, -1).map((a, i) => {
+    const b = located[i + 1];
+    if (a.arr_iata !== b.dep_iata || a === ret) return null;
+    return planB(db, planLeg(a), planLeg(b), { usCitizen: usPassport, connCity: a.arr_city ?? a.arr_iata, destCity: b.arr_city ?? b.arr_iata })
+      .catch((e) => (console.error("[flights] plan b", String(e).slice(0, 160)), null));
+  }));
+  for (const p of plans) if (p) out.push({ text: p.text, key: p.key, links: p.links || undefined });
+
   // Landing day in each city they arrive in abroad (and long layovers): Ground items for that day.
   const arrivals: LiveStop[] = [];
   located.forEach((l, i) => {
@@ -102,7 +115,7 @@ export async function insightsDetailed(db: Db, u: User, legs: VerifiedLeg[], pla
 
   if (cm) {
     const q = cm.lines.filter((l) => l.qualifies && !keys.has(l.key));
-    out.push(...q.map((l) => ({ text: l.text, key: l.key })));
+    out.push(...q.map((l) => ({ text: l.text, key: l.key, links: l.links })));
     out.push(...cm.lines.filter((l) => !l.qualifies).map((l) => ({ text: l.text })));
     return out.slice(0, q.length ? 3 : 2);
   }
@@ -277,10 +290,18 @@ async function readAndConfirm(
     await markSeen(db, saved.trip.id, detailed.flatMap((i) => (i.key ? [i.key] : [])));
     const items = saved.created && saved.row ? await tripItems(db, user, { ...saved.row, ...saved.trip }, insights) : [];
     await reply(savedText(legs, problems, insights, savedLine(saved.trip, saved.created), items), "flight_intake", tools);
+    await sendLinks(detailed, reply);
     return;
   }
   if (legs.length) await db.from("flight_intake_pending").insert({ user_id: user.id, legs, plan, source });
   await reply(confirmText(legs, problems, plan, insights), "flight_intake", tools);
+  await sendLinks(detailed, reply);
+}
+
+/** Plan B status links, as a second short bubble, for the insights the reply showed. */
+async function sendLinks(detailed: Insight[], reply: Reply) {
+  const links = detailed.slice(0, SHOWN_INSIGHTS).map((i) => i.links).filter(Boolean).join("\n");
+  if (links) await reply(links, "flight_intake_links");
 }
 
 /** "wrong" after an automatic save: take the flights off, ask which trip. */

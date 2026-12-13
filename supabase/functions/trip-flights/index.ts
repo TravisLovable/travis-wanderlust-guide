@@ -13,7 +13,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.54.0";
 import { adbChannel, AdbError, flightStatus, type AdbFlight } from "../_shared/aerodatabox.ts";
 import { hashPnr, julianToDate, parseBcbp } from "../_shared/bcbp.ts";
 import { adminClient, sendblueGetMessage } from "../_shared/sendblue.ts";
-import { confirmText, parseTypedFlights, planTrip, readFlightBytes, readFlightImage, savedLine, savedText, type TripLite, verifyLegs } from "../_shared/flightIntake.ts";
+import { confirmText, parseTypedFlights, planTrip, readFlightBytes, readFlightImage, savedLine, savedText, SHOWN_INSIGHTS, type TripLite, verifyLegs } from "../_shared/flightIntake.ts";
 import { homeCountry, insightsDetailed, insightsFor } from "../sendblue-inbound/flights.ts";
 import { listWatchedTrips } from "../_shared/trips.ts";
 
@@ -135,6 +135,8 @@ Deno.serve(async (req) => {
       return json({
         home_city: u.home_city, plan, insights, ms: Date.now() - t0, ground_checks: checks,
         reply: ok.length && preview ? savedText(ok, problems, insights.map((i) => i.text), preview) : confirmText(ok, problems, plan, insights.map((i) => i.text)),
+        // Second bubble (plan B status links), as the intake reply sends it.
+        links: insights.slice(0, SHOWN_INSIGHTS).map((i) => i.links).filter(Boolean).join("\n") || null,
       });
     } catch (e) {
       return json({ error: String((e as Error).message ?? e).slice(0, 300) }, 502);

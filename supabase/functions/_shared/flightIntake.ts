@@ -370,7 +370,7 @@ export function confirmText(legs: VerifiedLeg[], problems: LegProblem[], plan: P
   const lines = [legs.length > 1 ? "Here's what I read:" : "Got it:", ...legs.map(legLine)];
   if (problems.length) lines.push(...problems.map(problemLine));
   if (!legs.length) return lines.slice(1).join("\n") + "\nSend the flight number and date, like DL1234 Dec 15.";
-  lines.push(...insights.slice(0, 2));
+  lines.push(...insights.slice(0, SHOWN_INSIGHTS));
   lines.push(watchLine(legs));
   if (plan?.kind === "existing") {
     lines.push(`Add ${legs.length > 1 ? "these" : "this"} to your ${plan.trip.destination_name} trip (${range(plan.trip.start_date, plan.trip.end_date)})? Reply YES, or tell me what's wrong.`);
@@ -408,9 +408,12 @@ export function savedLine(trip: TripDates, created: boolean): string {
  * watching, where it went, then (new trips only) the trip's top 1–2 items,
  * since the traveler hasn't seen this trip in the app.
  */
+/** Insights shown in an intake reply (2, or 3 when coming home qualifies). */
+export const SHOWN_INSIGHTS = 3;
+
 export function savedText(legs: VerifiedLeg[], problems: LegProblem[], insights: string[], saved: string, items: string[] = []): string {
   const lines = [legs.length > 1 ? "Here's what I read:" : "Got it:", ...legs.map(legLine), ...problems.map(problemLine)];
-  lines.push(...insights.slice(0, 2), watchLine(legs), saved, ...items.slice(0, 2));
+  lines.push(...insights.slice(0, SHOWN_INSIGHTS), watchLine(legs), saved, ...items.slice(0, 2));
   return lines.join("\n");
 }
 
