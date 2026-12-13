@@ -139,7 +139,7 @@ const READ_TOOL: Anthropic.Tool = {
   },
 };
 
-const READ_PROMPT = `This is a photo, screenshot or PDF a traveler texted to a travel assistant. If it shows a flight booking confirmation, itinerary or boarding pass, report every flight on it with report_flights: flight number, departure date, and airport codes when printed. Copy only what is printed. Skip any flight whose number or date you can't read clearly. Never report names, seats, ticket numbers or prices. If it isn't a flight document, report document "other" with no flights.`;
+const READ_PROMPT = `This is a photo, screenshot or PDF a traveler texted to a travel assistant. If it shows flight details of any kind (a booking confirmation, itinerary, boarding pass, airline app, email or message), report every flight on it with report_flights: flight number, departure date, and airport codes when printed. Copy only what is printed. Skip any flight whose number or date you can't read clearly. Never report names, seats, ticket numbers or prices. Use document "other" for anything that isn't a confirmation or boarding pass, and still report any flights it shows. With no flights shown, report no flights.`;
 
 /**
  * Read flights from a texted photo/file. Fetched into memory only. Never
@@ -196,7 +196,9 @@ export async function readFlightBytes(buf: Uint8Array, type: string, today = new
   const pnr = String(out.booking_reference ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   const group = pnr.length >= 5 && pnr.length <= 8 ? await hashPnr(pnr, Deno.env.get("SYNC_SECRET") ?? "travis") : null;
   diag.vision = { document: String(out.document ?? "none"), flights: legs.length, stop_reason: res.stop_reason ?? null };
-  return { legs: kind === "other" ? [] : legs, group, kind, diag };
+  // Keep any flight read, whatever the picture is (an airline app, an email, a
+  // text): every leg is checked against flight data before anything is saved.
+  return { legs, group, kind, diag };
 }
 
 // ----------------------------------------------------------- verification
