@@ -99,18 +99,6 @@ export async function sendblueSetOptOut(number: string, optedOut: boolean): Prom
 }
 
 /**
- * Mark a 1:1 conversation read (POST /api/mark-read; docs.sendblue.com,
- * checked 2026-12-13). Both fields required; works on any service, but the
- * sender only sees "Read" where their service supports it. Best effort.
- */
-export async function sendblueMarkRead(number: string, fromNumber: string | null): Promise<boolean> {
-  const from = fromNumber || Deno.env.get("SENDBLUE_FROM_NUMBER");
-  const r = await sbPost("/api/mark-read", { number, from_number: from });
-  if (!r.ok) console.warn("[sendblue] mark-read failed", r.status, r.body.slice(0, 160));
-  return r.ok;
-}
-
-/**
  * Typing bubble (POST /api/send-typing-indicator; docs.sendblue.com, checked
  * 2026-12-13). iMessage 1:1 only, needs an existing conversation, best effort.
  * It shows for max_duration_ms (default 60 s, max 300 s) or until state "stop"
