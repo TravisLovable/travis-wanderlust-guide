@@ -68,6 +68,9 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
     return () => clearTimeout(id);
   }, [resendIn]);
 
+  const PHONE_BLOCKED_MSG =
+    'This number belongs to an account that signs in with email. Sign in with your email instead.';
+
   const requestOtp = () =>
     channel === 'email'
       ? supabase.auth.signInWithOtp({ email: email.trim() })
@@ -77,6 +80,17 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
     if (channel === 'email' ? !emailValid : !phoneValid) return;
     setIsSending(true);
     try {
+      // A number on an email-login profile can't start a phone login: onboarding
+      // numbers aren't verified, and a second profile on the same number would
+      // stop Travis recognising its texts.
+      if (channel === 'phone') {
+        const { data: blocked } = await supabase.rpc('phone_signin_blocked', { p_phone: phoneE164 });
+        if (blocked) {
+          toast({ title: "Use email to sign in", description: PHONE_BLOCKED_MSG, variant: 'destructive' });
+          setIsSending(false);
+          return;
+        }
+      }
       // Email: no emailRedirectTo — the message carries a {{ .Token }} code, not a
       // link. Phone: Supabase relays to Twilio Verify, which sends the SMS.
       const { error } = await requestOtp();
