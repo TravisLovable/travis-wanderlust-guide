@@ -24,17 +24,29 @@ ALTER TABLE public.cbp_wait_stats ENABLE ROW LEVEL SECURITY;
 -- Travel programs (Global Entry, TSA PreCheck, CLEAR, NEXUS) with optional
 -- expiry month. Key present = has the program. No member numbers.
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS travel_programs jsonb NOT NULL DEFAULT '{}'::jsonb;
-ALTER TABLE public.users DROP CONSTRAINT IF EXISTS users_travel_programs_shape;
-ALTER TABLE public.users ADD CONSTRAINT users_travel_programs_shape CHECK (
-  jsonb_typeof(travel_programs) = 'object'
-  AND NOT EXISTS (
-    SELECT 1 FROM jsonb_each(travel_programs) e
+-- Shape rule lives in a function: Postgres doesn't allow subqueries directly
+-- in a CHECK. Only known programs, each an object with at most "expires"
+-- (null or YYYY-MM) — so nothing else, like a member number, can be stored.
+CREATE OR REPLACE FUNCTION public.valid_travel_programs(v jsonb)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $fn$
+  SELECT CASE WHEN jsonb_typeof(v) <> 'object' THEN false ELSE NOT EXISTS (
+    SELECT 1 FROM jsonb_each(v) e
     WHERE e.key NOT IN ('global_entry', 'precheck', 'clear', 'nexus')
-       OR jsonb_typeof(e.value) <> 'object'
-       OR (e.value ? 'expires' AND jsonb_typeof(e.value->'expires') <> 'null'
-           AND (e.value->>'expires') !~ '^\d{4}-(0[1-9]|1[0-2])$')
-  )
-);
+       OR CASE WHEN jsonb_typeof(e.value) <> 'object' THEN true
+               ELSE (e.value - 'expires') <> '{}'::jsonb
+                 OR (e.value ? 'expires' AND jsonb_typeof(e.value->'expires') <> 'null'
+                     AND (jsonb_typeof(e.value->'expires') <> 'string'
+                          OR (e.value->>'expires') !~ '^\d{4}-(0[1-9]|1[0-2])$'))
+          END
+  ) END;
+$fn$;
+ALTER TABLE public.users DROP CONSTRAINT IF EXISTS users_travel_programs_shape;
+ALTER TABLE public.users ADD CONSTRAINT users_travel_programs_shape
+  CHECK (public.valid_travel_programs(travel_programs));
 COMMENT ON COLUMN public.users.travel_programs IS
   'Trusted traveler programs: {"global_entry":{"expires":"2028-03"},"precheck":{"expires":null},...}. No member numbers.';
 
