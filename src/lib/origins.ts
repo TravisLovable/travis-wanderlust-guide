@@ -40,6 +40,12 @@ export function originLabel(origin: string | null | undefined): string | null {
   return city.length > 16 ? city.slice(0, 15) + "…" : city;
 }
 
+/** Header chip label; "≈ Atlanta" when it's only an IP guess. */
+export function originChip(origin: string | null | undefined, source?: string | null): string | null {
+  const l = originLabel(origin);
+  return l && source === "ip" ? `≈ ${l}` : l;
+}
+
 /** Passport country → ISO code ("United Kingdom" → "GB"), never a sliced name. */
 export function passportLabel(passport: string | null | undefined): string {
   return toCountryCode(passport || "United States") ?? (passport || "US");

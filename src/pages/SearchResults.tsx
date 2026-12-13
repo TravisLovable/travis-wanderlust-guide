@@ -4,7 +4,7 @@ import ResultsPage from '@/components/ResultsPage';
 import { Resolve } from '@/components/travis/Resolve';
 import { SelectedPlace } from '@/hooks/useGooglePlaces';
 import { useTravelContext } from '@/contexts/TravelContext';
-import { originLabel, originLatLng, passportLabel } from '@/lib/origins';
+import { originChip, originLatLng, passportLabel } from '@/lib/origins';
 
 const SearchResults = () => {
     const navigate = useNavigate();
@@ -93,8 +93,10 @@ const SearchResults = () => {
                 destination={placeDetails.name}
                 destLatLng={[placeDetails.latitude, placeDetails.longitude]}
                 destCode={destCode}
-                originCode={originLabel(travel.origin) ?? undefined}
-                originLatLng={originLatLng(travel.origin, travel.ipDetectedCountry)}
+                originCode={originChip(travel.origin, travel.location?.source) ?? undefined}
+                originLatLng={travel.location?.lat != null && travel.location?.lng != null
+                  ? [travel.location.lat, travel.location.lng]
+                  : originLatLng(travel.origin, travel.ipDetectedCountry)}
                 checkin={dates.checkin}
                 checkout={dates.checkout}
                 passport={passportShort}

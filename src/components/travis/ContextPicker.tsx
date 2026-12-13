@@ -1,4 +1,3 @@
-import { ORIGINS } from "@/lib/origins";
 import * as React from "react";
 import {
   Dialog,
@@ -15,6 +14,8 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { savePassportExpiry } from "@/lib/passportExpiry";
 import { PassportExpiryEditor } from "./PassportExpiryField";
+import { useTravelContext } from "@/contexts/TravelContext";
+import { useGooglePlaces } from "@/hooks/useGooglePlaces";
 
 /**
  * Country list seed. This is a representative subset — extend or replace
@@ -117,25 +118,16 @@ function ContextPickerBody({
   const lower = query.trim().toLowerCase();
   const { user, userProfile, updateProfile } = useAuth();
 
-  const items =
-    tab === "passport"
-      ? COUNTRIES.filter(
-          (c) =>
-            !lower ||
-            c.name.toLowerCase().includes(lower) ||
-            c.code.toLowerCase().includes(lower) ||
-            c.region.toLowerCase().includes(lower),
-        )
-      : ORIGINS.filter(
-          (o) =>
-            !lower ||
-            o.name.toLowerCase().includes(lower) ||
-            o.code.toLowerCase().includes(lower),
-        );
+  const items = COUNTRIES.filter(
+    (c) =>
+      !lower ||
+      c.name.toLowerCase().includes(lower) ||
+      c.code.toLowerCase().includes(lower) ||
+      c.region.toLowerCase().includes(lower),
+  );
 
   const onPick = (name: string) => {
-    if (tab === "passport") setPassport(name);
-    else setOrigin(name);
+    setPassport(name);
     onOpenChange(false);
   };
 
@@ -163,7 +155,7 @@ function ContextPickerBody({
               color: tab === k ? "var(--ink)" : "var(--ink-3)",
             }}
           >
-            {k === "passport" ? "Passport" : "Home"}
+            {k === "passport" ? "Passport" : "Location"}
           </button>
         ))}
       </div>
@@ -186,6 +178,10 @@ function ContextPickerBody({
         </div>
       )}
 
+      {tab === "origin" ? (
+        <LocationPanel onDone={() => onOpenChange(false)} />
+      ) : (
+      <>
       <div
         className="flex items-center gap-2 border border-travis-hair px-3 mb-3"
         style={{ borderRadius: 6, background: "var(--bg-inset)" }}
@@ -194,7 +190,7 @@ function ContextPickerBody({
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={tab === "passport" ? "Search country" : "Search city"}
+          placeholder="Search country"
           className="bg-transparent border-0 outline-none flex-1 font-travis"
           style={{
             color: "var(--ink)",
@@ -210,9 +206,8 @@ function ContextPickerBody({
       >
         {items.map((item) => {
           const isSelected =
-            (tab === "passport" && passport === item.name) ||
-            (tab === "origin" && origin === item.name);
-          const isCountry = "region" in item;
+            passport === item.name;
+          const isCountry = true;
           return (
             <li key={item.code}>
               <button
@@ -276,6 +271,104 @@ function ContextPickerBody({
           </li>
         )}
       </ul>
+      </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Current location: where the traveler is now. Device location first; IP is
+ * only a labeled fallback. Any city worldwide via Places (same as destination
+ * search). Separate from the home city in Profile.
+ */
+function LocationPanel({ onDone }: { onDone: () => void }) {
+  const { location, setLocationFromPlace, locateDevice } = useTravelContext();
+  const [query, setQuery] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [note, setNote] = React.useState<string | null>(null);
+  const { suggestions, isLoading, getPlaceDetails } = useGooglePlaces(query, query.trim().length >= 2, "city");
+
+  const source =
+    location?.source === "device" ? "From your device"
+    : location?.source === "manual" ? "Set by you"
+    : location?.source === "ip" ? "Approximate, from your network"
+    : null;
+
+  const useDevice = async () => {
+    setBusy(true);
+    setNote(null);
+    const r = await locateDevice();
+    setBusy(false);
+    if (r.ok === true) return onDone();
+    setNote(r.reason === "denied"
+      ? "Location access is off for Travis. Turn it on in Settings, or search for your city below."
+      : "Couldn't get your location. Search for your city below.");
+  };
+
+  const pick = async (placeId: string) => {
+    const p = await getPlaceDetails(placeId);
+    if (!p) return setNote("Couldn't load that city. Try again.");
+    setLocationFromPlace(p);
+    onDone();
+  };
+
+  return (
+    <div>
+      <div className="font-travis" style={{ fontSize: 14, color: "var(--ink)", marginBottom: 2 }}>
+        {location?.label || "Not set"}
+      </div>
+      {source && (
+        <div className="font-travis" style={{ fontSize: 12, color: location?.source === "ip" ? "var(--signal-warn)" : "var(--ink-3)", marginBottom: 12 }}>
+          {source}
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={useDevice}
+        disabled={busy}
+        className="w-full cursor-pointer font-travis"
+        style={{
+          background: "transparent", border: "1px solid var(--hair-strong)", color: "var(--ink)",
+          padding: "12px 14px", fontSize: 14, borderRadius: 6, marginBottom: 12, opacity: busy ? 0.6 : 1,
+        }}
+      >
+        {busy ? "Finding you…" : "Use my current location"}
+      </button>
+      {note && <div className="font-travis" style={{ fontSize: 12, color: "var(--signal-warn)", marginBottom: 10 }}>{note}</div>}
+      <div className="flex items-center gap-2 border border-travis-hair px-3 mb-3" style={{ borderRadius: 6, background: "var(--bg-inset)" }}>
+        <SearchIcon style={{ color: "var(--ink-3)" }} />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search any city"
+          className="bg-transparent border-0 outline-none flex-1 font-travis"
+          style={{ color: "var(--ink)", padding: "10px 0", fontSize: 14 }}
+        />
+      </div>
+      <ul className="space-y-0.5 max-h-[300px] overflow-auto pr-1" role="listbox">
+        {suggestions.map((s) => (
+          <li key={s.place_id}>
+            <button
+              type="button"
+              role="option"
+              aria-selected={false}
+              onClick={() => pick(s.place_id)}
+              className="w-full cursor-pointer border-0 bg-transparent text-left"
+              style={{ padding: "10px 12px", borderRadius: 4 }}
+            >
+              <div className="font-travis" style={{ fontSize: 14, color: "var(--ink)" }}>{s.structured_formatting.main_text}</div>
+              <div className="font-travis" style={{ fontSize: 12, color: "var(--ink-3)" }}>{s.structured_formatting.secondary_text}</div>
+            </button>
+          </li>
+        ))}
+        {query.trim().length >= 2 && !isLoading && suggestions.length === 0 && (
+          <li className="font-travis text-center" style={{ padding: 20, color: "var(--ink-4)", fontSize: 13 }}>No matches.</li>
+        )}
+      </ul>
+      <div className="font-travis" style={{ fontSize: 12, color: "var(--ink-4)", marginTop: 10 }}>
+        This is where you are now. Your home city, used when you come home, is in Profile.
+      </div>
     </div>
   );
 }
