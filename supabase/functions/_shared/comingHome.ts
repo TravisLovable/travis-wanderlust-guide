@@ -18,7 +18,8 @@
 // Only 2–4 "qualify" (worth a text on their own); the customs line rides along.
 
 import { customsLine, type Programs } from "./customs.ts";
-import { liveGround, type LiveItem, type LiveStop } from "./groundLive.ts";
+import { liveGround, type LiveItem, liveKey, type LiveResult, type LiveStop } from "./groundLive.ts";
+import { onTheGround } from "./onTheGround.ts";
 import { type Place, resolvePlace, type ToolContext } from "./tripTools.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -132,6 +133,31 @@ export function stopsFor(trip: TripPlace | null, legs: Located[], home: { city: 
   });
 }
 
+/**
+ * Ground for one stop: scheduled sources (verified civic rules, US State Dept
+ * guidance naming the place) + the live layer. Fails only if the live layer
+ * does (scheduled sources are best-effort on top).
+ */
+export async function groundForStop(db: Db, stop: LiveStop, opts: { maxAgeHours?: number; scheduled?: boolean } = {}): Promise<LiveResult> {
+  const [live, sched] = await Promise.all([
+    liveGround(db, stop, opts),
+    opts.scheduled === false ? null : onTheGround(db, {
+      country_code: stop.country_code, start_date: stop.start, end_date: stop.end, places: [stop.city, stop.region ?? ""].filter(Boolean),
+    }).catch((e) => (console.error("[ground] scheduled sources failed", stop.city, String(e).slice(0, 120)), null)),
+  ]);
+  if (!live.ok) return live;
+  const scheduled: LiveItem[] = (sched?.items ?? []).filter((g) => g.dot).map((g) => {
+    const start = g.start_date ?? stop.start, end = g.end_date ?? stop.end;
+    const category = g.kind === "safety" ? "safety" as const : "civic_rule" as const;
+    return {
+      key: liveKey(category, g.headline, start), category, event: g.headline, effect: g.short, scope: "area", area: null,
+      start_date: start, end_date: end, official: true, major: category === "safety", source_name: g.source_name,
+      sources: [{ url: g.source_url, title: null }], line: `${g.headline}, ${g.when} (${g.source_name}).`,
+    };
+  });
+  return { ...live, items: [...scheduled, ...live.items] };
+}
+
 /** Items worth telling this traveler about at this stop: major ones everywhere, the rest only at the destination. */
 export function surfaced(stop: LiveStop, items: LiveItem[]): LiveItem[] {
   return items.filter((i) => i.major || stop.role === "destination");
@@ -165,7 +191,7 @@ export async function comingHome(db: Db, a: {
       arr_iata: ret.arr_iata, arr_city: ret.arr_city, arr_terminal: ret.arr_terminal, arr_local: ret.sched_arr_local,
       usCitizen: a.usCitizen, programs: a.programs,
     }).catch(() => null),
-    ...stops.map((s) => withTimeout(liveGround(db, s, { maxAgeHours: a.maxAgeHours }), ms, { ok: false as const, error: "timeout" })),
+    ...stops.map((s) => withTimeout(groundForStop(db, s, { maxAgeHours: a.maxAgeHours }), ms, { ok: false as const, error: "timeout" })),
   ]);
 
   const lines: ComingHomeLine[] = [];
