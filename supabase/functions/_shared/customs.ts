@@ -96,10 +96,14 @@ const fmtYm = (ym: string) => `${MON[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 
  * The customs line for one international arrival into the US, or null when
  * CBP has no data for that airport/hour. arrLocal = "2026-12-13 17:34-05:00".
  */
-export async function customsLine(
+/**
+ * CBP's usual wait (25th–75th percentile, minutes) for one arrival: the
+ * airport/terminal and local hour, US citizens or visitors. Null without data.
+ */
+export async function cbpWait(
   db: Db,
-  a: { arr_iata: string; arr_city: string | null; arr_terminal: string | null; arr_local: string | null; usCitizen: boolean; programs: Programs },
-): Promise<string | null> {
+  a: { arr_iata: string; arr_terminal: string | null; arr_local: string | null; usCitizen: boolean },
+): Promise<{ p25: number; p75: number; term: string | null; hour: number } | null> {
   const h = Number(a.arr_local?.slice(11, 13));
   if (!Number.isFinite(h)) return null;
   const traveler = a.usCitizen ? "us" : "non_us";
@@ -108,7 +112,16 @@ export async function customsLine(
   if (!rows.length) return null;
   const term = matchTerminal(a.arr_terminal, rows.map((r) => r.terminal).filter((t) => t !== "*"));
   const r = rows.find((x) => x.terminal === term) ?? rows.find((x) => x.terminal === "*");
+  return r ? { p25: r.p25, p75: r.p75, term, hour: h } : null;
+}
+
+export async function customsLine(
+  db: Db,
+  a: { arr_iata: string; arr_city: string | null; arr_terminal: string | null; arr_local: string | null; usCitizen: boolean; programs: Programs },
+): Promise<string | null> {
+  const r = await cbpWait(db, a);
   if (!r) return null;
+  const { term, hour: h } = r;
   const where = term ? `${a.arr_city ?? a.arr_iata}'s ${term}` : (a.arr_city ?? a.arr_iata);
   const range = r.p25 === r.p75 ? `about ${r.p25} min` : `${r.p25}–${r.p75} min`;
   const who = a.usCitizen ? "US citizens" : "visitors";

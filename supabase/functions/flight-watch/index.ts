@@ -3,11 +3,16 @@
 //   pg_cron every 10 min (x-sync-secret): poll flights that are due.
 //   AeroDataBox webhook (?token=…): live updates in the final 24 h.
 //
-// Changes are recorded in flight_events. Nothing is texted from here yet.
+// Changes are recorded in flight_events. When a delay or cancellation breaks
+// a connection on the trip, a "What this changes" alert (urgent) is queued and
+// trip-alerts is asked to deliver it right away (it applies ALERTS_MODE).
 
 import { adbRequest, flightStatus, type AdbFlight } from "../_shared/aerodatabox.ts";
 import { diffFlight, type FlightEvent, nextCheck, pickLeg, refreshColumns, type StoredFlight } from "../_shared/flightWatch.ts";
 import { adminClient } from "../_shared/sendblue.ts";
+import { locateLegs, planLeg, type StopLeg } from "../_shared/comingHome.ts";
+import { connectionBroken, requiredMin } from "../_shared/planB.ts";
+import type { ToolContext } from "../_shared/tripTools.ts";
 
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
@@ -42,6 +47,10 @@ async function record(db: Db, f: Row, events: FlightEvent[], via: "poll" | "webh
 async function apply(db: Db, f: Row, fresh: AdbFlight | null, via: "poll" | "webhook", now = Date.now()) {
   const { events, misses } = diffFlight(f, fresh);
   await record(db, f, events, via);
+  if (fresh && events.some((e) => e.material && ["delayed", "cancelled", "retimed"].includes(e.kind))) {
+    await checkConnection(db, f, fresh, events.some((e) => e.kind === "cancelled"))
+      .catch((e) => console.error("[flight-watch] connection check", f.id, String(e).slice(0, 160)));
+  }
   const updated: StoredFlight = { ...f, ...(fresh ? refreshColumns(fresh) : {}), misses };
   const next = nextCheck(updated, now, !!f.webhook_id);
   await db.from("trip_flights").update({
@@ -53,6 +62,43 @@ async function apply(db: Db, f: Row, fresh: AdbFlight | null, via: "poll" | "web
   }).eq("id", f.id);
   if (!next && f.webhook_id) await maybeUnsubscribe(db, f);
   return events.length;
+}
+
+// ------------------------------------------------------- what this changes
+
+const LEG_COLS = "id, flight_number, airline_iata, airline_name, dep_date, dep_iata, arr_iata, dep_city, arr_city, sched_dep_utc, sched_dep_local, sched_arr_utc, sched_arr_local, dep_terminal, arr_terminal";
+
+/** Does this flight's change break the connection after it? Queue "What this changes" if so. */
+async function checkConnection(db: Db, f: Row, fresh: AdbFlight, cancelled: boolean) {
+  const { data: rows } = await db.from("trip_flights").select(LEG_COLS).eq("trip_id", f.trip_id);
+  const { data: u } = await db.from("users").select("passport_country, home_city").eq("id", f.user_id).maybeSingle();
+  const ctx: ToolContext = { passport: u?.passport_country ?? null, homeCity: u?.home_city ?? null, homeTimeZone: null, placeCache: new Map() };
+  const legs = await locateLegs(ctx, (rows ?? []) as StopLeg[]);
+  const i = legs.findIndex((l) => l.flight_number === f.flight_number && l.dep_date === f.dep_date);
+  const inbound = legs[i], outbound = legs[i + 1];
+  if (!inbound || !outbound || outbound.dep_iata !== inbound.arr_iata) return;
+  const a = fresh.arrival;
+  const est = a.revisedTime ?? a.predictedTime ?? a.scheduledTime;
+  const usCitizen = /^(us|usa|united states)/i.test(u?.passport_country ?? "");
+  const required = await requiredMin(db, planLeg(inbound), planLeg(outbound), usCitizen);
+  const r = await connectionBroken(planLeg(inbound), planLeg(outbound), {
+    cancelled, newArrUtc: est?.utc ? new Date(Date.parse(est.utc.replace(" ", "T"))).toISOString() : null, newArrLocal: est?.local ?? null,
+  }, { required, connCity: inbound.arr_city ?? inbound.arr_iata, destCity: outbound.arr_city ?? outbound.arr_iata });
+  if (!r) return;
+  const { error } = await db.from("trip_alerts").insert({
+    trip_id: f.trip_id, user_id: f.user_id, change_key: r.key, kind: "connection_broken", urgent: true, resolution: false,
+    body: r.text, detail: { links: r.links || undefined, inbound: inbound.flight_number, outbound: outbound.flight_number },
+  });
+  if (error) {
+    if (!/duplicate key/i.test(error.message)) console.error("[flight-watch] queue", error.message);
+    return; // already told
+  }
+  // Deliver now (urgent texts go out any hour); trip-alerts applies ALERTS_MODE.
+  await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/trip-alerts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-sync-secret": Deno.env.get("SYNC_SECRET") ?? "" },
+    body: JSON.stringify({ skip_detect: true }),
+  }).catch((e) => console.error("[flight-watch] deliver", String(e).slice(0, 120)));
 }
 
 // ---------------------------------------------------------------- webhooks

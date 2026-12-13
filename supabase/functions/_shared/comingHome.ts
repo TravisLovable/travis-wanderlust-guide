@@ -13,13 +13,14 @@
 //      items (security events, official closure/traffic warnings, strikes,
 //      severe weather warnings).
 //   3. Home city/state, if different: the same.
-//   4. Onward domestic connection: if tight, bags usually need re-checking
-//      and security again.
+//   4. Onward connection: if tight, plan B (next flights "just in case",
+//      status links in a second bubble). See planB.ts.
 // Only 2–4 "qualify" (worth a text on their own); the customs line rides along.
 
 import { customsLine, type Programs } from "./customs.ts";
 import { liveGround, type LiveItem, liveKey, type LiveResult, type LiveStop } from "./groundLive.ts";
 import { onTheGround } from "./onTheGround.ts";
+import { type PlanLeg, planB } from "./planB.ts";
 import { type Place, resolvePlace, type ToolContext } from "./tripTools.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -29,8 +30,6 @@ type Db = any;
 export const LONG_LAYOVER_HOURS = 6;
 /** Coming home covers the landing day and this many days after. */
 export const COMING_HOME_DAYS = 2;
-/** A domestic connection after customs shorter than this is "tight". */
-export const TIGHT_CONNECTION_MIN = 50;
 
 export type StopLeg = {
   flight_number: string;
@@ -45,7 +44,20 @@ export type StopLeg = {
   sched_arr_utc: string | null;
   sched_arr_local: string | null;
   arr_terminal: string | null;
+  airline_iata?: string | null;
+  airline_name?: string | null;
+  sched_dep_local?: string | null;
+  dep_terminal?: string | null;
 };
+
+/** A located leg in the shape plan B needs. */
+export const planLeg = (l: Located): PlanLeg => ({
+  flight_number: l.flight_number, dep_date: l.dep_date, airline_iata: l.airline_iata ?? l.flight_number.slice(0, 2),
+  airline_name: l.airline_name ?? null, dep_iata: l.dep_iata, arr_iata: l.arr_iata, arr_city: l.arr_city,
+  dep_country: l.dep_country ?? null, arr_country: l.arr_country ?? null, sched_dep_utc: l.sched_dep_utc,
+  sched_dep_local: l.sched_dep_local ?? null, sched_arr_utc: l.sched_arr_utc, sched_arr_local: l.sched_arr_local,
+  dep_terminal: l.dep_terminal ?? null, arr_terminal: l.arr_terminal,
+});
 export type TripPlace = {
   destination_name: string;
   formatted_address: string | null;
@@ -60,7 +72,6 @@ type Located = StopLeg & { dep_place: Place | null; arr_place: Place | null };
 
 const addDays = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
 const arrDate = (l: StopLeg) => l.sched_arr_local?.slice(0, 10) ?? l.dep_date;
-const hm = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, "0")}m` : `${min} min`);
 
 function km(aLat: number, aLng: number, bLat: number, bLng: number): number {
   const r = (d: number) => (d * Math.PI) / 180;
@@ -163,7 +174,8 @@ export function surfaced(stop: LiveStop, items: LiveItem[]): LiveItem[] {
   return items.filter((i) => i.major || stop.role === "destination");
 }
 
-export type ComingHomeLine = { text: string; key: string; qualifies: boolean };
+/** links: a second bubble (plan B status links). */
+export type ComingHomeLine = { text: string; key: string; qualifies: boolean; links?: string };
 export type ComingHome = {
   port_iata: string; port_city: string; flight: string; dep_date: string; dep_utc: string | null; lines: ComingHomeLine[];
   /** Cities whose Ground check ran (port of entry, home). */
@@ -218,17 +230,14 @@ export async function comingHome(db: Db, a: {
     }
   });
 
-  // Onward domestic flight from the port of entry.
+  // Onward flight from the port of entry: plan B when the connection is tight.
   const i = legs.indexOf(ret);
   const next = legs[i + 1];
   if (next && next.dep_iata === ret.arr_iata) {
-    const gap = Math.round((Date.parse(next.sched_dep_utc ?? "") - Date.parse(ret.sched_arr_utc ?? "")) / 60_000);
-    if (Number.isFinite(gap) && gap > 0 && gap < TIGHT_CONNECTION_MIN) {
-      lines.push({
-        text: `You have ${hm(gap)} in ${port} to make ${next.flight_number} to ${next.arr_city ?? next.arr_iata}. After customs, bags usually need re-checking and you go through security again.`,
-        key: `connection:${next.flight_number}:${next.dep_date}`, qualifies: true,
-      });
-    }
+    const pb = await planB(db, planLeg(ret), planLeg(next), {
+      usCitizen: a.usCitizen, connCity: port, destCity: next.arr_city ?? next.arr_iata,
+    }).catch((e) => (console.error("[coming-home] plan b", String(e).slice(0, 160)), null));
+    if (pb) lines.push({ text: pb.text, key: pb.key, qualifies: true, links: pb.links || undefined });
   }
   if (customs) lines.push({ text: customs, key: `customs:${ret.flight_number}:${ret.dep_date}`, qualifies: false });
   return { port_iata: ret.arr_iata, port_city: port, flight: ret.flight_number, dep_date: ret.dep_date, dep_utc: ret.sched_dep_utc, lines, checked, complete };

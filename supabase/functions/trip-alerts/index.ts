@@ -66,7 +66,7 @@ async function detect(db: Db, onlyTrip: string | null) {
   const summary = { checked: 0, baselined: 0, queued: 0, skipped_recent: 0, coming_home: 0 };
   const ids = (trips ?? []).map((t: { id: string }) => t.id);
   const { data: flights } = ids.length
-    ? await db.from("trip_flights").select("trip_id, flight_number, dep_date, dep_iata, arr_iata, dep_city, arr_city, sched_dep_utc, sched_arr_utc, sched_arr_local, arr_terminal").in("trip_id", ids)
+    ? await db.from("trip_flights").select("id, trip_id, flight_number, airline_iata, airline_name, dep_date, dep_iata, arr_iata, dep_city, arr_city, sched_dep_utc, sched_dep_local, sched_arr_utc, sched_arr_local, dep_terminal, arr_terminal").in("trip_id", ids)
     : { data: [] };
   const legsOf = (id: string) => ((flights ?? []) as (StopLeg & { trip_id: string })[]).filter((f) => f.trip_id === id);
   const queue = async (t: { id: string; user_id: string }, c: AlertChange) => {
@@ -189,11 +189,13 @@ async function checkComingHome(
   }
   if (body.length > MAX_CHARS) body = body.slice(0, MAX_CHARS - 1).replace(/\s+\S*$/, "") + "…";
   const now = new Date().toISOString();
-  for (const l of fresh) seen[l.key] = now;
+  const told = fresh.filter((l) => body.includes(l.text.slice(0, 40)));
+  for (const l of told) seen[l.key] = now;
+  const links = told.map((l) => l.links).filter(Boolean).join("\n") || undefined;
   return {
     change: {
       key: `coming_home:${cm.flight}:${cm.dep_date}`, kind: "coming_home", urgent: false, resolution: false, body,
-      detail: { port: cm.port_iata, lines: cm.lines },
+      detail: { port: cm.port_iata, lines: cm.lines, links },
     },
   };
 }
@@ -224,7 +226,7 @@ function local(now: Date, tz: string) {
 async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
   const { data: queued, error } = await db
     .from("trip_alerts")
-    .select("id, trip_id, user_id, kind, urgent, body, created_at, users!inner(home_city, sms_opt_in, sms_opted_out_at, phone_e164, phone_verified_at), trips!inner(status, start_date, end_date)")
+    .select("id, trip_id, user_id, kind, urgent, body, detail, created_at, users!inner(home_city, sms_opt_in, sms_opted_out_at, phone_e164, phone_verified_at), trips!inner(status, start_date, end_date)")
     .eq("status", "queued")
     .order("urgent", { ascending: false })
     .order("created_at", { ascending: true });
@@ -278,6 +280,9 @@ async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
     if (mode === "live") {
       const r = await sendText(a.user_id, a.body, "trip_alert");
       const ok = r.ok;
+      // Plan B status links: a second short bubble (a lone link would become a preview card).
+      const links = (a.detail as { links?: string } | null)?.links;
+      if (ok && links) await sendText(a.user_id, links, "trip_alert_links");
       await db.from("trip_alerts").update({
         status: ok ? "sent" : "failed",
         status_note: ok ? null : String((r as { reason?: string }).reason ?? "send failed").slice(0, 200),
