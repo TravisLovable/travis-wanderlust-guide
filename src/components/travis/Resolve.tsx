@@ -357,6 +357,7 @@ export function Resolve({
 
 function formatDateRange(checkin: string, checkout: string): string {
   if (!checkin || !checkout) return "";
+  if (checkin === checkout) return formatShortDate(checkin);
   return `${formatShortDate(checkin)} → ${formatShortDate(checkout)}`;
 }
 

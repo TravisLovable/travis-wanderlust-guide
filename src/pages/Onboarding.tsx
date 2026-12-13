@@ -51,7 +51,7 @@ const STEP_COPY: Record<string, { strong: string; muted: string; sub: string }> 
   programs: {
     strong: 'Any travel',
     muted: 'programs?',
-    sub: 'Global Entry, TSA PreCheck, CLEAR or NEXUS. Optional, and no member numbers.',
+    sub: 'Global Entry, TSA PreCheck, CLEAR, NEXUS or Mobile Passport Control. Optional, and no member numbers.',
   },
   airline: {
     strong: 'Who do',

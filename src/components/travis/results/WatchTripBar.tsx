@@ -92,7 +92,7 @@ export function WatchTripBar({ placeDetails, dates, briefText }: Props) {
 
   const city = placeDetails.name || placeDetails.formatted_address.split(",")[0];
   const startLabel = fmt(dates.checkin, { month: "short", day: "numeric" });
-  const rangeLabel = `${startLabel}–${
+  const rangeLabel = dates.checkin === dates.checkout ? startLabel : `${startLabel}–${
     dates.checkin.slice(0, 7) === dates.checkout.slice(0, 7)
       ? fmt(dates.checkout, { day: "numeric" })
       : fmt(dates.checkout, { month: "short", day: "numeric" })

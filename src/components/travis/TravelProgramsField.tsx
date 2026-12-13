@@ -40,7 +40,7 @@ export function TravelProgramsField({ value, onChange }: { value: TravelPrograms
               <span style={{ fontSize: 15 }}>{p.label}</span>
               {p.note && <span style={{ fontSize: 12, color: 'var(--ink-4)' }}>{p.note}</span>}
             </button>
-            {on && (
+            {on && !p.noExpiry && (
               <div style={{ marginTop: 10 }}>
                 <div style={{ fontSize: 12, color: 'var(--ink-3)', marginBottom: 6 }}>Expires (optional)</div>
                 <PassportExpiryField

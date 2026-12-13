@@ -69,7 +69,7 @@ const noDot = (s: string) => s.trim().replace(/[.\s]+$/, "");
 
 export function tripLabel(t: Trip): string {
   const s = t.start_date, e = t.end_date;
-  const range = s.slice(0, 7) === e.slice(0, 7) ? `${md(s)}–${Number(e.slice(8, 10))}` : `${md(s)}–${md(e)}`;
+  const range = s === e ? md(s) : s.slice(0, 7) === e.slice(0, 7) ? `${md(s)}–${Number(e.slice(8, 10))}` : `${md(s)}–${md(e)}`;
   return `${t.destination_name} trip (${range})`;
 }
 

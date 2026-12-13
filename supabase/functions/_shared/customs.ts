@@ -74,7 +74,19 @@ function hourWord(h: number): string {
   return `${h % 12} ${h < 12 ? "am" : "pm"}`;
 }
 
-export type Programs = Partial<Record<"global_entry" | "precheck" | "clear" | "nexus", { expires?: string | null }>>;
+export type Programs = Partial<Record<"global_entry" | "precheck" | "clear" | "nexus" | "mpc", { expires?: string | null }>>;
+
+/**
+ * Airports with Mobile Passport Control for arrivals, per CBP
+ * (cbp.gov/travel/us-citizens/mobile-passport-control, updated 2026-10-26).
+ * Open to US citizens, US permanent residents, Canadian B1/B2 visitors and
+ * returning ESTA travelers. Recheck the list when CBP updates the page.
+ */
+export const MPC_AIRPORTS = new Set([
+  "ANC", "ATL", "BWI", "BOS", "CLT", "ORD", "CLE", "DFW", "DEN", "DTW", "IAD", "FAI", "FLL", "HNL", "IAH", "HOU",
+  "JFK", "MCI", "LAS", "LAX", "MIA", "MSP", "EWR", "OAK", "MCO", "PHL", "PHX", "PIT", "PDX", "SMF", "SLC", "SAN",
+  "SFO", "SJC", "SEA", "TPA", "STT", "STX", "SJU",
+]);
 /** Held, and not expired before the month of `date` (expiry is month-only). */
 const validOn = (p: { expires?: string | null } | undefined, date: string) => !!p && (!p.expires || p.expires >= date.slice(0, 7));
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -106,6 +118,8 @@ export async function customsLine(
   const ge = a.programs.global_entry, nx = a.programs.nexus;
   if (validOn(ge, date) || validOn(nx, date)) {
     line += ` Your ${validOn(ge, date) ? "Global Entry" : "NEXUS"} lets you use the Global Entry kiosks, which CBP doesn't time separately.`;
+  } else if (a.programs.mpc && a.usCitizen && MPC_AIRPORTS.has(a.arr_iata)) {
+    line += ` ${a.arr_city ?? a.arr_iata} takes Mobile Passport Control, so you can use the MPC lane.`;
   } else if (ge?.expires && ge.expires < date.slice(0, 7)) {
     const past = ge.expires < new Date().toISOString().slice(0, 7);
     line += ` Your Global Entry ${past ? "expired" : "expires"} ${fmtYm(ge.expires)}, before this flight.`;

@@ -1,12 +1,13 @@
 /** Trusted traveler programs on the profile (users.travel_programs). No member numbers. */
-export type ProgramKey = 'global_entry' | 'precheck' | 'clear' | 'nexus';
+export type ProgramKey = 'global_entry' | 'precheck' | 'clear' | 'nexus' | 'mpc';
 export type TravelPrograms = Partial<Record<ProgramKey, { expires: string | null }>>;
 
-export const PROGRAMS: { key: ProgramKey; label: string; note?: string }[] = [
+export const PROGRAMS: { key: ProgramKey; label: string; note?: string; noExpiry?: boolean }[] = [
   { key: 'global_entry', label: 'Global Entry', note: 'Includes TSA PreCheck' },
   { key: 'precheck', label: 'TSA PreCheck' },
   { key: 'clear', label: 'CLEAR' },
   { key: 'nexus', label: 'NEXUS', note: 'Includes Global Entry' },
+  { key: 'mpc', label: 'Mobile Passport Control', note: 'CBP app', noExpiry: true },
 ];
 
 /** Keep only known keys and valid YYYY-MM expiries (the column has a CHECK). */

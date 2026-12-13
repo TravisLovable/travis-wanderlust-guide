@@ -322,7 +322,10 @@ async function answer(
   let out: string;
   let tools: ToolLog[] = [];
   try {
-    ({ text: out, tools } = await generateReply(db, user, phone));
+    const note = mediaUrl
+      ? "The traveler sent a photo with this text. The photo step found no flight details in it; answer their text."
+      : null;
+    ({ text: out, tools } = await generateReply(db, user, phone, note));
   } catch (e) {
     console.error("[sendblue-inbound] AI error", String(e));
     out = FALLBACK_TEXT;
@@ -391,6 +394,7 @@ How you answer:
 - Visa on arrival: the entry data has no fee or payment method. Never state a fee amount or how to pay, and don't tell them to bring cash. If they ask about the fee, say it isn't in your entry data.
 - Time difference: when a tool result has mention_time_difference true, add time_difference as a short clause (e.g. "10h 45m ahead of New York"). Otherwise leave it out.
 - Weather: use the tool's summary and temp_range as given (they match the results page), in its unit; never convert or re-count rain days. For typical weather, use the given ranges and say it's from past years.
+- Photos: Travis reads photos and screenshots of flight booking confirmations and boarding passes (another step reads them before you see the message; an inbound "[media]" is a photo it already handled). Never say you can't read images or attachments. If they ask why a photo didn't work, or the photo step couldn't read it, say: "I couldn't read that photo. Try a screenshot, or type the flight number and date."
 - Never send the user to a website or app to look something up. You have the data tools; use them and answer.
 - No "Great question", no exclamation marks, no filler, no emojis. Plain text only: no markdown or lists, and no links unless they ask for an on-the-ground source.
 - No sign-off. Travis just talks.
@@ -403,6 +407,7 @@ Facts:
 - Entry rules are for the traveler's own passport; the tool already knows it.
 
 Destination and dates:
+- "This week" means: if they have a WATCHED TRIP to that place, that trip's dates; otherwise exactly the THIS WEEK dates given below. Never pick other dates for "this week".
 - Work out the destination and dates from the conversation. Today's date is below; resolve "next week" as next Monday to Sunday, "first week of April" as April 1-7 of the next April.
 - If the user names only a country, use national data for it, and for city-level data (weather, events, airports) use the city they mentioned before, otherwise the capital, and say which city you used.
 - WATCHED TRIPS (below) have exact dates. If the question is about a watched trip's destination (same city, or its country), use that trip's dates instead of guessing, and say so briefly ("for your Dec 7-11 trip"). Dates the user gives in the text win over a watched trip.
@@ -412,7 +417,7 @@ Destination and dates:
 - Only call the tools you need for what they asked. For a broad "what should I know" question, get entry, events, on the ground and weather; add others only if asked. Call independent tools in parallel.`;
 
 // deno-lint-ignore no-explicit-any
-async function generateReply(db: any, user: UserRow, phone: string): Promise<{ text: string; tools: ToolLog[] }> {
+async function generateReply(db: any, user: UserRow, phone: string, photoNote: string | null = null): Promise<{ text: string; tools: ToolLog[] }> {
   const ctx: ToolContext = {
     passport: user.passport_country,
     homeCity: user.home_city,
@@ -447,6 +452,9 @@ async function generateReply(db: any, user: UserRow, phone: string): Promise<{ t
   ctx.homeTimeZone = homeTz;
 
   const tz = homeTz ?? "UTC";
+  // Same question, same dates: "this week" is computed here, not by the model.
+  const weekStart = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
+  const weekEnd = new Date(Date.parse(weekStart + "T12:00:00Z") + 6 * 86_400_000).toISOString().slice(0, 10);
   const today = new Intl.DateTimeFormat("en-US", {
     timeZone: tz, weekday: "long", year: "numeric", month: "long", day: "numeric",
   }).format(new Date());
@@ -465,6 +473,8 @@ async function generateReply(db: any, user: UserRow, phone: string): Promise<{ t
     VOICE,
     "",
     `Today is ${today} (${tz}).`,
+    `THIS WEEK (when they say "this week" and have no watched trip to that place): ${weekStart} to ${weekEnd}.`,
+    ...(photoNote ? [photoNote] : []),
     "TRAVELER PROFILE: " + JSON.stringify(profile),
     "WATCHED TRIPS: " + JSON.stringify(watched.map((t) => ({
       destination: t.formatted_address ?? t.destination_name,
