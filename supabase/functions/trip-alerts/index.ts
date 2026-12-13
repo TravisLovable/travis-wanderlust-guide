@@ -157,7 +157,7 @@ async function checkComingHome(
   if (!ret || !(h > COMING_HOME_FROM_H && h <= COMING_HOME_TO_H)) return null;
   const cm = await comingHome(db, {
     ctx, legs: located, usCitizen: /^(us|usa|united states)/i.test(u.passport_country ?? ""),
-    programs: (u.travel_programs ?? {}) as Programs, home: await homePlace(ctx, u.home_city), maxAgeHours: 6,
+    programs: (u.travel_programs ?? {}) as Programs, home: await homePlace(ctx, u.home_city),
   });
   if (!cm) return { change: null };
   const day = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" })

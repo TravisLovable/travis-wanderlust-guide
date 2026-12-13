@@ -138,9 +138,9 @@ export function stopsFor(trip: TripPlace | null, legs: Located[], home: { city: 
  * guidance naming the place) + the live layer. Fails only if the live layer
  * does (scheduled sources are best-effort on top).
  */
-export async function groundForStop(db: Db, stop: LiveStop, opts: { maxAgeHours?: number; scheduled?: boolean } = {}): Promise<LiveResult> {
+export async function groundForStop(db: Db, stop: LiveStop, opts: { scheduled?: boolean } = {}): Promise<LiveResult> {
   const [live, sched] = await Promise.all([
-    liveGround(db, stop, opts),
+    liveGround(db, stop),
     opts.scheduled === false ? null : onTheGround(db, {
       country_code: stop.country_code, start_date: stop.start, end_date: stop.end, places: [stop.city, stop.region ?? ""].filter(Boolean),
     }).catch((e) => (console.error("[ground] scheduled sources failed", stop.city, String(e).slice(0, 120)), null)),
@@ -183,7 +183,6 @@ export async function comingHome(db: Db, a: {
   programs: Programs;
   home: { city: string; place: Place } | null;
   timeoutMs?: number;
-  maxAgeHours?: number;
 }): Promise<ComingHome | null> {
   const legs = await locateLegs(a.ctx, a.legs);
   const ret = returnLeg(legs, "US");
@@ -197,7 +196,7 @@ export async function comingHome(db: Db, a: {
       arr_iata: ret.arr_iata, arr_city: ret.arr_city, arr_terminal: ret.arr_terminal, arr_local: ret.sched_arr_local,
       usCitizen: a.usCitizen, programs: a.programs,
     }).catch(() => null),
-    ...stops.map((s) => withTimeout(groundForStop(db, s, { maxAgeHours: a.maxAgeHours }), ms, { ok: false as const, error: "timeout" })),
+    ...stops.map((s) => withTimeout(groundForStop(db, s), ms, { ok: false as const, error: "timeout" })),
   ]);
 
   const lines: ComingHomeLine[] = [];

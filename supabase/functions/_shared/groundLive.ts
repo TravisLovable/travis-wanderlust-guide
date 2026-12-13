@@ -19,12 +19,12 @@
 // warnings) are always surfaced, even in the traveler's home city.
 
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
+import { alertIfNeeded, budget, isUrgent, refreshHours, Spend } from "./liveBudget.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
 
 const MODEL = "claude-sonnet-4-6"; // same model as the texting assistant
-const CACHE_HOURS = 12;
 const MAX_SEARCHES = 5;
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -184,14 +184,13 @@ type Raw = {
 // deno-lint-ignore no-explicit-any
 type Block = any;
 
-async function searchLive(stop: LiveStop): Promise<{ raws: Raw[]; resultUrls: Map<string, string | null>; searches: number }> {
+async function searchLive(stop: LiveStop, spend: Spend): Promise<{ raws: Raw[]; resultUrls: Map<string, string | null>; searches: number }> {
   const client = new Anthropic(); // reads ANTHROPIC_API_KEY
   const where = [stop.city, stop.region, stop.country_code].filter(Boolean).join(", ");
   const user = `Place: ${where}, including its county and the surrounding metro area.\nDates: ${stop.start} to ${stop.end}.\nToday: ${new Date().toISOString().slice(0, 10)}.`;
   // deno-lint-ignore no-explicit-any
   const messages: any[] = [{ role: "user", content: user }];
   const resultUrls = new Map<string, string | null>();
-  let searches = 0;
   let text = "";
   for (let turn = 0; turn < 3; turn++) {
     const r = await client.messages.create({
@@ -204,7 +203,7 @@ async function searchLive(stop: LiveStop): Promise<{ raws: Raw[]; resultUrls: Ma
         user_location: { type: "approximate", city: stop.city, ...(stop.region ? { region: stop.region } : {}), country: stop.country_code },
       }],
     });
-    searches += Number(r.usage?.server_tool_use?.web_search_requests ?? 0);
+    spend.add(r.usage as never);
     for (const b of r.content as Block[]) {
       if (b.type === "web_search_tool_result" && Array.isArray(b.content)) {
         for (const x of b.content) if (x?.url) resultUrls.set(normUrl(x.url), x.title ?? null);
@@ -221,7 +220,7 @@ async function searchLive(stop: LiveStop): Promise<{ raws: Raw[]; resultUrls: Ma
   } catch {
     throw new Error("live search: answer was not JSON");
   }
-  return { raws, resultUrls, searches };
+  return { raws, resultUrls, searches: spend.searches };
 }
 
 /** Keep only what meets the sourcing rule, the dates, and the categories. */
@@ -296,26 +295,46 @@ export async function nwsWarnings(stop: LiveStop): Promise<LiveItem[]> {
 
 const placeKey = (s: LiveStop) => `${s.country_code}:${s.city.toLowerCase()}:${(s.region ?? "").toLowerCase()}`;
 
-/** Live Ground items for one place and window; cached CACHE_HOURS. */
-export async function liveGround(db: Db, stop: LiveStop, opts: { maxAgeHours?: number } = {}): Promise<LiveResult> {
+/**
+ * Live Ground items for one place and window. Fresh for 24h while the dates
+ * are >7 days out, 12h within 7 days (liveBudget.refreshHours). At the monthly
+ * cap only urgent places (within 48h or under way) are re-checked; others get
+ * their last result, however old, or fail (so no "all clear" is sent).
+ */
+export async function liveGround(db: Db, stop: LiveStop): Promise<LiveResult> {
   const key = placeKey(stop);
-  const since = new Date(Date.now() - (opts.maxAgeHours ?? CACHE_HOURS) * 3600_000).toISOString();
-  const { data: hit } = await db.from("ground_live_checks").select("items").eq("place_key", key)
-    .eq("start_date", stop.start).eq("end_date", stop.end).eq("ok", true).gte("checked_at", since)
-    .order("checked_at", { ascending: false }).limit(1).maybeSingle();
-  if (hit) return { ok: true, items: hit.items as LiveItem[], cached: true };
+  const last = async (since: string | null) => {
+    let q = db.from("ground_live_checks").select("items").eq("place_key", key)
+      .eq("start_date", stop.start).eq("end_date", stop.end).eq("ok", true);
+    if (since) q = q.gte("checked_at", since);
+    const { data } = await q.order("checked_at", { ascending: false }).limit(1).maybeSingle();
+    return data as { items: LiveItem[] } | null;
+  };
+  const hit = await last(new Date(Date.now() - refreshHours(stop) * 3600_000).toISOString());
+  if (hit) return { ok: true, items: hit.items, cached: true };
 
-  const [live, nws] = await Promise.allSettled([searchLive(stop), nwsWarnings(stop)]);
+  const b = await budget(db).catch(() => ({ atCap: false, spend: 0, cap: 0 }));
+  if (b.atCap && !isUrgent(stop)) {
+    const stale = await last(null);
+    if (stale) return { ok: true, items: stale.items, cached: true };
+    return { ok: false, error: "monthly live-check cap reached" };
+  }
+
+  const spend = new Spend();
+  const [live, nws] = await Promise.allSettled([searchLive(stop, spend), nwsWarnings(stop)]);
+  const cost = { searches: spend.searches, cost_usd: Number(spend.usd.toFixed(4)), input_tokens: spend.input, output_tokens: spend.output };
   if (live.status === "rejected") {
     const error = String(live.reason).slice(0, 300);
-    await db.from("ground_live_checks").insert({ place_key: key, place: stop, start_date: stop.start, end_date: stop.end, ok: false, error });
+    await db.from("ground_live_checks").insert({ place_key: key, place: stop, start_date: stop.start, end_date: stop.end, ok: false, error, ...cost });
+    await alertIfNeeded(db).catch((e) => console.error("[live-budget]", String(e).slice(0, 120)));
     return { ok: false, error };
   }
   const { items, rejected } = validate(live.value.raws, live.value.resultUrls, stop);
   if (nws.status === "fulfilled") items.push(...nws.value);
   else console.error("[ground-live] NWS failed", String(nws.reason).slice(0, 120));
   await db.from("ground_live_checks").insert({
-    place_key: key, place: stop, start_date: stop.start, end_date: stop.end, ok: true, items, rejected, searches: live.value.searches,
+    place_key: key, place: stop, start_date: stop.start, end_date: stop.end, ok: true, items, rejected, ...cost,
   });
+  await alertIfNeeded(db).catch((e) => console.error("[live-budget]", String(e).slice(0, 120)));
   return { ok: true, items, cached: false };
 }
