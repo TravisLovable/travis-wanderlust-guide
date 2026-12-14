@@ -205,6 +205,11 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Arg
 
       // Entry — only what the Travel Buddy cache returned.
       const v = (visaRes?.error ? null : visaRes?.data?.data) ?? null;
+      // Forms (approved curated rules, else Travel Buddy's), entry and exit: the same list the Entry card shows.
+      const sections = (visaRes?.error ? null : visaRes?.data?.entry) ?? null;
+      const formNames = [...(sections?.goingIn?.forms ?? []), ...(sections?.leaving?.forms ?? [])]
+        .map((f: { rule?: { name?: string } }) => f.rule?.name)
+        .filter((n: string | undefined, i: number, a: (string | undefined)[]): n is string => !!n && a.indexOf(n) === i);
       const domestic = !!cc && toCountryCode(passport || 'US') === cc;
       const entry = domestic
         ? { status: 'green', statusLabel: 'Domestic trip', maxStayDays: null, passportValidity: null, arrivalFormality: null, source: null }
@@ -214,7 +219,7 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Arg
             statusLabel: v.statusLabel ?? null,
             maxStayDays: v.maxStayDays ?? null,
             passportValidity: v.passportValidity ?? null,
-            arrivalFormality: v.registrationNote ?? null,
+            arrivalFormality: formNames.length ? formNames.join(' · ') : v.registrationNote ?? null,
             source: v.source ?? null,
           }
         : null;

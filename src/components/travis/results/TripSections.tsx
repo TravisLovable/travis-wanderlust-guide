@@ -70,7 +70,10 @@ export function sectionBadges(
     // Travel Buddy colour "green" = no visa needed. Anything else (visa on
     // arrival, eVisa, visa required) or an arrival form needs action.
     if ((f.entry.status && f.entry.status !== "green") || f.entry.arrivalFormality) {
-      out.entry = f.entry.statusLabel ?? "Entry needs action";
+      // Visa action first; otherwise the form(s) to file (entry or exit).
+      out.entry = (f.entry.status && f.entry.status !== "green" ? f.entry.statusLabel : null)
+        ?? (f.entry.arrivalFormality ? (/form|card/i.test(f.entry.arrivalFormality) ? f.entry.arrivalFormality : `${f.entry.arrivalFormality} form`) : null)
+        ?? "Entry needs action";
     }
   }
   if (yellowFeverRequired) out.health = "Vaccine required to enter";

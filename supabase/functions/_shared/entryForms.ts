@@ -38,7 +38,7 @@ export type FormFlight = {
   arr_local: string | null;
 };
 
-export type FormWindow = { opens_utc: string | null; closes_utc: string; closes_local: string | null };
+export type FormWindow = { opens_utc: string | null; opens_local?: string | null; closes_utc: string; closes_local: string | null };
 
 export const RULE_COLS =
   "country_code, name, short_label, direction, anchor, opens_hours_before, closes_hours_before, requirement, official_url, fee, scam_warning, exempt_nationalities, air_only, notes, last_verified";
@@ -82,6 +82,7 @@ export function formWindow(r: FormRule, f: FormFlight): FormWindow | null {
   const closes = t - r.closes_hours_before * H;
   return {
     opens_utc: r.opens_hours_before == null ? null : new Date(t - r.opens_hours_before * H).toISOString(),
+    opens_local: r.opens_hours_before == null || !anchorLocal ? null : shiftLocal(anchorLocal, -r.opens_hours_before * 60),
     closes_utc: new Date(closes).toISOString(),
     // Local clock at the anchor airport, shifted by the closing offset.
     closes_local: anchorLocal ? shiftLocal(anchorLocal, -r.closes_hours_before * 60) : null,
