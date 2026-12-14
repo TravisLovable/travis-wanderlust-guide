@@ -37,11 +37,40 @@ interface OfficialSource {
   notes: string | null;
 }
 
+/** One entry/exit form (approved curated rule, else Travel Buddy's), with its window for this trip's flight. */
+interface FormItem {
+  rule: {
+    name: string;
+    short_label: string;
+    anchor: "departure" | "arrival";
+    opens_hours_before: number | null;
+    closes_hours_before: number;
+    requirement: "required" | "recommended";
+    official_url: string;
+    fee: string | null;
+    scam_warning: boolean;
+    air_only: boolean;
+    last_verified: string | null;
+    source: "curated" | "travel_buddy";
+  };
+  direction: "entry" | "exit";
+  flight: string | null;
+  window: { opens_utc: string | null; opens_local?: string | null; closes_utc: string; closes_local: string | null } | null;
+}
+
+interface EntrySections {
+  goingIn: { forms: FormItem[]; blankPages: { pages: number; consecutive: boolean; sourceUrl: string } | null };
+  leaving: { forms: FormItem[] };
+  comingHome: { home_country: string; reentry: string | null; reentry_source: string | null; customs: string | null; flight: string | null } | null;
+  tripMatched: boolean;
+}
+
 interface VisaResponse {
   originCountryCode?: string;
   destinationCountryCode?: string | null;
   data?: VisaData | null;
   officialSource?: OfficialSource | null;
+  entry?: EntrySections | null;
 }
 
 /**
@@ -80,7 +109,17 @@ export function EntryCard({ placeDetails, passport, dates, isLast }: EntryCardPr
       try {
         const { data, error } = await supabase.functions.invoke<VisaResponse>(
           "visa-requirements",
-          { body: { destinationCountryCode, destination, userNationality } },
+          {
+            body: {
+              destinationCountryCode,
+              destination,
+              userNationality,
+              // Signed in with a watched trip here: form windows come from its flights.
+              trip: dates?.checkin && dates?.checkout
+                ? { checkin: dates.checkin, checkout: dates.checkout, lat: placeDetails.latitude, lng: placeDetails.longitude }
+                : undefined,
+            },
+          },
         );
         if (cancelled) return;
         setResp(error ? null : (data ?? null));
@@ -94,7 +133,7 @@ export function EntryCard({ placeDetails, passport, dates, isLast }: EntryCardPr
     return () => {
       cancelled = true;
     };
-  }, [placeDetails, passport]);
+  }, [placeDetails, passport, dates?.checkin, dates?.checkout]);
 
   const visa = resp?.data ?? null;
   const official = resp?.officialSource ?? null;
@@ -131,7 +170,6 @@ export function EntryCard({ placeDetails, passport, dates, isLast }: EntryCardPr
           value: applyLink ? <ExtLink href={applyLink}>Apply online ↗</ExtLink> : undefined,
         },
         { label: "Passport", value: domestic ? undefined : shortPassportRule(visa?.passportValidity) ?? undefined },
-        { label: "Arrival form", value: domestic ? undefined : visa?.registrationNote ?? undefined },
         {
           label: "Official",
           value:
@@ -146,6 +184,9 @@ export function EntryCard({ placeDetails, passport, dates, isLast }: EntryCardPr
       isLast={isLast}
     />
     {check}
+    {!domestic && !loading && resp?.entry ? (
+      <EntryDetails sections={resp.entry} visa={visa} country={country.split(",")[0]} />
+    ) : null}
     </>
   );
 }
@@ -227,6 +268,109 @@ function PassportCheck({
           />
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Going in / Leaving / Coming home. Every line comes from data (Travel Buddy,
+ * State Department, approved official-site rules, CBP); a section with
+ * nothing to say says so plainly instead of guessing.
+ */
+function EntryDetails({ sections, visa, country }: { sections: EntrySections; visa: VisaData | null; country: string }) {
+  const { goingIn, leaving, comingHome } = sections;
+  const passportRule = shortPassportRule(visa?.passportValidity);
+  const bp = goingIn.blankPages;
+  return (
+    <div style={{ margin: "4px 22px 18px", fontSize: 13, lineHeight: 1.45, color: "var(--ink-2)" }}>
+      <Section title="Going in">
+        {visa?.statusLabel ? <Line>{visa.statusLabel}{visa.maxStayDays ? ` · up to ${visa.maxStayDays} days` : ""}</Line> : null}
+        {passportRule ? <Line>Passport: {passportRule}</Line> : null}
+        {bp ? (
+          <Line>
+            {bp.pages} {bp.consecutive ? "consecutive " : ""}blank passport page{bp.pages === 1 ? "" : "s"}{" "}
+            <ExtLink href={bp.sourceUrl}>State Dept ↗</ExtLink>
+          </Line>
+        ) : null}
+        {goingIn.forms.map((f, i) => <FormLine key={`in${i}`} f={f} />)}
+        {!goingIn.forms.length ? <Line muted>No arrival form listed for {country}.</Line> : null}
+      </Section>
+      <Section title="Leaving">
+        {leaving.forms.map((f, i) => <FormLine key={`out${i}`} f={f} />)}
+        {!leaving.forms.length ? <Line muted>No exit form listed for {country}.</Line> : null}
+      </Section>
+      {comingHome && (comingHome.reentry || comingHome.customs) ? (
+        <Section title="Coming home">
+          {comingHome.reentry ? (
+            <Line>
+              {comingHome.reentry}{" "}
+              {comingHome.reentry_source?.startsWith("https://") ? <ExtLink href={comingHome.reentry_source}>CBP ↗</ExtLink> : null}
+            </Line>
+          ) : null}
+          {comingHome.customs ? <Line>{comingHome.customs}</Line> : null}
+          {!comingHome.customs ? <Line muted>Add your flight home to see typical customs times.</Line> : null}
+        </Section>
+      ) : null}
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div style={{ paddingTop: 12, marginTop: 12, borderTop: "1px solid var(--hair)" }}>
+      <div style={{ fontSize: 11, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--ink-3)", marginBottom: 6 }}>{title}</div>
+      {children}
+    </div>
+  );
+}
+
+function Line({ children, muted }: { children: React.ReactNode; muted?: boolean }) {
+  return <div style={{ marginBottom: 6, color: muted ? "var(--ink-3)" : undefined }}>{children}</div>;
+}
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** "2026-12-14 13:36-05:00" → "Mon Dec 14, 1:36 PM" (the airport's local clock). */
+function localClock(local: string): string {
+  const d = new Date(local.slice(0, 10) + "T12:00:00Z");
+  const h = Number(local.slice(11, 13)), m = local.slice(14, 16);
+  const mon = d.toLocaleString("en-US", { month: "short", timeZone: "UTC" });
+  return `${DAYS[d.getUTCDay()]} ${mon} ${d.getUTCDate()}, ${h % 12 || 12}:${m} ${h < 12 ? "AM" : "PM"}`;
+}
+
+function FormLine({ f }: { f: FormItem }) {
+  const r = f.rule;
+  const to = r.anchor === "departure" ? "the flight" : "landing";
+  const rule =
+    r.opens_hours_before == null
+      ? `any time before ${to}`
+      : r.closes_hours_before
+        ? `${r.opens_hours_before} h to ${r.closes_hours_before} h before ${to}`
+        : `in the ${r.opens_hours_before} h before ${to}`;
+  const now = Date.now();
+  const w = f.window;
+  let when: string | null = null;
+  if (w?.closes_local) {
+    const closed = Date.parse(w.closes_utc) <= now;
+    const open = !closed && (!w.opens_utc || Date.parse(w.opens_utc) <= now);
+    when = closed
+      ? `Closed for ${f.flight}`
+      : open
+        ? `Open now for ${f.flight} · closes ${localClock(w.closes_local)}`
+        : `For ${f.flight}: opens ${w.opens_local ? localClock(w.opens_local) : ""} · closes ${localClock(w.closes_local)}`;
+  }
+  const free = r.fee && /^free$/i.test(r.fee);
+  return (
+    <div style={{ marginBottom: 10 }}>
+      <div style={{ color: "var(--ink)" }}>
+        <strong>{r.name}</strong> · {r.requirement === "required" ? "required" : "recommended"}
+        {free ? " · free" : ""}
+      </div>
+      <div>File online {rule}.{r.air_only ? " Air travel only." : ""}</div>
+      {when ? <div style={{ color: "var(--ink)" }}>{when}</div> : null}
+      <div>
+        <ExtLink href={r.official_url}>Official site ↗</ExtLink>
+        {r.scam_warning ? <span style={{ color: "var(--ink-3)" }}> · Use only the official site; look-alike sites may charge you.</span> : null}
+      </div>
     </div>
   );
 }

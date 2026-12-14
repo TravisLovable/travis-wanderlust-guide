@@ -11,7 +11,7 @@ const aa1134 = { flight_number: "AA1134", dep_utc: "2026-12-14T19:36:00Z", dep_l
 
 Deno.test("window: 72 h to 1 h before departure, local deadline", () => {
   const w = formWindow(checkMigExit, aa1134)!;
-  assertEquals(w, { opens_utc: "2026-12-11T19:36:00.000Z", closes_utc: "2026-12-14T18:36:00.000Z", closes_local: "2026-12-14 13:36-05:00" });
+  assertEquals(w, { opens_utc: "2026-12-11T19:36:00.000Z", opens_local: "2026-12-11 14:36-05:00", closes_utc: "2026-12-14T18:36:00.000Z", closes_local: "2026-12-14 13:36-05:00" });
 });
 
 Deno.test("reminder: deadline first, official link", () => {

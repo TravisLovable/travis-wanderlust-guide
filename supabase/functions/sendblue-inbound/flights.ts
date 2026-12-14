@@ -230,7 +230,7 @@ async function autoSave(db: Db, user: User, legs: VerifiedLeg[], plan: Plan | nu
  * carries its top 1–2 items: the same picks as the app's brief (fixed
  * wording from data). Nothing qualifies → nothing is added.
  */
-async function tripItems(db: Db, user: User, trip: TripRow, insights: string[]): Promise<string[]> {
+async function tripItems(db: Db, user: User, trip: TripRow, insights: string[], legs: VerifiedLeg[] = []): Promise<string[]> {
   const place: Place = {
     name: trip.destination_name, formatted_address: trip.formatted_address ?? trip.destination_name,
     country_code: trip.country_code, lat: trip.latitude, lng: trip.longitude, is_country: false,
@@ -247,11 +247,12 @@ async function tripItems(db: Db, user: User, trip: TripRow, insights: string[]):
         : null,
       currency: null,
       passport: { country: user.passport_country, expires: me?.passport_expires ?? null },
+      legs,
     });
     const saidPassport = insights.some((x) => /passport/i.test(x));
     return r.picked
       // Only the flight home is known: they're already there, so entry and arrival items don't apply.
-      .filter((c) => !trip.open_start || ["ground", "events", "holidays"].includes(c.source))
+      .filter((c) => !trip.open_start || ["ground", "events", "holidays", "exit"].includes(c.source))
       .filter((c) => !(saidPassport && c.source === "passport"))
       .map((c) => c.text).slice(0, 2);
   })();
@@ -284,7 +285,7 @@ async function readAndConfirm(
   if (saved) {
     await rememberSaved(db, user, legs, source, { trip_id: saved.trip.id, created: saved.created, base: plan });
     await markSeen(db, saved.trip.id, detailed.flatMap((i) => (i.key ? [i.key] : [])));
-    const items = saved.created && saved.row ? await tripItems(db, user, { ...saved.row, ...saved.trip }, insights) : [];
+    const items = saved.created && saved.row ? await tripItems(db, user, { ...saved.row, ...saved.trip }, insights, legs) : [];
     await reply(savedText(legs, problems, insights, savedLine(saved.trip, saved.created), items), "flight_intake", tools);
     await sendLinks(detailed, reply);
     return;
@@ -341,7 +342,7 @@ async function pickTrip(db: Db, user: User, row: { id: string; legs: VerifiedLeg
   const saved = base && base.kind !== "existing" ? await autoSave(db, user, row.legs, base, home) : null;
   if (saved) {
     await db.from("flight_intake_pending").update({ status: "saved", plan: { saved: { trip_id: saved.trip.id, created: saved.created, base } } }).eq("id", row.id);
-    const items = saved.created && saved.row ? await tripItems(db, user, { ...saved.row, ...saved.trip }, []) : [];
+    const items = saved.created && saved.row ? await tripItems(db, user, { ...saved.row, ...saved.trip }, [], row.legs) : [];
     await reply([savedLine(saved.trip, saved.created), ...items].join("\n"), "flight_intake");
     return true;
   }

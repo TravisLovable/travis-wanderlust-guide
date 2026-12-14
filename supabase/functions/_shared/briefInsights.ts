@@ -14,6 +14,8 @@ import {
   stricterThanSixMonths,
 } from "./passportRules.ts";
 import { airport, events, type Place } from "./tripTools.ts";
+import { dayClock } from "./entryForms.ts";
+import { type FormItem, formsPlan, passportCode, type PlanLeg } from "./entryPlan.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -30,7 +32,7 @@ const MAX_CHARS = 200;
 export const FALLBACK = "Straightforward trip. Nothing unusual for your dates.";
 
 export type Candidate = {
-  source: "ground" | "events" | "holidays" | "entry" | "passport" | "airport" | "money";
+  source: "ground" | "events" | "holidays" | "entry" | "exit" | "passport" | "airport" | "money";
   tier: TierName;
   text: string;
   dates: string | null;
@@ -60,6 +62,8 @@ export type BriefInput = {
    * holidays) is picked. Dates should start today.
    */
   here?: boolean;
+  /** The trip's flights (countries resolved), so form windows can be dated. */
+  legs?: PlanLeg[];
 };
 
 /** Sources that are about getting there; skipped once the traveler is there. */
@@ -160,7 +164,7 @@ async function eventCandidates(i: BriefInput): Promise<Candidate[]> {
   return out;
 }
 
-function entryCandidates(i: BriefInput): Candidate[] {
+function entryCandidates(i: BriefInput, hasForms = false): Candidate[] {
   const e = i.entry;
   if (!e) return [];
   const out: Candidate[] = [];
@@ -215,7 +219,8 @@ function entryCandidates(i: BriefInput): Candidate[] {
       scores: { specific: 2, non_obvious: 3, actionable: 2 }, shown_in_tile: false,
     }));
   }
-  const form = String(e.arrivalFormality ?? "").trim();
+  // Forms with a window and link come from formCandidates instead.
+  const form = hasForms ? "" : String(e.arrivalFormality ?? "").trim();
   if (form) {
     out.push(candidate({
       source: "entry", tier: "entry",
@@ -223,6 +228,61 @@ function entryCandidates(i: BriefInput): Candidate[] {
       dates: null, source_name: "Travel Buddy",
       // Common paperwork (customs forms) is rarely a surprise.
       scores: { specific: 2, non_obvious: /customs/i.test(form) ? 1 : 2, actionable: 2 }, shown_in_tile: false,
+    }));
+  }
+  return out;
+}
+
+/**
+ * Entry/exit forms (approved curated rules, else Travel Buddy's). They're
+ * entry gotchas: a window that falls in the trip ranks with the top items.
+ * Entry forms are "entry" (dropped once there); exit forms stay relevant.
+ */
+async function formCandidates(db: Db, i: BriefInput): Promise<Candidate[]> {
+  const cc = i.place.country_code;
+  if (!cc) return [];
+  const plan = await formsPlan(db, { country: cc, passport: passportCode(i.passport?.country), legs: i.legs ?? [] });
+  return formLines(countryName(cc), plan.goingIn, plan.leaving, i.end);
+}
+
+/** Fixed wording from the rule: what, when (window), the deadline when a flight dates it, fee. */
+export function formLines(country: string, goingIn: FormItem[], leaving: FormItem[], tripEnd: string): Candidate[] {
+  const out: Candidate[] = [];
+  const when = (it: FormItem) => {
+    const r = it.rule, to = r.anchor === "departure" ? "the flight" : "you land";
+    if (r.opens_hours_before == null) return `any time before ${to}`;
+    if (!r.closes_hours_before) return `in the ${r.opens_hours_before} hours before ${to}`;
+    return `${r.opens_hours_before} to ${r.closes_hours_before} hours before ${to}`;
+  };
+  const free = (it: FormItem) => (it.rule.fee && /^free$/i.test(it.rule.fee) ? " It's free on the official site." : "");
+  const deadline = (it: FormItem) => (it.flight && it.window?.closes_local ? `; for ${it.flight} it closes ${dayClock(it.window.closes_local)}` : "");
+  const inTrip = (it: FormItem) => !!it.window && it.window.closes_utc.slice(0, 10) <= tripEnd && Date.parse(it.window.closes_utc) > Date.now();
+  const scores = (it: FormItem) =>
+    inTrip(it) || it.rule.requirement === "required"
+      ? { specific: 3, non_obvious: /customs/i.test(it.rule.name) ? 1 : 3, actionable: 3 }
+      : { specific: 2, non_obvious: 2, actionable: 3 };
+  const src = (it: FormItem) => (it.rule.source === "curated" ? "Official site" : "Travel Buddy");
+  const used = new Set<FormItem>();
+  // Same form both ways (Check-Mig): one line.
+  for (const a of goingIn) {
+    const b = leaving.find((x) => x.rule.name === a.rule.name && !used.has(x));
+    if (!b) continue;
+    used.add(a).add(b);
+    out.push(candidate({
+      source: "entry", tier: "entry",
+      text: `${country}'s ${a.rule.name} form is filed online twice, for entry and for exit, ${when(a).replace("the flight", "each flight")}${deadline(b)}.${free(a)}`,
+      dates: null, source_name: src(a), scores: scores(b.window ? b : a), shown_in_tile: false,
+    }));
+  }
+  for (const it of [...goingIn, ...leaving]) {
+    if (used.has(it)) continue;
+    used.add(it);
+    const kind = it.direction === "exit" ? "exit form" : "arrival form";
+    const label = it.rule.name.toLowerCase().includes(kind.split(" ")[0]) ? it.rule.name : `${it.rule.name} ${kind}`;
+    out.push(candidate({
+      source: it.direction === "exit" ? "exit" : "entry", tier: "entry",
+      text: `${country} ${it.rule.requirement === "required" ? "requires" : "asks for"} the ${label}, filed online ${when(it)}${deadline(it)}.${free(it)}`,
+      dates: null, source_name: src(it), scores: scores(it), shown_in_tile: false,
     }));
   }
   return out;
@@ -281,10 +341,12 @@ export async function buildBrief(db: Db, i: BriefInput) {
       return [];
     }
   };
+  const forms = await formCandidates(db, i).catch((e) => (console.error("[brief] forms failed:", e), [] as Candidate[]));
   const all = (await Promise.all([
     settle(groundCandidates(db, i), "ground"),
     settle(eventCandidates(i), "events"),
-    settle(Promise.resolve(entryCandidates(i)), "entry"),
+    settle(Promise.resolve(entryCandidates(i, forms.length > 0)), "entry"),
+    Promise.resolve(forms),
     settle(blankPageCandidates(db, i), "blank pages"),
     settle(airportCandidates(i), "airport"),
     settle(Promise.resolve(moneyCandidates(i)), "money"),

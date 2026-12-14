@@ -22,8 +22,17 @@
 //                           missing → "US", unrecognised → no data (never guessed)
 //   destination             legacy free-text ("Paris, France") — resolved to a
 //                           code via NAME_TO_ISO2 for the deploy window only.
+//   trip                    optional { checkin, checkout, lat, lng }: with a signed-in
+//                           traveler watching a trip there, form windows come from
+//                           its flights and Coming home is filled in.
+//
+// Also returns `entry` — the Entry card's sections (see _shared/entryPlan.ts):
+//   goingIn  { forms, blankPages }   leaving { forms }   comingHome | null
 
-import { formsFor } from '../_shared/entryForms.ts'
+import { comingHomeEntry, formsPlan, type PlanLeg } from '../_shared/entryPlan.ts'
+import { blankPagesFor } from '../_shared/onTheGround.ts'
+import { locateLegs } from '../_shared/comingHome.ts'
+import { resolvePlace, type ToolContext } from '../_shared/tripTools.ts'
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.54.0"
 import { fetchPair, mapResponse, toRow } from "../_shared/travelBuddy.ts"
 
@@ -181,16 +190,25 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  // Entry/exit forms (approved curated rules, else Travel Buddy's registration).
-  const [goingIn, leaving] = await Promise.all([
-    formsFor(supabase, { country: dest, passport: origin, direction: 'entry' }).catch(() => []),
-    formsFor(supabase, { country: dest, passport: origin, direction: 'exit' }).catch(() => []),
+  // Entry card sections: forms (approved curated rules, else Travel Buddy's
+  // registration), blank pages, and Coming home for a signed-in traveler.
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+  const trip = await tripContext(req, admin, body?.trip).catch((e) => (console.error('[visa-requirements] trip', String(e)), null))
+  const [forms, blankPages, comingHome] = await Promise.all([
+    formsPlan(supabase, { country: dest, passport: origin, legs: trip?.legs ?? [] }),
+    origin === 'US' ? blankPagesFor(admin, dest).catch(() => null) : Promise.resolve(null),
+    trip ? comingHomeEntry(admin, { passport: origin, homeCountry: trip.homeCountry, legs: trip.legs, programs: trip.programs }).catch(() => null) : Promise.resolve(null),
   ])
 
   return json({
     originCountryCode: origin,
     destinationCountryCode: dest,
-    forms: { goingIn, leaving },
+    entry: {
+      goingIn: { forms: forms.goingIn, blankPages: blankPages ? { pages: blankPages.pages, consecutive: blankPages.consecutive, sourceUrl: blankPages.source_url } : null },
+      leaving: { forms: forms.leaving },
+      comingHome,
+      tripMatched: !!trip?.tripId,
+    },
     data: c
       ? {
           status: c.status,
@@ -216,3 +234,31 @@ Deno.serve(async (req: Request) => {
       : null,
   })
 })
+
+/**
+ * The signed-in traveler's watched trip at this place and these dates, with
+ * its flights located (countries), home country and programs. Null when
+ * signed out or no trip matches.
+ */
+async function tripContext(req: Request, admin: any, t: any): Promise<{ tripId: string | null; legs: PlanLeg[]; homeCountry: string | null; programs: Record<string, unknown> } | null> {
+  const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+  if (!jwt) return null
+  const { data: auth } = await admin.auth.getUser(jwt)
+  if (!auth?.user) return null
+  const { data: u } = await admin.from('users').select('id, home_city, travel_programs').eq('auth_id', auth.user.id).maybeSingle()
+  if (!u) return null
+  const ctx: ToolContext = { passport: null, homeCity: u.home_city, homeTimeZone: null, placeCache: new Map() }
+  const homeCountry = u.home_city ? (await resolvePlace(ctx, u.home_city).catch(() => null))?.country_code ?? null : null
+  const base = { homeCountry, programs: (u.travel_programs ?? {}) as Record<string, unknown> }
+  if (!t?.checkin || !t?.checkout || typeof t.lat !== 'number' || typeof t.lng !== 'number') return { tripId: null, legs: [], ...base }
+  const { data: trips } = await admin.from('trips').select('id, latitude, longitude')
+    .eq('user_id', u.id).eq('status', 'watching').lte('start_date', t.checkout).gte('end_date', t.checkin)
+  const hit = ((trips ?? []) as { id: string; latitude: number; longitude: number }[])
+    .find((x) => Math.abs(x.latitude - t.lat) < 0.25 && Math.abs(x.longitude - t.lng) < 0.25)
+  if (!hit) return { tripId: null, legs: [], ...base }
+  const { data: flights } = await admin.from('trip_flights')
+    .select('flight_number, dep_date, dep_iata, arr_iata, dep_city, arr_city, sched_dep_utc, sched_dep_local, sched_arr_utc, sched_arr_local, arr_terminal')
+    .eq('trip_id', hit.id)
+  const legs = await locateLegs(ctx, ((flights ?? []) as any[]).map((f) => ({ ...f, complete: true })))
+  return { tripId: hit.id, legs: legs as PlanLeg[], ...base }
+}

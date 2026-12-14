@@ -13,8 +13,13 @@
 //      port of entry, the home city and the onward connection. Queued if
 //      something new qualifies, or as an "all clear" ("nothing unusual in …")
 //      when nothing qualifies and every check ran.
+//      Entry/exit forms: once a form's window opens (approved rules only, see
+//      _shared/entryForms.ts), one reminder per form per flight. Exit forms
+//      follow the flight out of the country.
 //   2. Deliver: queued alerts go out within 9 am–8 pm in the traveler's home
 //      time zone, at most 2 per trip per local day unless urgent.
+//      A form reminder that 9 am would deliver too late goes out now instead;
+//      one whose deadline (or flight) has passed is skipped.
 //      ALERTS_MODE != "live" (the default) only RECORDS them; nothing is sent.
 
 import { adminClient, sendText } from "../_shared/sendblue.ts";
@@ -24,6 +29,7 @@ import {
 } from "../_shared/tripAlerts.ts";
 import { comingHome, homePlace, locateLegs, returnLeg, type StopLeg } from "../_shared/comingHome.ts";
 import type { Programs } from "../_shared/customs.ts";
+import { dueFormReminders, formDeliveryOverride, passportCode, type PlanLeg } from "../_shared/entryPlan.ts";
 import { resolvePlace, timeZoneAt, type ToolContext } from "../_shared/tripTools.ts";
 
 const json = (b: unknown, status = 200) =>
@@ -63,7 +69,7 @@ async function detect(db: Db, onlyTrip: string | null) {
   const { data: trips, error } = await q;
   if (error) throw new Error(error.message);
 
-  const summary = { checked: 0, baselined: 0, queued: 0, skipped_recent: 0, coming_home: 0 };
+  const summary = { checked: 0, baselined: 0, queued: 0, skipped_recent: 0, coming_home: 0, forms: 0 };
   const ids = (trips ?? []).map((t: { id: string }) => t.id);
   const { data: flights } = ids.length
     ? await db.from("trip_flights").select("id, trip_id, flight_number, airline_iata, airline_name, dep_date, dep_iata, arr_iata, dep_city, arr_city, sched_dep_utc, sched_dep_local, sched_arr_utc, sched_arr_local, dep_terminal, arr_terminal").in("trip_id", ids)
@@ -87,6 +93,14 @@ async function detect(db: Db, onlyTrip: string | null) {
         summary.coming_home++;
         if (r.change) await queue(t, r.change);
         await db.from("trips").update({ coming_home_checked_at: new Date().toISOString(), seen_items: seen }).eq("id", t.id);
+      }
+    }
+    // Entry/exit forms: every hour, only while a flight is within the longest window (72 h + slack).
+    if (legsOf(t.id).some((l) => departsWithin(l, FORM_LOOKAHEAD_H))) {
+      const due = await formReminders(db, t, legsOf(t.id)).catch((e) => (console.error("[trip-alerts] forms", t.id, String(e)), []));
+      for (const f of due) {
+        summary.forms++;
+        await queue(t, { key: f.key, kind: "entry_form", urgent: false, resolution: false, body: f.body, detail: { deadline_utc: f.deadline_utc, url: f.url } } as AlertChange);
       }
     }
     const soon = hoursUntil(t.start_date, new Date()) <= URGENT_ANY_HOUR_WITHIN_H;
@@ -121,6 +135,22 @@ async function detect(db: Db, onlyTrip: string | null) {
     }).eq("id", t.id);
   }
   return summary;
+}
+
+// ------------------------------------------------------------ entry/exit forms
+
+const FORM_LOOKAHEAD_H = 96;
+const departsWithin = (l: StopLeg & { sched_dep_utc?: string | null }, h: number) => {
+  const t = Date.parse(l.sched_dep_utc ?? "");
+  return Number.isFinite(t) && t > Date.now() && t - Date.now() <= h * 3_600_000;
+};
+
+// deno-lint-ignore no-explicit-any
+async function formReminders(db: Db, t: any, legs: StopLeg[]) {
+  const u = t.users;
+  const ctx: ToolContext = { passport: u.passport_country, homeCity: u.home_city, homeTimeZone: null, placeCache: new Map() };
+  const located = await locateLegs(ctx, legs);
+  return dueFormReminders(db, { passport: passportCode(u.passport_country), legs: located as unknown as PlanLeg[] });
 }
 
 // ------------------------------------------------------------ coming home
@@ -222,7 +252,7 @@ function local(now: Date, tz: string) {
   const p = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" })
     .formatToParts(now);
   const v = (k: string) => p.find((x) => x.type === k)?.value ?? "";
-  return { day: `${v("year")}-${v("month")}-${v("day")}`, hour: Number(v("hour")) };
+  return { day: `${v("year")}-${v("month")}-${v("day")}`, hour: Number(v("hour")), minute: now.getUTCMinutes() };
 }
 
 async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
@@ -264,12 +294,23 @@ async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
           .gte("delivered_at", new Date(now.getTime() - 36 * 3600_000).toISOString());
       sentToday.set(a.trip_id, (done ?? []).filter((d: { delivered_at: string }) => local(new Date(d.delivered_at), tz).day === l.day).length);
     }
-    const decision = deliveryDecision({
+    let decision = deliveryDecision({
       localHour: l.hour,
       urgent: a.urgent,
       deliveredTodayForTrip: sentToday.get(a.trip_id)!,
       hoursUntilStart: hoursUntil(tr.start_date, now),
     });
+    // Forms: deadline first. Past it → skip; 9 am would be too late → send now.
+    const deadline = a.kind === "entry_form" ? (a.detail as { deadline_utc?: string } | null)?.deadline_utc : undefined;
+    if (deadline) {
+      const f = formDeliveryOverride({ localHour: l.hour, localMinute: l.minute, now, deadlineUtc: deadline, decision });
+      if (f === "skip") {
+        await db.from("trip_alerts").update({ status: "skipped", status_note: "form deadline passed" }).eq("id", a.id);
+        out.skipped++;
+        continue;
+      }
+      if (f === "deliver") decision = "deliver";
+    }
     if (decision === "wait_hours") {
       out.waiting_hours++;
       continue;
