@@ -164,7 +164,9 @@ async function checkComingHome(
     .format(new Date(cm.dep_date + "T12:00:00Z"));
   const customs = cm.lines.find((l) => !l.qualifies)?.text;
   const qualifying = cm.lines.filter((l) => l.qualifies);
-  const fresh = qualifying.filter((l) => !seen[l.key]);
+  // One new Ground line per city per text (the first is the biggest).
+  const cities = new Set<string>();
+  const fresh = qualifying.filter((l) => !seen[l.key] && (!l.city || (!cities.has(l.city) && !!cities.add(l.city))));
   // All clear: nothing qualifies anywhere, and every check actually ran.
   if (!qualifying.length) {
     if (!cm.complete) return { change: null };

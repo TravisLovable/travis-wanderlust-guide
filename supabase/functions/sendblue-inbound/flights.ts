@@ -115,10 +115,14 @@ export async function insightsDetailed(db: Db, u: User, legs: VerifiedLeg[], pla
   });
 
   if (cm) {
-    const q = cm.lines.filter((l) => l.qualifies && !keys.has(l.key));
-    out.push(...q.map((l) => ({ text: l.text, key: l.key, links: l.links })));
-    out.push(...cm.lines.filter((l) => !l.qualifies).map((l) => ({ text: l.text })));
-    return out.slice(0, q.length ? 3 : 2);
+    // One Ground line per city (its first: the model lists the biggest first),
+    // and room for the customs line: qualifying lines fill at most 2 of 3.
+    const cities = new Set<string>();
+    const q = cm.lines.filter((l) => l.qualifies && !keys.has(l.key) && (!l.city || (!cities.has(l.city) && !!cities.add(l.city))));
+    const customs = cm.lines.filter((l) => !l.qualifies).map((l) => ({ text: l.text }));
+    if (!q.length) return [...out, ...customs].slice(0, 2);
+    const room = customs.length ? 2 : 3;
+    return [...out, ...q.map((l) => ({ text: l.text, key: l.key, links: l.links }))].slice(0, room).concat(customs).slice(0, 3);
   }
   // Customs on arrival in the US from abroad for travelers who don't live in the US (CBP data, where it exists).
   for (const l of legs) {

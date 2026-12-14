@@ -136,8 +136,15 @@ export function rangeLabel(a: string, b: string): string {
   if (a === b) return md(a);
   return a.slice(0, 7) === b.slice(0, 7) ? `${md(a)}–${Number(b.slice(8, 10))}` : `${md(a)}–${md(b)}`;
 }
-const clean = (s: unknown, max: number) =>
-  String(s ?? "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim().replace(/[.;,:\s]+$/, "").slice(0, max);
+/** Tidy text to at most `max` characters, cutting at a word boundary (never mid-word). */
+export function clean(s: unknown, max: number): string {
+  const t = String(s ?? "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
+  const tidy = (x: string) => x.replace(/[\s.;,:–—-]+$/, "").replace(/\s+(and|or|of|the|a|an|to|in|at|on|for|with|across|near)$/i, "").trim();
+  if (t.length <= max) return tidy(t);
+  const cut = t.slice(0, max + 1);
+  const sp = cut.lastIndexOf(" ");
+  return tidy(sp > 0 ? cut.slice(0, sp) : t.slice(0, max));
+}
 const isDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
 const overlaps = (a1: string, a2: string, b1: string, b2: string) => a1 <= b2 && b1 <= a2;
 
@@ -168,8 +175,9 @@ Do not report: concerts, sports, festivals, routine construction, crime, general
 Rules:
 - Every item needs sources from your search results: an official page (government, county, city, police, airport, weather service), or two different news outlets. Copy the URLs exactly as they appear in the results.
 - Dates: the dates the closures or disruption apply (YYYY-MM-DD), as the sources state them. If sources differ, use the official source's dates.
-- event: a short name (max 50 characters), e.g. "G20 summit in Doral".
-- effect: what travelers will notice, plain words, max 80 characters, e.g. "countywide road closures and traffic delays across Miami-Dade". No advice.
+- One item per event: road closures, checkpoints, airport restrictions and security perimeters caused by the same summit, visit or storm are ONE item. Put the biggest effects in its effect.
+- event: a short name, at most 40 characters, e.g. "G20 summit in Doral".
+- effect: what travelers will notice, plain words, at most 80 characters, e.g. "countywide road closures and traffic delays across Miami-Dade". No advice.
 - scope: countywide, citywide, regional, statewide, area (a few streets or a neighborhood) or airport.
 - If nothing qualifies, return {"items": []}.
 

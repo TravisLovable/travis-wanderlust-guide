@@ -210,8 +210,8 @@ export function surfaced(stop: LiveStop, items: LiveItem[]): LiveItem[] {
   return items.filter((i) => i.major || stop.role === "destination");
 }
 
-/** links: a second bubble (plan B status links). */
-export type ComingHomeLine = { text: string; key: string; qualifies: boolean; links?: string };
+/** links: a second bubble (plan B status links). city: the stop a Ground item is for. */
+export type ComingHomeLine = { text: string; key: string; qualifies: boolean; links?: string; city?: string };
 export type ComingHome = {
   port_iata: string; port_city: string; flight: string; dep_date: string; dep_utc: string | null; lines: ComingHomeLine[];
   /** Cities whose Ground check ran (port of entry, home). */
@@ -261,7 +261,7 @@ export async function comingHome(db: Db, a: {
     for (const it of surfaced(s, r.items)) {
       if (keys.has(it.key)) continue;
       keys.add(it.key);
-      lines.push({ text: s.role === "home" ? `Back home in ${s.city}: ${it.line}` : it.line, key: it.key, qualifies: true });
+      lines.push({ text: s.role === "home" ? `Back home in ${s.city}: ${it.line}` : it.line, key: it.key, qualifies: true, city: s.city });
     }
   });
 
@@ -272,7 +272,8 @@ export async function comingHome(db: Db, a: {
     const pb = await planB(db, planLeg(ret), planLeg(next), {
       usCitizen: a.usCitizen, connCity: port, destCity: next.arr_city ?? next.arr_iata,
     }).catch((e) => (console.error("[coming-home] plan b", String(e).slice(0, 160)), null));
-    if (pb) lines.push({ text: pb.text, key: pb.key, qualifies: true, links: pb.links || undefined });
+    // First: the most actionable line, so it is never the one cut for space.
+    if (pb) lines.unshift({ text: pb.text, key: pb.key, qualifies: true, links: pb.links || undefined });
   }
   if (customs) lines.push({ text: customs, key: `customs:${ret.flight_number}:${ret.dep_date}`, qualifies: false });
   return { port_iata: ret.arr_iata, port_city: port, flight: ret.flight_number, dep_date: ret.dep_date, dep_utc: ret.sched_dep_utc, lines, checked, complete };
