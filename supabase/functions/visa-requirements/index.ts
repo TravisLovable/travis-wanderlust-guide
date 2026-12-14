@@ -23,6 +23,7 @@
 //   destination             legacy free-text ("Paris, France") — resolved to a
 //                           code via NAME_TO_ISO2 for the deploy window only.
 
+import { formsFor } from '../_shared/entryForms.ts'
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.54.0"
 import { fetchPair, mapResponse, toRow } from "../_shared/travelBuddy.ts"
 
@@ -135,7 +136,7 @@ Deno.serve(async (req: Request) => {
   const [cacheRes, srcRes] = await Promise.all([
     supabase
       .from('visa_requirements')
-      .select('status, status_label, rule, max_stay_days, evisa_link, registration_note, passport_validity, source, synced_at')
+      .select('status, status_label, rule, max_stay_days, evisa_link, registration_note, registration_link, registration_detail, passport_validity, source, synced_at')
       .eq('origin_country_code', origin)
       .eq('destination_country_code', dest)
       .maybeSingle(),
@@ -180,9 +181,16 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  // Entry/exit forms (approved curated rules, else Travel Buddy's registration).
+  const [goingIn, leaving] = await Promise.all([
+    formsFor(supabase, { country: dest, passport: origin, direction: 'entry' }).catch(() => []),
+    formsFor(supabase, { country: dest, passport: origin, direction: 'exit' }).catch(() => []),
+  ])
+
   return json({
     originCountryCode: origin,
     destinationCountryCode: dest,
+    forms: { goingIn, leaving },
     data: c
       ? {
           status: c.status,
@@ -191,6 +199,7 @@ Deno.serve(async (req: Request) => {
           maxStayDays: c.max_stay_days,
           evisaLink: c.evisa_link,
           registrationNote: c.registration_note,
+          registrationLink: (c as { registration_link?: string | null }).registration_link ?? null,
           passportValidity: c.passport_validity,
           source: c.source,
           syncedAt: c.synced_at,
