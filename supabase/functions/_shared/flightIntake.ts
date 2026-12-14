@@ -228,6 +228,19 @@ export function toVerified(f: AdbFlight, w: WantedLeg, group: string | null): Ve
   };
 }
 
+const utcMs = (t: string | undefined) => Date.parse(utcIso(t) ?? "");
+/** Does this leg connect to one of the known legs (same airport, within 24 h)? */
+function connects(f: AdbFlight, known: VerifiedLeg[]): boolean {
+  const dep = utcMs(f.departure.scheduledTime?.utc), arr = utcMs(f.arrival.scheduledTime?.utc);
+  const DAY = 24 * 3600_000;
+  return known.some((k) => {
+    const kArr = Date.parse(k.sched_arr_utc ?? ""), kDep = Date.parse(k.sched_dep_utc ?? "");
+    const after = k.arr_iata === f.departure.airport?.iata && dep > kArr && dep - kArr < DAY;
+    const before = k.dep_iata === f.arrival.airport?.iata && kDep > arr && kDep - arr < DAY;
+    return after || before;
+  });
+}
+
 export async function verifyLegs(
   wants: WantedLeg[],
   group: string | null,
@@ -235,6 +248,7 @@ export async function verifyLegs(
 ): Promise<{ ok: VerifiedLeg[]; problems: LegProblem[] }> {
   const ok: VerifiedLeg[] = [];
   const problems: LegProblem[] = [];
+  const multi: { w: WantedLeg; legs: AdbFlight[] }[] = [];
   for (const w of wants) {
     let legs: AdbFlight[];
     try {
@@ -250,8 +264,22 @@ export async function verifyLegs(
     // Multi-leg flight number with no airports given: if the photo/text named
     // none, prefer the full leg set only when there's exactly one.
     if (match.length === 1) ok.push(toVerified(match[0], w, group));
-    else problems.push({ flight_number: w.flight_number, date: w.date, reason: match.length ? "ambiguous" : "not_found" });
+    else if (match.length) multi.push({ w, legs: match });
+    else problems.push({ flight_number: w.flight_number, date: w.date, reason: "not_found" });
   }
+  // A multi-leg flight number: the leg that connects to the traveler's other
+  // flights (departs where one lands, or lands where one departs, within 24 h).
+  for (let changed = true; changed && multi.length;) {
+    changed = false;
+    for (const m of [...multi]) {
+      const fit = m.legs.filter((f) => connects(f, ok));
+      if (fit.length !== 1) continue;
+      ok.push(toVerified(fit[0], m.w, group));
+      multi.splice(multi.indexOf(m), 1);
+      changed = true;
+    }
+  }
+  for (const m of multi) problems.push({ flight_number: m.w.flight_number, date: m.w.date, reason: "ambiguous" });
   ok.sort((a, b) => String(a.sched_dep_utc).localeCompare(String(b.sched_dep_utc)));
   return { ok, problems };
 }
