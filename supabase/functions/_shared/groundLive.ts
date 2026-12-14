@@ -247,6 +247,8 @@ export function validate(raws: Raw[], resultUrls: Map<string, string | null>, st
   for (const raw of raws.slice(0, 10)) {
     const no = (why: string) => rejected.push({ raw, why });
     if (!CATS.has(String(raw.category))) { no("category"); continue; }
+    // Weather: official warnings only (not watches, advisories or statements).
+    if (raw.category === "weather_warning" && !/\bwarning\b/i.test(String(raw.event ?? ""))) { no("not a warning"); continue; }
     if (!isDate(raw.start_date) || !isDate(raw.end_date) || raw.end_date < raw.start_date) { no("dates"); continue; }
     if ((Date.parse(raw.end_date) - Date.parse(raw.start_date)) / 86_400_000 > 60) { no("longer than 60 days"); continue; }
     if (!overlaps(raw.start_date, raw.end_date, stop.start, stop.end)) { no("outside the dates"); continue; }
