@@ -18,6 +18,8 @@ export type MappedVisa = {
   max_stay_days: number | null
   evisa_link: string | null
   registration_note: string | null
+  registration_link: string | null    // official form link, e.g. https://etravel.gov.ph/
+  registration_detail: string | null  // provider note, e.g. "min 72h"
   passport_validity: string | null  // e.g. "6 months", "Valid for period of stay"
 }
 
@@ -31,7 +33,8 @@ export function mapResponse(payload: any): MappedVisa {
   const data = payload?.data ?? payload ?? {}
   const primary = data?.visa_rules?.primary_rule ?? null
   const secondary = data?.visa_rules?.secondary_rule ?? null
-  const reg = data?.mandatory_registration ?? null
+  const regs = Array.isArray(data?.mandatory_registrations) ? data.mandatory_registrations : []
+  const reg = regs[0] ?? data?.mandatory_registration ?? null
 
   return {
     status: String(primary?.color ?? data?.status ?? 'unknown'),
@@ -40,6 +43,8 @@ export function mapResponse(payload: any): MappedVisa {
     max_stay_days: parseDays(primary?.duration ?? data?.days),
     evisa_link: primary?.link ?? secondary?.link ?? null,
     registration_note: reg ? (typeof reg === 'string' ? reg : (reg?.name ?? reg?.label ?? null)) : null,
+    registration_link: reg && typeof reg === 'object' && typeof reg.link === 'string' && /^https:\/\//.test(reg.link) ? reg.link : null,
+    registration_detail: reg && typeof reg === 'object' ? (reg.note ?? reg.comment ?? null) : null,
     passport_validity: data?.destination?.passport_validity ?? null,
   }
 }
@@ -80,6 +85,8 @@ export function toRow(origin: string, destination: string, m: MappedVisa) {
     max_stay_days: m.max_stay_days,
     evisa_link: m.evisa_link,
     registration_note: m.registration_note,
+    registration_link: m.registration_link,
+    registration_detail: m.registration_detail,
     passport_validity: m.passport_validity,
     source: 'Travel Buddy AI',
     synced_at: new Date().toISOString(),
