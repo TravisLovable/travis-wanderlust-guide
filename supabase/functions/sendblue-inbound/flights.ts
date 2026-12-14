@@ -3,7 +3,7 @@
 
 import {
   confirmText, isNo, isWrong, isYes, type LegProblem, parseDate, parseTypedFlights, type Plan, planTrip, readFlightImage,
-  savedLine, savedText, SHOWN_INSIGHTS, type TripLite, type VerifiedLeg, verifyLegs, type WantedLeg,
+  datesFromFlights, savedLine, savedText, SHOWN_INSIGHTS, type TripLite, type VerifiedLeg, verifyLegs, type WantedLeg,
 } from "../_shared/flightIntake.ts";
 import { dateRangeLabel, listWatchedTrips, saveTrip, type TripRow } from "../_shared/trips.ts";
 import { entry, type Place, resolvePlace, type ToolContext } from "../_shared/tripTools.ts";
@@ -50,7 +50,8 @@ export async function insightsDetailed(db: Db, u: User, legs: VerifiedLeg[], pla
     }
   }
   // Passport against the destination's rule, for these dates (only when it's a problem).
-  const dest = plan?.kind === "existing" ? { cc: plan.trip.country_code, start: plan.trip.start_date, end: plan.trip.end_date }
+  const fixed = plan?.kind === "existing" ? datesFromFlights(plan.trip, legs, home) : null;
+  const dest = fixed ? { cc: fixed.country_code, start: fixed.start_date, end: fixed.end_date }
     : plan?.kind === "new" ? { cc: plan.country, start: plan.start, end: plan.end ?? plan.start } : null;
   if (dest?.cc && dest.cc !== home) {
     const exp = me?.passport_expires && EXPIRY_RE.test(me.passport_expires) ? me.passport_expires : null;
@@ -173,9 +174,7 @@ const tripWhen = (t: TripRef) =>
   : dateRangeLabel(t.start_date, t.end_date);
 
 /**
- * Write the flights onto a trip and fix its dates from them: a flight into
- * the trip's country fills a missing start, a flight out fills a missing end,
- * and a flight home never ends before the trip does.
+ * Write the flights onto a trip and fix its dates from them (datesFromFlights).
  */
 async function attach(db: Db, user: User, trip: TripRef, legs: VerifiedLeg[], home: string | null): Promise<TripRef | null> {
   const rows = legs.map((l) => ({
@@ -187,16 +186,9 @@ async function attach(db: Db, user: User, trip: TripRef, legs: VerifiedLeg[], ho
   }));
   const { error } = await db.from("trip_flights").upsert(rows, { onConflict: "trip_id,flight_number,dep_date" });
   if (error) return (console.error("[flights] save failed", error.message), null);
-  const cc = trip.country_code;
-  let start = trip.start_date, end = trip.end_date, openStart = !!trip.open_start, openEnd = !!trip.open_end;
-  for (const l of legs) {
-    const arr = l.sched_arr_local?.slice(0, 10) ?? l.dep_date;
-    if (openStart && cc && l.arr_country === cc && l.dep_country !== cc && arr <= end) [start, openStart] = [arr, false];
-    if (openEnd && cc && l.dep_country === cc && l.arr_country !== cc && l.dep_date >= start) [end, openEnd] = [l.dep_date, false];
-    else if (home && l.arr_country === home && l.dep_date > end) end = l.dep_date;
-  }
-  const next = { start_date: start, end_date: end, open_start: openStart, open_end: openEnd };
-  if (start === trip.start_date && end === trip.end_date && openStart === !!trip.open_start && openEnd === !!trip.open_end) return trip;
+  const d = datesFromFlights(trip, legs, home);
+  const next = { start_date: d.start_date, end_date: d.end_date, open_start: !!d.open_start, open_end: !!d.open_end };
+  if (next.start_date === trip.start_date && next.end_date === trip.end_date && next.open_start === !!trip.open_start && next.open_end === !!trip.open_end) return trip;
   const { error: e2 } = await db.from("trips").update(next).eq("id", trip.id);
   if (e2) console.error("[flights] trip dates", e2.message);
   return { ...trip, ...next };

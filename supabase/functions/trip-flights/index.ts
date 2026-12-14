@@ -10,10 +10,10 @@
 // airports and terminals come from flight data, not from what was typed.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.54.0";
-import { adbChannel, AdbError, flightStatus, type AdbFlight } from "../_shared/aerodatabox.ts";
+import { adbChannel, AdbError, adbGet, flightStatus, type AdbFlight } from "../_shared/aerodatabox.ts";
 import { hashPnr, julianToDate, parseBcbp } from "../_shared/bcbp.ts";
 import { adminClient, sendblueGetMessage } from "../_shared/sendblue.ts";
-import { confirmText, parseTypedFlights, planTrip, readFlightBytes, readFlightImage, savedLine, savedText, SHOWN_INSIGHTS, type TripLite, verifyLegs } from "../_shared/flightIntake.ts";
+import { confirmText, datesFromFlights, parseTypedFlights, planTrip, readFlightBytes, readFlightImage, savedLine, savedText, SHOWN_INSIGHTS, type TripLite, verifyLegs } from "../_shared/flightIntake.ts";
 import { homeCountry, insightsDetailed, insightsFor } from "../sendblue-inbound/flights.ts";
 import { listWatchedTrips } from "../_shared/trips.ts";
 
@@ -75,6 +75,27 @@ Deno.serve(async (req) => {
     }
   }
 
+  // Ops: an airport's departures board (AeroDataBox), e.g. to find real
+  // connections. { action: "departures", iata, date, from: "HH:mm", to: "HH:mm" } (max 12h).
+  if (body?.action === "departures") {
+    const secret = Deno.env.get("SYNC_SECRET");
+    if (!secret || req.headers.get("x-sync-secret") !== secret) return json({ error: "unauthorized" }, 401);
+    const iata = String(body.iata ?? "").toUpperCase(), date = String(body.date ?? ""), from = String(body.from ?? ""), to = String(body.to ?? "");
+    if (!/^[A-Z]{3}$/.test(iata) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(from) || !/^\d{2}:\d{2}$/.test(to)) return json({ error: "iata, date, from, to" }, 400);
+    try {
+      // deno-lint-ignore no-explicit-any
+      const r = (await adbGet(`/flights/airports/iata/${iata}/${date}T${from}/${date}T${to}?direction=Departure&withLeg=true&withCodeshared=false&withCancelled=false&withCargo=false&withPrivate=false&withLocation=false`)) as any;
+      // deno-lint-ignore no-explicit-any
+      const deps = (r?.departures ?? []).map((f: any) => ({
+        number: String(f.number ?? "").replace(/\s+/g, ""), to: f.arrival?.airport?.iata ?? null,
+        dep: f.departure?.scheduledTime?.local ?? null, terminal: f.departure?.terminal ?? null,
+      }));
+      return json({ ok: true, departures: deps });
+    } catch (e) {
+      return json({ ok: false, error: String((e as Error).message ?? e).slice(0, 300) }, 502);
+    }
+  }
+
   // Ops: dry run of text intake (what Travis would reply). Saves and sends nothing.
   // Ops: re-read a photo texted earlier (by its Sendblue message handle) and
   // show the reply Travis would send now. Reads and looks up only; saves nothing.
@@ -93,7 +114,7 @@ Deno.serve(async (req) => {
       const plan = planTrip(ok, trips, home);
       const insights = u && ok.length ? await insightsFor(db, u, ok, plan, home).catch(() => []) : [];
       // The line an automatic save would add (preview only).
-      const preview = plan?.kind === "existing" ? savedLine(plan.trip, false)
+      const preview = plan?.kind === "existing" ? savedLine(datesFromFlights(plan.trip, ok, home), false)
         : plan?.kind === "new" ? savedLine({ destination_name: plan.city, start_date: plan.start, end_date: plan.end ?? plan.start, open_end: !plan.end }, true)
         : plan?.kind === "return_only" ? savedLine({ destination_name: plan.city, start_date: plan.end, end_date: plan.end, open_start: true }, true)
         : null;
@@ -126,7 +147,7 @@ Deno.serve(async (req) => {
       const plan = planTrip(ok, trips, home);
       const t0 = Date.now();
       const insights = await insightsDetailed(db, u, ok, plan, home);
-      const preview = plan?.kind === "existing" ? savedLine(plan.trip, false)
+      const preview = plan?.kind === "existing" ? savedLine(datesFromFlights(plan.trip, ok, home), false)
         : plan?.kind === "new" ? savedLine({ destination_name: plan.city, start_date: plan.start, end_date: plan.end ?? plan.start, open_end: !plan.end }, true)
         : plan?.kind === "return_only" ? savedLine({ destination_name: plan.city, start_date: plan.end, end_date: plan.end, open_start: true }, true)
         : null;
