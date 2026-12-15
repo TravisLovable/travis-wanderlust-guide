@@ -19,6 +19,8 @@ export type FormRule = {
   opens_hours_before: number | null;
   closes_hours_before: number;
   requirement: "required" | "recommended";
+  /** Short qualifier after the requirement ("airlines may ask for it"). */
+  requirement_note?: string | null;
   official_url: string;
   fee: string | null;
   scam_warning: boolean;
@@ -41,7 +43,7 @@ export type FormFlight = {
 export type FormWindow = { opens_utc: string | null; opens_local?: string | null; closes_utc: string; closes_local: string | null };
 
 export const RULE_COLS =
-  "country_code, name, short_label, direction, anchor, opens_hours_before, closes_hours_before, requirement, official_url, fee, scam_warning, exempt_nationalities, air_only, notes, last_verified";
+  "country_code, name, short_label, direction, anchor, opens_hours_before, closes_hours_before, requirement, requirement_note, official_url, fee, scam_warning, exempt_nationalities, air_only, notes, last_verified";
 
 /** Rules that apply to this passport going into (entry) or leaving (exit) a country. */
 export async function formsFor(db: Db, a: { country: string; passport: string | null; direction: "entry" | "exit" }): Promise<FormRule[]> {
@@ -65,7 +67,7 @@ export async function formsFor(db: Db, a: { country: string; passport: string | 
 export function fromTravelBuddy(cc: string, tb: { registration_note: string; registration_link: string; synced_at?: string | null }): FormRule {
   return {
     country_code: cc, name: tb.registration_note, short_label: tb.registration_note, direction: "entry", anchor: "arrival",
-    opens_hours_before: null, closes_hours_before: 0, requirement: "required", official_url: tb.registration_link, fee: null,
+    opens_hours_before: null, closes_hours_before: 0, requirement: "required", requirement_note: null, official_url: tb.registration_link, fee: null,
     scam_warning: true, exempt_nationalities: [], air_only: false, notes: null,
     last_verified: tb.synced_at ? tb.synced_at.slice(0, 10) : null, source: "travel_buddy",
   };
