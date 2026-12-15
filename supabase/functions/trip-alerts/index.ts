@@ -20,7 +20,9 @@
 //      time zone, at most 2 per trip per local day unless urgent.
 //      A form reminder that 9 am would deliver too late goes out now instead;
 //      one whose deadline (or flight) has passed is skipped.
-//      ALERTS_MODE != "live" (the default) only RECORDS them; nothing is sent.
+//      ALERTS_MODE != "live" (the default) only RECORDS them; nothing is sent —
+//      except for beta testers (public.alert_testers), who get real texts.
+//      Same caps, quiet hours and daily limit for everyone.
 
 import { adminClient, sendText } from "../_shared/sendblue.ts";
 import {
@@ -256,6 +258,10 @@ function local(now: Date, tz: string) {
 }
 
 async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
+  // Beta allowlist: these users get real texts even while the mode is record-only.
+  const { data: testerRows, error: testerErr } = await db.from("alert_testers").select("user_id");
+  if (testerErr) console.error("[trip-alerts] testers", testerErr.message); // fail safe: record-only
+  const testers = new Set(((testerRows ?? []) as { user_id: string }[]).map((t) => t.user_id));
   const { data: queued, error } = await db
     .from("trip_alerts")
     .select("id, trip_id, user_id, kind, urgent, body, detail, created_at, users!inner(home_city, sms_opt_in, sms_opted_out_at, phone_e164, phone_verified_at), trips!inner(status, start_date, end_date)")
@@ -264,7 +270,7 @@ async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
     .order("created_at", { ascending: true });
   if (error) throw new Error(error.message);
 
-  const out = { delivered: 0, waiting_hours: 0, waiting_cap: 0, skipped: 0 };
+  const out = { delivered: 0, sent_live: 0, waiting_hours: 0, waiting_cap: 0, skipped: 0, testers: testers.size };
   const sentToday = new Map<string, number>(); // trip -> count this local day (this run + earlier)
 
   for (const a of queued ?? []) {
@@ -320,12 +326,13 @@ async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
       continue;
     }
 
-    if (mode === "live") {
+    if (mode === "live" || testers.has(a.user_id)) {
       const r = await sendText(a.user_id, a.body, "trip_alert");
       const ok = r.ok;
       // Plan B status links: a second short bubble (a lone link would become a preview card).
       const links = (a.detail as { links?: string } | null)?.links;
       if (ok && links) await sendText(a.user_id, links, "trip_alert_links");
+      if (ok) out.sent_live++;
       await db.from("trip_alerts").update({
         status: ok ? "sent" : "failed",
         status_note: ok ? null : String((r as { reason?: string }).reason ?? "send failed").slice(0, 200),
