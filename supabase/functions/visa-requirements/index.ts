@@ -31,7 +31,7 @@
 
 import { comingHomeEntry, formsPlan, type PlanLeg } from '../_shared/entryPlan.ts'
 import { blankPagesFor } from '../_shared/onTheGround.ts'
-import { locateLegs } from '../_shared/comingHome.ts'
+import { locateLegs, portGroundCached } from '../_shared/comingHome.ts'
 import { resolvePlace, type ToolContext } from '../_shared/tripTools.ts'
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.54.0"
 import { fetchPair, mapResponse, toRow } from "../_shared/travelBuddy.ts"
@@ -199,6 +199,10 @@ Deno.serve(async (req: Request) => {
     origin === 'US' ? blankPagesFor(admin, dest).catch(() => null) : Promise.resolve(null),
     trip ? comingHomeEntry(admin, { passport: origin, homeCountry: trip.homeCountry, legs: trip.legs, programs: trip.programs }).catch(() => null) : Promise.resolve(null),
   ])
+  // Coming home: anything on the ground at the arrival city (checks already run; never a new paid one).
+  if (comingHome && trip?.legs.length && trip.homeCountry) {
+    comingHome.ground = await portGroundCached(admin, trip.legs as any, trip.homeCountry).catch(() => null)
+  }
 
   return json({
     originCountryCode: origin,

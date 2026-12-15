@@ -315,6 +315,17 @@ export async function nwsWarnings(stop: LiveStop): Promise<LiveItem[]> {
 const placeKey = (s: LiveStop) => `${s.country_code}:${s.city.toLowerCase()}:${(s.region ?? "").toLowerCase()}`;
 
 /**
+ * The last successful live check for this place and window, however old, without
+ * running a new one (no cost). For read-only views like the Entry card.
+ */
+export async function cachedLiveGround(db: Db, stop: LiveStop): Promise<{ items: LiveItem[]; checked_at: string } | null> {
+  const { data } = await db.from("ground_live_checks").select("items, checked_at").eq("place_key", placeKey(stop))
+    .eq("start_date", stop.start).eq("end_date", stop.end).eq("ok", true)
+    .order("checked_at", { ascending: false }).limit(1).maybeSingle();
+  return (data as { items: LiveItem[]; checked_at: string } | null) ?? null;
+}
+
+/**
  * Live Ground items for one place and window. Fresh for 24h while the dates
  * are >7 days out, 12h within 7 days (liveBudget.refreshHours). At the monthly
  * cap only urgent places (within 48h or under way) are re-checked; others get

@@ -19,7 +19,7 @@
 
 import { adbGet } from "./aerodatabox.ts";
 import { customsLine, type Programs } from "./customs.ts";
-import { liveGround, type LiveItem, liveKey, type LiveResult, type LiveStop } from "./groundLive.ts";
+import { cachedLiveGround, liveGround, type LiveItem, liveKey, type LiveResult, type LiveStop } from "./groundLive.ts";
 import { onTheGround } from "./onTheGround.ts";
 import { type PlanLeg, planB } from "./planB.ts";
 import { type Place, resolvePlace, type ToolContext } from "./tripTools.ts";
@@ -203,6 +203,33 @@ export async function groundForStop(db: Db, stop: LiveStop, opts: { scheduled?: 
     };
   });
   return { ...live, items: [...scheduled, ...live.items] };
+}
+
+/**
+ * Ground at the port of entry for a read-only view (the Entry card): scheduled
+ * official items plus the last live check already run for it. Never starts a
+ * paid check; empty when nothing has been checked yet.
+ */
+export async function portGroundCached(db: Db, legs: Located[], homeCC: string): Promise<{ city: string; lines: string[]; sources: string[] } | null> {
+  const stop = stopsFor(null, legs, null, homeCC).find((s) => s.role === "port_of_entry");
+  if (!stop) return null;
+  const [live, sched] = await Promise.all([
+    cachedLiveGround(db, stop).catch(() => null),
+    onTheGround(db, { country_code: stop.country_code, start_date: stop.start, end_date: stop.end, places: [stop.city, stop.region ?? ""].filter(Boolean) })
+      .catch(() => null),
+  ]);
+  const lines: string[] = [], sources = new Set<string>(), keys = new Set<string>();
+  for (const g of (sched?.items ?? []).filter((g) => g.dot)) {
+    lines.push(`${g.headline}, ${g.when} (${g.source_name}).`);
+    sources.add(g.source_name);
+  }
+  for (const it of surfaced(stop, live?.items ?? [])) {
+    if (keys.has(it.key)) continue;
+    keys.add(it.key);
+    lines.push(it.line);
+    sources.add(it.source_name);
+  }
+  return { city: stop.city, lines: lines.slice(0, 3), sources: [...sources] };
 }
 
 /** Items worth telling this traveler about at this stop: major ones everywhere, the rest only at the destination. */
