@@ -8,6 +8,7 @@ import type { OnTheGround, VerifiedTripFacts } from "@/hooks/useVerifiedTripFact
 import type { TravisEvent } from "@/services/events";
 import type { SelectedPlace } from "@/types/place";
 import { SectionErrorBoundary } from "./SectionErrorBoundary";
+import { StatusPip, type StatusKind } from "../StatusPip";
 import { EntryCard } from "./EntryCard";
 import { HealthCard } from "./HealthCard";
 import { TimeCard } from "./TimeCard";
@@ -89,6 +90,8 @@ export function sectionBadges(
 
 export function TripSections({ placeDetails, dates, destination, passport, facts, ground = null, yellowFeverRequired, onBadgeCount }: Props) {
   const [open, setOpen] = React.useState<SectionKey | null>(null);
+  // Entry's status, shown as the overlay title's badge.
+  const [entryKind, setEntryKind] = React.useState<StatusKind | null>(null);
 
   const city = placeDetails?.name ?? destination.split(",")[0];
   const countryCode = placeDetails?.country_code?.toUpperCase();
@@ -152,7 +155,12 @@ export function TripSections({ placeDetails, dates, destination, passport, facts
         ))}
       </nav>
 
-      <SectionOverlay open={!!current} onClose={() => setOpen(null)} title={current?.title ?? ""}>
+      <SectionOverlay
+        open={!!current}
+        onClose={() => setOpen(null)}
+        title={current?.title ?? ""}
+        badge={current?.key === "entry" && entryKind ? <StatusPip kind={entryKind} /> : null}
+      >
         {current && (
           <SectionErrorBoundary label={current.title}>
             <SectionBody
@@ -162,6 +170,7 @@ export function TripSections({ placeDetails, dates, destination, passport, facts
               destination={destination}
               passport={passport}
               ground={ground}
+              onEntryKind={setEntryKind}
             />
           </SectionErrorBoundary>
         )}
@@ -177,7 +186,8 @@ function SectionBody({
   destination,
   passport,
   ground,
-}: { k: SectionKey } & Omit<Props, "facts">) {
+  onEntryKind,
+}: { k: SectionKey; onEntryKind?: (k: StatusKind) => void } & Omit<Props, "facts">) {
   const domestic =
     !!placeDetails?.country_code &&
     toCountryCode(passport || "US") === placeDetails.country_code.toUpperCase();
@@ -192,9 +202,8 @@ function SectionBody({
   switch (k) {
     case "entry":
       return (
-        <div className="grid gap-3">
-          {framed(<EntryCard placeDetails={placeDetails} passport={passport} dates={dates} />)}
-        </div>
+        // No inner frame or second "Entry" title: the overlay's title + badge head it.
+        <EntryCard placeDetails={placeDetails} passport={passport} dates={dates} onKind={onEntryKind} />
       );
     case "health":
       return framed(<HealthCard placeDetails={placeDetails} domestic={domestic} isLast />);
@@ -231,11 +240,14 @@ export function SectionOverlay({
   open,
   onClose,
   title,
+  badge,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
+  /** Optional status badge beside the title (Entry). */
+  badge?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const [dragY, setDragY] = React.useState(0);
@@ -306,6 +318,8 @@ export function SectionOverlay({
               >
                 {title}
               </DialogPrimitive.Title>
+              <div className="flex items-center" style={{ gap: 12 }}>
+              {badge}
               <DialogPrimitive.Close
                 aria-label="Close"
                 className="inline-flex items-center justify-center cursor-pointer bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
@@ -319,6 +333,7 @@ export function SectionOverlay({
               >
                 <X size={15} strokeWidth={1.75} aria-hidden />
               </DialogPrimitive.Close>
+              </div>
             </div>
             <DialogPrimitive.Description className="sr-only">
               Details for this part of your trip. Swipe down or tap outside to close.

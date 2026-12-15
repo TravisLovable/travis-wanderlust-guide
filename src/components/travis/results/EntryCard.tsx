@@ -1,6 +1,7 @@
 import * as React from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { MustKnowCard } from "./MustKnowCard";
+import type { StatusKind } from "../StatusPip";
+import { BottomSheet } from "../native/BottomSheet";
 import { entryVerdict, shortPassportRule } from "@/lib/entryVerdict";
 import { toCountryCode } from "@/lib/countryCodes";
 import type { SelectedPlace } from "@/types/place";
@@ -12,7 +13,8 @@ type EntryCardProps = {
   placeDetails: SelectedPlace | null;
   passport?: string;
   dates?: { checkin: string; checkout: string };
-  isLast?: boolean;
+  /** Status for the overlay's title badge (the overlay owns the title). */
+  onKind?: (kind: StatusKind) => void;
 };
 
 /** Layer 1 — synthesized headline from the visa_requirements cache. */
@@ -89,7 +91,7 @@ interface VisaResponse {
  * Sends destinationCountryCode (ISO alpha-2) from the selected place; the Edge
  * Function also accepts a legacy free-text destination as a fallback.
  */
-export function EntryCard({ placeDetails, passport, dates, isLast }: EntryCardProps) {
+export function EntryCard({ placeDetails, passport, dates, onKind }: EntryCardProps) {
   const [resp, setResp] = React.useState<VisaResponse | null>(null);
   const [loading, setLoading] = React.useState(false);
 
@@ -149,72 +151,64 @@ export function EntryCard({ placeDetails, passport, dates, isLast }: EntryCardPr
   const applyLink = verdict.actionNeeded ? visa?.evisaLink ?? null : null;
 
   const country = placeDetails?.formatted_address?.split(",").pop()?.trim() || "This country";
-  const check =
-    !domestic && !loading && dates?.checkin && dates?.checkout ? (
-      <PassportCheck
-        rule={visa?.passportValidity ?? null}
-        start={dates.checkin}
-        end={dates.checkout}
-        country={country}
-        passport={passport}
-      />
-    ) : null;
+  const kind: StatusKind = loading ? "note" : verdict.kind;
+  React.useEffect(() => onKind?.(kind), [kind, onKind]);
 
   const sections = !domestic && !loading ? resp?.entry ?? null : null;
-  const passportRule = domestic ? null : shortPassportRule(visa?.passportValidity);
   const bp = sections?.goingIn.blankPages ?? null;
-  const passportLine = passportRule || bp
-    ? [passportRule, bp ? `${bp.pages} ${bp.consecutive ? "consecutive " : ""}blank page${bp.pages === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ")
-    : null;
+  const blankPages = bp ? `${bp.pages} ${bp.consecutive ? "consecutive " : ""}blank page${bp.pages === 1 ? "" : "s"}` : null;
+  const headlineColor =
+    kind === "cleared" ? "var(--ink)" : kind === "favorable" ? "var(--signal-ok)"
+      : kind === "note" || kind === "attention" ? "var(--signal-warn)" : "var(--signal-stop)";
 
   return (
-    <>
-    {/* ENTRY: visa line (headline), entry forms, passport line. */}
-    <MustKnowCard
-      kind={loading ? "note" : verdict.kind}
-      label="Entry"
-      headline={loading ? null : verdict.headline}
-      sub={loading ? undefined : verdict.sub || undefined}
-      details={[
-        {
-          label: "Apply",
-          value: applyLink ? <ExtLink href={applyLink}>Apply online ↗</ExtLink> : undefined,
-        },
-      ]}
-      isLast={isLast}
-    />
-    {sections || passportLine ? (
-      <div style={PAD}>
-        {sections?.goingIn.forms.map((f, i) => <FormLine key={`in${i}`} f={f} />)}
-        {passportLine ? <Line><span style={{ color: "var(--ink-3)" }}>Passport</span> · {passportLine}</Line> : null}
+    <div style={PAD}>
+      {/* ENTRY: visa line, entry forms, passport line. The overlay shows the title + badge. */}
+      <div style={{ padding: "6px 0 14px" }}>
+        <div className="font-travis" style={{ fontSize: 28, fontWeight: 500, letterSpacing: "-0.02em", lineHeight: 1.05, marginBottom: 4, color: loading ? "var(--ink-4)" : headlineColor }}>
+          {loading ? "—" : verdict.headline}
+        </div>
+        {!loading && verdict.sub ? <div style={{ color: "var(--ink-3)", fontSize: 12.5 }}>{verdict.sub}</div> : null}
+        {applyLink ? <div style={{ marginTop: 8 }}><ExtLink href={applyLink}>Apply online ↗</ExtLink></div> : null}
       </div>
-    ) : null}
-    {check}
-    {sections ? <ComingHome sections={sections} /> : null}
-    {!domestic && !loading ? <SourcesLine visa={visa} official={official} sections={sections} /> : null}
-    </>
+      {sections?.goingIn.forms.map((f, i) => <FormLine key={`in${i}`} f={f} />)}
+      {!domestic && !loading ? (
+        <PassportLine
+          rule={visa?.passportValidity ?? null}
+          start={dates?.checkin ?? null}
+          end={dates?.checkout ?? null}
+          passport={passport}
+          blankPages={blankPages}
+        />
+      ) : null}
+      {sections ? <ComingHome sections={sections} passport={passport} /> : null}
+      {!domestic && !loading ? <SourcesLine visa={visa} official={official} sections={sections} /> : null}
+    </div>
   );
 }
 
-const PAD: React.CSSProperties = { margin: "0 22px", fontSize: 13, lineHeight: 1.45, color: "var(--ink-2)" };
+const PAD: React.CSSProperties = { padding: "0 6px", fontSize: 13, lineHeight: 1.45, color: "var(--ink-2)" };
 
 /**
  * COMING HOME: exit forms first (tied to the flight out), then re-entry and
  * customs ("usually runs" + program lane), then anything on the ground at the
  * arrival city. Every line comes from data; nothing to say → section hidden.
  */
-function ComingHome({ sections }: { sections: EntrySections }) {
+function ComingHome({ sections, passport }: { sections: EntrySections; passport?: string }) {
   const exit = sections.leaving.forms;
   const ch = sections.comingHome;
+  // Going home on your own country's passport: no generic re-entry rule.
+  const ownCountry = !!ch && toCountryCode(passport || "US") === ch.home_country;
+  const reentry = ownCountry ? null : ch?.reentry ?? null;
   const ground = ch?.ground?.lines ?? [];
-  if (!exit.length && !ch?.reentry && !ch?.customs && !ground.length) return null;
+  if (!exit.length && !reentry && !ch?.customs && !ground.length) return null;
   return (
-    <div style={{ ...PAD, marginTop: 6 }}>
+    <div style={{ marginTop: 6 }}>
       <Section title="Coming home">
         {exit.map((f, i) => <FormLine key={`out${i}`} f={f} />)}
-        {ch?.reentry ? <Line>{ch.reentry}</Line> : null}
+        {reentry ? <Line>{reentry}</Line> : null}
         {ch?.customs ? <Line>{ch.customs}</Line> : null}
-        {ch && !ch.customs && ch.home_country === "US" ? <Line muted>Add your flight home to see typical customs times.</Line> : null}
+        {ch && !ch.customs && ch.home_country === "US" ? <Line muted>Text Travis your flight home to see customs timing.</Line> : null}
         {ground.length ? (
           <>
             <div style={{ color: "var(--ink-3)", margin: "8px 0 4px" }}>On the ground in {ch?.ground?.city}</div>
@@ -238,11 +232,11 @@ function SourcesLine({ visa, official, sections }: { visa: VisaData | null; offi
     } catch { /* not a URL */ }
   }
   if (sections?.goingIn.blankPages) add("US State Department");
-  if (sections?.comingHome?.reentry_source?.includes("cbp.gov") || sections?.comingHome?.customs) add("CBP");
+  if (sections?.comingHome?.customs) add("CBP"); // only when a CBP line is shown
   for (const n of sections?.comingHome?.ground?.sources ?? []) add(n);
   if (!names.length && !official) return null;
   return (
-    <div style={{ ...PAD, margin: "14px 22px 18px", paddingTop: 12, borderTop: "1px solid var(--hair)", fontSize: 11.5, color: "var(--ink-3)" }}>
+    <div style={{ margin: "14px 0 4px", paddingTop: 12, borderTop: "1px solid var(--hair)", fontSize: 11.5, color: "var(--ink-3)" }}>
       Sources: {names.join(" · ")}
       {official ? (
         <>
@@ -255,83 +249,84 @@ function SourcesLine({ visa, official, sections }: { visa: VisaData | null; offi
 }
 
 /**
- * Passport expiry vs this trip's validity rule. Known expiry: says whether it's
- * long enough. Unknown: states the date it must last until and offers to save it.
+ * One passport line. Rule + trip dates known: "Passport must be valid through
+ * Dec 29, 2026 · Add expiry →" (opens a small sheet with the month/year
+ * picker). A saved expiry that passes hides it; one that's too short (or right
+ * at the cutoff) says so. Blank pages ride along on the same line.
  */
-function PassportCheck({
-  rule: ruleText,
-  start,
-  end,
-  country,
-  passport,
-}: {
+function PassportLine({ rule: ruleText, start, end, passport, blankPages }: {
   rule: string | null;
-  start: string;
-  end: string;
-  country: string;
+  start: string | null;
+  end: string | null;
   passport?: string;
+  blankPages: string | null;
 }) {
   const { user, userProfile, updateProfile } = useAuth();
+  const [open, setOpen] = React.useState(false);
   const rule = parseValidity(ruleText);
-  if (!rule) return null;
-  const until = validUntil(rule, start, end);
-  // The saved expiry belongs to the profile passport; skip it if the traveler
-  // switched this search to a different passport.
+  // The saved expiry belongs to the profile passport; skip it if this search uses another.
   const profilePassport = (userProfile?.passport_country as string | null) ?? null;
   const samePassport = !profilePassport || !passport || profilePassport.toLowerCase() === passport.toLowerCase();
   const expires = samePassport ? ((userProfile?.passport_expires as string | null) ?? null) : null;
+  const canEdit = !!user && samePassport;
+  const label = <span style={{ color: "var(--ink-3)" }}>Passport</span>;
+  const pages = blankPages ? ` · ${blankPages}` : "";
 
-  const box: React.CSSProperties = {
-    margin: "12px 22px 18px",
-    padding: "12px 14px",
-    borderRadius: 8,
-    border: "1px solid var(--hair)",
-    background: "var(--bg-inset)",
-    fontSize: 13,
-    lineHeight: 1.45,
-    color: "var(--ink-2)",
-  };
-
-  if (expires && atCutoff(expires, rule, start, end)) {
-    return (
-      <div style={{ ...box, borderColor: "var(--signal-warn, #f59e0b)" }}>
-        <strong style={{ color: "var(--ink)" }}>Your passport expires {formatExpiry(expires)}, right at the cutoff.</strong>{" "}
-        {country} needs it valid until {formatDay(until)}. Check the exact date in your passport.
-      </div>
-    );
+  let body: React.ReactNode = null;
+  let warn = false;
+  let action = "Add expiry";
+  if (rule && start && end) {
+    const until = formatDay(validUntil(rule, start, end));
+    if (expires && atCutoff(expires, rule, start, end)) {
+      warn = true;
+      action = "Update expiry";
+      body = <>Your passport expires {formatExpiry(expires)}, right at the cutoff ({until}). Check the exact date</>;
+    } else if (expires && !passportOk(expires, rule, start, end)) {
+      warn = true;
+      action = "Update expiry";
+      body = <>Your passport expires {formatExpiry(expires)}; it must be valid through {until}</>;
+    } else if (!expires) {
+      body = <>Passport must be valid through {until}</>;
+    }
+    // Saved and passes: nothing to say about validity.
+  } else {
+    const short = shortPassportRule(ruleText);
+    if (short) body = <>{label} · {short}</>;
   }
-
-  if (expires) {
-    const ok = passportOk(expires, rule, start, end);
-    return (
-      <div style={{ ...box, borderColor: ok ? "var(--hair)" : "var(--signal-warn, #f59e0b)" }}>
-        {ok ? (
-          <>Your passport (expires {formatExpiry(expires)}) is valid long enough for this trip.</>
-        ) : (
-          <>
-            <strong style={{ color: "var(--ink)" }}>Your passport expires {formatExpiry(expires)}.</strong> {country} needs it
-            valid until {formatDay(until)}. Renew it before you go.
-          </>
-        )}
-      </div>
-    );
-  }
+  if (!body && !blankPages) return null;
 
   return (
-    <div style={box}>
-      <div>Your passport needs to be valid until {formatDay(until)}.</div>
-      {samePassport && user && (
-        <>
-          <div style={{ margin: "8px 0 10px", color: "var(--ink-3)" }}>
-            Add your passport expiry and Travis will check it for every trip.
-          </div>
+    <>
+      <Line>
+        <span style={warn ? { color: "var(--signal-warn)" } : undefined}>
+          {body ?? <>{label} · {blankPages}</>}
+          {body ? pages : ""}
+        </span>
+        {body && canEdit && rule && start && end ? (
+          <>
+            {" · "}
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              style={{ background: "none", border: 0, padding: 0, color: "var(--ink)", textDecoration: "underline", cursor: "pointer", font: "inherit" }}
+            >
+              {action} →
+            </button>
+          </>
+        ) : null}
+      </Line>
+      {canEdit ? (
+        <BottomSheet open={open} onOpenChange={setOpen} title="Passport expiry" description="Travis checks it against every trip.">
           <PassportExpiryEditor
-            initial={null}
-            onSave={async (v) => updateProfile(await savePassportExpiry(user.id, v))}
+            initial={expires}
+            onSave={async (v) => {
+              updateProfile(await savePassportExpiry(user!.id, v));
+              setOpen(false);
+            }}
           />
-        </>
-      )}
-    </div>
+        </BottomSheet>
+      ) : null}
+    </>
   );
 }
 

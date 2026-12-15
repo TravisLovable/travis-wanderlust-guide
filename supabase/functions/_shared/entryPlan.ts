@@ -106,8 +106,6 @@ export async function formsPlan(db: Db, a: { country: string; passport: string |
   };
 }
 
-const US_REENTRY = "Fly home on your valid US passport book (a passport card isn't accepted for flights).";
-const US_REENTRY_SOURCE = "https://www.cbp.gov/travel/us-citizens/western-hemisphere-travel-initiative";
 
 /**
  * Coming home: re-entry for this passport into the home country, plus the
@@ -124,10 +122,8 @@ export async function comingHomeEntry(db: Db, a: {
   if (!home || !pp) return null;
 
   let reentry: string | null = null, source: string | null = null;
-  if (pp === home && home === "US") {
-    reentry = US_REENTRY;
-    source = US_REENTRY_SOURCE;
-  } else if (pp !== home) {
+  // A passport holder going home to their own country: no generic re-entry rule (obvious, procedural).
+  if (pp !== home) {
     // Not a citizen of home: Travel Buddy's visitor rule for this passport.
     // Residents (green card etc.) use their own documents, so say who it's for.
     const { data } = await db.from("visa_requirements").select("status_label")
