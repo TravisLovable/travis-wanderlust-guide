@@ -48,6 +48,7 @@ interface FormItem {
     opens_hours_before: number | null;
     closes_hours_before: number;
     requirement: "required" | "recommended";
+    requirement_note?: string | null;
     official_url: string;
     fee: string | null;
     scam_warning: boolean;
@@ -163,7 +164,18 @@ export function EntryCard({ placeDetails, passport, dates, onKind }: EntryCardPr
 
   return (
     <div style={PAD}>
-      {/* ENTRY: visa line, entry forms, passport line. The overlay shows the title + badge. */}
+      {/* ENTRY: passport line, visa line, entry forms. The overlay shows the title + badge. */}
+      <div style={{ padding: "6px 0 10px" }}>
+        {!domestic && !loading ? (
+          <PassportLine
+            rule={visa?.passportValidity ?? null}
+            start={dates?.checkin ?? null}
+            end={dates?.checkout ?? null}
+            passport={passport}
+            blankPages={blankPages}
+          />
+        ) : null}
+      </div>
       <div style={{ padding: "6px 0 14px" }}>
         <div className="font-travis" style={{ fontSize: 28, fontWeight: 500, letterSpacing: "-0.02em", lineHeight: 1.05, marginBottom: 4, color: loading ? "var(--ink-4)" : headlineColor }}>
           {loading ? "—" : verdict.headline}
@@ -172,15 +184,6 @@ export function EntryCard({ placeDetails, passport, dates, onKind }: EntryCardPr
         {applyLink ? <div style={{ marginTop: 8 }}><ExtLink href={applyLink}>Apply online ↗</ExtLink></div> : null}
       </div>
       {sections?.goingIn.forms.map((f, i) => <FormLine key={`in${i}`} f={f} />)}
-      {!domestic && !loading ? (
-        <PassportLine
-          rule={visa?.passportValidity ?? null}
-          start={dates?.checkin ?? null}
-          end={dates?.checkout ?? null}
-          passport={passport}
-          blankPages={blankPages}
-        />
-      ) : null}
       {sections ? <ComingHome sections={sections} passport={passport} /> : null}
       {!domestic && !loading ? <SourcesLine visa={visa} official={official} sections={sections} /> : null}
     </div>
@@ -378,6 +381,7 @@ function FormLine({ f }: { f: FormItem }) {
     <div style={{ marginBottom: 10 }}>
       <div style={{ color: "var(--ink)" }}>
         <strong>{r.name}</strong> · {r.requirement === "required" ? "required" : "recommended"}
+        {r.requirement_note ? ` · ${r.requirement_note}` : ""}
         {free ? " · free" : ""}
       </div>
       <div>File online {rule}.{r.air_only ? " Air travel only." : ""}</div>
