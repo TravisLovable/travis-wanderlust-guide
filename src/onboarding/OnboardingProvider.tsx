@@ -68,6 +68,11 @@ export interface OnboardingData {
   smsOptInAt?: string;
   /** 'onboarding' (Legal step) or 'phone_signin_consent' (pre-filled from sign-in). */
   smsOptInSource?: string;
+  /**
+   * The typed number is already on another Travis profile (phone_in_use).
+   * Not a column: while true the number isn't saved and the step can't continue.
+   */
+  phoneInUse?: boolean;
 }
 
 type UsersUpdate = Database['public']['Tables']['users']['Update'];
@@ -84,8 +89,11 @@ function mapDataToUsersRow(d: OnboardingData): UsersUpdate {
   } else if (d.fullName !== undefined) {
     row.full_name = d.fullName || null;
   }
-  if (d.phone !== undefined) row.phone = d.phone || null;
-  if (d.phoneCountryCode !== undefined) row.phone_country_code = d.phoneCountryCode || null;
+  // A number that's on another profile is never saved (one profile per number).
+  if (!d.phoneInUse) {
+    if (d.phone !== undefined) row.phone = d.phone || null;
+    if (d.phoneCountryCode !== undefined) row.phone_country_code = d.phoneCountryCode || null;
+  }
   if (d.homeCity !== undefined) row.home_city = d.homeCity || null;
   if (d.passportCountry !== undefined) row.passport_country = d.passportCountry || null;
   if (d.passportExpires !== undefined) row.passport_expires = d.passportExpires || null;

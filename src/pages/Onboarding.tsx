@@ -72,6 +72,7 @@ function isStepComplete(stepId: string, data: OnboardingData): boolean {
       data.firstName?.trim() &&
       data.lastName?.trim() &&
       (data.phone?.trim().length ?? 0) >= 7 &&
+      !data.phoneInUse &&
       data.phoneCountryCode?.trim() &&
       data.homeCity?.trim() &&
       data.homeCitySelected !== false, // undefined (pre-existing draft) is fine; only explicit false blocks
