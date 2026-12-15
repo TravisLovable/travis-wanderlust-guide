@@ -15,6 +15,7 @@
 import { useEffect, useRef } from 'react';
 import { useOnboarding } from '@/onboarding/OnboardingProvider';
 import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
 import { Field, TextField, SelectField, type SelectOption } from './fields';
 import { CityAutocomplete } from '@/onboarding/CityAutocomplete';
 
@@ -83,6 +84,30 @@ export default function IdentityStep() {
     patch(splitVerifiedPhone(user.phone));
   }, [data.phone, user?.phone, patch]);
 
+  // One profile per number: Travis can't tell whose texts are whose otherwise.
+  // Ask the server (phone_in_use) once the number looks complete; until it
+  // answers, the last answer stands. Fails open on errors — the database's
+  // unique index still refuses a duplicate.
+  const phone = data.phone ?? '';
+  const dial = data.phoneCountryCode ?? '+1';
+  useEffect(() => {
+    if (phone.length < 7) {
+      if (data.phoneInUse) patch({ phoneInUse: false });
+      return;
+    }
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: inUse, error } = await (supabase as any).rpc('phone_in_use', { p_country_code: dial, p_phone: phone });
+      if (!cancelled && !error) patch({ phoneInUse: inUse === true });
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phone, dial, patch]);
+
   return (
     <div className="flex flex-col" style={{ gap: 30, maxWidth: 580 }}>
       <div className="grid grid-cols-1 md:grid-cols-2" style={{ gap: 28 }}>
@@ -130,6 +155,11 @@ export default function IdentityStep() {
             />
           </div>
         </div>
+        {data.phoneInUse ? (
+          <div role="alert" style={{ marginTop: 10, fontSize: 13, lineHeight: 1.45, color: 'var(--signal-warn)' }}>
+            This number is already on another Travis account. Sign in with that account instead, or use a different number.
+          </div>
+        ) : null}
       </Field>
 
       <Field label="Primary departure city" htmlFor="onb-city">
