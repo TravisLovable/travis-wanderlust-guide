@@ -61,7 +61,10 @@ interface FormItem {
 interface EntrySections {
   goingIn: { forms: FormItem[]; blankPages: { pages: number; consecutive: boolean; sourceUrl: string } | null };
   leaving: { forms: FormItem[] };
-  comingHome: { home_country: string; reentry: string | null; reentry_source: string | null; customs: string | null; flight: string | null } | null;
+  comingHome: {
+    home_country: string; reentry: string | null; reentry_source: string | null; customs: string | null; flight: string | null;
+    ground?: { city: string; lines: string[]; sources: string[] } | null;
+  } | null;
   tripMatched: boolean;
 }
 
@@ -157,8 +160,16 @@ export function EntryCard({ placeDetails, passport, dates, isLast }: EntryCardPr
       />
     ) : null;
 
+  const sections = !domestic && !loading ? resp?.entry ?? null : null;
+  const passportRule = domestic ? null : shortPassportRule(visa?.passportValidity);
+  const bp = sections?.goingIn.blankPages ?? null;
+  const passportLine = passportRule || bp
+    ? [passportRule, bp ? `${bp.pages} ${bp.consecutive ? "consecutive " : ""}blank page${bp.pages === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ")
+    : null;
+
   return (
     <>
+    {/* ENTRY: visa line (headline), entry forms, passport line. */}
     <MustKnowCard
       kind={loading ? "note" : verdict.kind}
       label="Entry"
@@ -169,25 +180,77 @@ export function EntryCard({ placeDetails, passport, dates, isLast }: EntryCardPr
           label: "Apply",
           value: applyLink ? <ExtLink href={applyLink}>Apply online ↗</ExtLink> : undefined,
         },
-        { label: "Passport", value: domestic ? undefined : shortPassportRule(visa?.passportValidity) ?? undefined },
-        {
-          label: "Official",
-          value:
-            !domestic && !applyLink && official ? (
-              <ExtLink href={official.url} title={official.notes ?? official.label}>
-                Verify ↗
-              </ExtLink>
-            ) : undefined,
-        },
       ]}
-      footnote={domestic ? undefined : deriveFootnote(visa)}
       isLast={isLast}
     />
-    {check}
-    {!domestic && !loading && resp?.entry ? (
-      <EntryDetails sections={resp.entry} visa={visa} country={country.split(",")[0]} />
+    {sections || passportLine ? (
+      <div style={PAD}>
+        {sections?.goingIn.forms.map((f, i) => <FormLine key={`in${i}`} f={f} />)}
+        {passportLine ? <Line><span style={{ color: "var(--ink-3)" }}>Passport</span> · {passportLine}</Line> : null}
+      </div>
     ) : null}
+    {check}
+    {sections ? <ComingHome sections={sections} /> : null}
+    {!domestic && !loading ? <SourcesLine visa={visa} official={official} sections={sections} /> : null}
     </>
+  );
+}
+
+const PAD: React.CSSProperties = { margin: "0 22px", fontSize: 13, lineHeight: 1.45, color: "var(--ink-2)" };
+
+/**
+ * COMING HOME: exit forms first (tied to the flight out), then re-entry and
+ * customs ("usually runs" + program lane), then anything on the ground at the
+ * arrival city. Every line comes from data; nothing to say → section hidden.
+ */
+function ComingHome({ sections }: { sections: EntrySections }) {
+  const exit = sections.leaving.forms;
+  const ch = sections.comingHome;
+  const ground = ch?.ground?.lines ?? [];
+  if (!exit.length && !ch?.reentry && !ch?.customs && !ground.length) return null;
+  return (
+    <div style={{ ...PAD, marginTop: 6 }}>
+      <Section title="Coming home">
+        {exit.map((f, i) => <FormLine key={`out${i}`} f={f} />)}
+        {ch?.reentry ? <Line>{ch.reentry}</Line> : null}
+        {ch?.customs ? <Line>{ch.customs}</Line> : null}
+        {ch && !ch.customs && ch.home_country === "US" ? <Line muted>Add your flight home to see typical customs times.</Line> : null}
+        {ground.length ? (
+          <>
+            <div style={{ color: "var(--ink-3)", margin: "8px 0 4px" }}>On the ground in {ch?.ground?.city}</div>
+            {ground.map((g, i) => <Line key={`g${i}`}>{g}</Line>)}
+          </>
+        ) : null}
+      </Section>
+    </div>
+  );
+}
+
+/** One line naming every source the overlay drew on, plus the official verify link. */
+function SourcesLine({ visa, official, sections }: { visa: VisaData | null; official: OfficialSource | null; sections: EntrySections | null }) {
+  const names: string[] = [];
+  const add = (n: string | null | undefined) => n && !names.includes(n) && names.push(n);
+  if (visa?.source) add(`${/travel buddy/i.test(visa.source) ? "Travel Buddy visa data" : visa.source}${visa.syncedAt ? ` (updated ${formatRelative(visa.syncedAt)})` : ""}`);
+  for (const f of [...(sections?.goingIn.forms ?? []), ...(sections?.leaving.forms ?? [])]) {
+    if (f.rule.source !== "curated") continue;
+    try {
+      add(new URL(f.rule.official_url).hostname.replace(/^(www|apps)\./, ""));
+    } catch { /* not a URL */ }
+  }
+  if (sections?.goingIn.blankPages) add("US State Department");
+  if (sections?.comingHome?.reentry_source?.includes("cbp.gov") || sections?.comingHome?.customs) add("CBP");
+  for (const n of sections?.comingHome?.ground?.sources ?? []) add(n);
+  if (!names.length && !official) return null;
+  return (
+    <div style={{ ...PAD, margin: "14px 22px 18px", paddingTop: 12, borderTop: "1px solid var(--hair)", fontSize: 11.5, color: "var(--ink-3)" }}>
+      Sources: {names.join(" · ")}
+      {official ? (
+        <>
+          {names.length ? " · " : ""}
+          <ExtLink href={official.url} title={official.notes ?? official.label}>Verify ↗</ExtLink>
+        </>
+      ) : null}
+    </div>
   );
 }
 
@@ -272,49 +335,6 @@ function PassportCheck({
   );
 }
 
-/**
- * Going in / Leaving / Coming home. Every line comes from data (Travel Buddy,
- * State Department, approved official-site rules, CBP); a section with
- * nothing to say says so plainly instead of guessing.
- */
-function EntryDetails({ sections, visa, country }: { sections: EntrySections; visa: VisaData | null; country: string }) {
-  const { goingIn, leaving, comingHome } = sections;
-  const passportRule = shortPassportRule(visa?.passportValidity);
-  const bp = goingIn.blankPages;
-  return (
-    <div style={{ margin: "4px 22px 18px", fontSize: 13, lineHeight: 1.45, color: "var(--ink-2)" }}>
-      <Section title="Going in">
-        {visa?.statusLabel ? <Line>{visa.statusLabel}{visa.maxStayDays ? ` · up to ${visa.maxStayDays} days` : ""}</Line> : null}
-        {passportRule ? <Line>Passport: {passportRule}</Line> : null}
-        {bp ? (
-          <Line>
-            {bp.pages} {bp.consecutive ? "consecutive " : ""}blank passport page{bp.pages === 1 ? "" : "s"}{" "}
-            <ExtLink href={bp.sourceUrl}>State Dept ↗</ExtLink>
-          </Line>
-        ) : null}
-        {goingIn.forms.map((f, i) => <FormLine key={`in${i}`} f={f} />)}
-        {!goingIn.forms.length ? <Line muted>No arrival form listed for {country}.</Line> : null}
-      </Section>
-      <Section title="Leaving">
-        {leaving.forms.map((f, i) => <FormLine key={`out${i}`} f={f} />)}
-        {!leaving.forms.length ? <Line muted>No exit form listed for {country}.</Line> : null}
-      </Section>
-      {comingHome && (comingHome.reentry || comingHome.customs) ? (
-        <Section title="Coming home">
-          {comingHome.reentry ? (
-            <Line>
-              {comingHome.reentry}{" "}
-              {comingHome.reentry_source?.startsWith("https://") ? <ExtLink href={comingHome.reentry_source}>CBP ↗</ExtLink> : null}
-            </Line>
-          ) : null}
-          {comingHome.customs ? <Line>{comingHome.customs}</Line> : null}
-          {!comingHome.customs ? <Line muted>Add your flight home to see typical customs times.</Line> : null}
-        </Section>
-      ) : null}
-    </div>
-  );
-}
-
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div style={{ paddingTop: 12, marginTop: 12, borderTop: "1px solid var(--hair)" }}>
@@ -373,15 +393,6 @@ function FormLine({ f }: { f: FormItem }) {
       </div>
     </div>
   );
-}
-
-function deriveFootnote(visa: VisaData | null): React.ReactNode {
-  if (!visa?.source) return null;
-  // Provider is "Travel Buddy AI" by name, but this is its visa database, not
-  // model output — label it plainly so it isn't mistaken for AI text.
-  const name = /travel buddy/i.test(visa.source) ? "Travel Buddy visa data" : visa.source;
-  const synced = visa.syncedAt ? ` · updated ${formatRelative(visa.syncedAt)}` : "";
-  return `Source: ${name}${synced}`;
 }
 
 function ExtLink({

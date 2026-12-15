@@ -47,6 +47,8 @@ export type ComingHomeEntry = {
   reentry_source: string | null;
   customs: string | null;
   flight: string | null;
+  /** Anything on the ground at the arrival city (from checks already run). */
+  ground?: { city: string; lines: string[]; sources: string[] } | null;
 };
 
 const toFlight = (l: PlanLeg): FormFlight => ({
