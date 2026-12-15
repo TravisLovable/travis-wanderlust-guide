@@ -19,7 +19,7 @@ export type FormRule = {
   opens_hours_before: number | null;
   closes_hours_before: number;
   requirement: "required" | "recommended";
-  /** Short qualifier after the requirement ("airlines may ask for it"). */
+  /** Short qualifier after the requirement ("airlines may ask"). */
   requirement_note?: string | null;
   official_url: string;
   fee: string | null;
