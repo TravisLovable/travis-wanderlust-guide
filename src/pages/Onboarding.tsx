@@ -41,7 +41,7 @@ const STEP_COPY: Record<string, { strong: string; muted: string; sub: string }> 
   identity: {
     strong: 'The basics,',
     muted: 'first.',
-    sub: 'Your name, phone, and primary departure city.',
+    sub: 'Your name, phone, and home city.',
   },
   passport: {
     strong: 'Which passport',
@@ -56,7 +56,7 @@ const STEP_COPY: Record<string, { strong: string; muted: string; sub: string }> 
   airline: {
     strong: 'Who do',
     muted: 'you fly?',
-    sub: 'Pick carriers and Travis tracks their lounge access and alerts relevant to your trip.',
+    sub: 'The airlines you fly most.',
   },
   legal: {
     strong: 'How Travis',

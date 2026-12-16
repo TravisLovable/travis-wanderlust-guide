@@ -88,7 +88,7 @@ export function OnboardingLayout({ children }: { children: React.ReactNode }) {
             <span style={{ fontWeight: 400, color: 'var(--ink-3)' }}>when it knows you.</span>
           </h1>
           <p style={{ fontSize: 14, color: 'var(--ink-3)', lineHeight: 1.5, margin: 0 }}>
-            A few minutes now, four seconds a trip after.
+            A few minutes now, then every trip is one search.
           </p>
         </div>
 
