@@ -63,7 +63,7 @@ export async function listWatchedTrips(db: SupabaseClient, userId: string): Prom
 
 /**
  * Save a watched trip. Idempotent: the same destination (within 25 km) and
- * dates returns the existing trip. The snapshot is taken in the background;
+ * dates returns the existing trip (a paused one is turned back on). The snapshot is taken in the background;
  * callers must keep `snapshot` alive (EdgeRuntime.waitUntil) or await it.
  */
 export async function saveTrip(
@@ -85,12 +85,18 @@ export async function saveTrip(
   if (a.place.is_country) return { error: "needs a city, not a whole country" };
 
   const { data: same } = await db.from("trips").select(TRIP_COLS)
-    .eq("user_id", a.userId).eq("status", "watching")
+    .eq("user_id", a.userId).in("status", ["watching", "paused"])
     .eq("start_date", a.start).eq("end_date", a.end);
   const dup = ((same ?? []) as TripRow[]).find((t) =>
     km(t.latitude, t.longitude, a.place.lat, a.place.lng) < 25
   );
-  if (dup) return { trip: dup, existing: true, snapshot: Promise.resolve() };
+  if (dup) {
+    if (dup.status === "paused") {
+      await db.from("trips").update({ status: "watching", updated_at: new Date().toISOString() }).eq("id", dup.id);
+      dup.status = "watching";
+    }
+    return { trip: dup, existing: true, snapshot: Promise.resolve() };
+  }
 
   const { data, error } = await db.from("trips").insert({
     user_id: a.userId,
@@ -121,6 +127,40 @@ export async function saveTrip(
   return { trip, existing: false, snapshot };
 }
 
+// ---------------------------------------------------------------- pause by text
+
+export const PAUSE_RE =
+  /^\s*(?:please\s+)?(stop|pause)\s+(?:watching|monitoring|tracking|alerts\s+for)\s+(?:my\s+|the\s+)?(.+?)(?:\s+trip)?\s*[.!]*\s*$/i;
+export const RESUME_RE =
+  /^\s*(?:please\s+)?(?:resume|restart|unpause|start)\s+(?:watching|monitoring|tracking)\s+(?:my\s+|the\s+)?(.+?)(?:\s+(?:trip|again))*\s*[.!]*\s*$/i;
+
+/**
+ * "stop watching Lisbon" pauses the user's Lisbon trip(s); "resume watching
+ * Lisbon" turns them back on. Same state as the app's row toggle. Returns the
+ * reply, or null when the text isn't one of these.
+ */
+export async function pauseByText(db: SupabaseClient, userId: string, text: string): Promise<string | null> {
+  const pause = text.match(PAUSE_RE);
+  const resume = pause ? null : text.match(RESUME_RE);
+  const place = (pause?.[2] ?? resume?.[1] ?? "").trim().toLowerCase();
+  if (!place) return null;
+  const { data } = await db.from("trips").select(TRIP_COLS)
+    .eq("user_id", userId).in("status", ["watching", "paused"]).gte("end_date", earliestToday())
+    .order("start_date");
+  const hits = ((data ?? []) as TripRow[]).filter((t) =>
+    t.destination_name.toLowerCase().includes(place) || (t.formatted_address ?? "").toLowerCase().includes(place)
+  );
+  const label = (t: TripRow) => `${t.destination_name} trip (${dateRangeLabel(t.start_date, t.end_date)})`;
+  if (!hits.length) return `I don't have a trip to ${place.replace(/\b\w/g, (c) => c.toUpperCase())} on your list.`;
+  const next = pause ? "paused" : "watching";
+  const ids = hits.filter((t) => t.status !== next).map((t) => t.id);
+  if (ids.length) await db.from("trips").update({ status: next, updated_at: new Date().toISOString() }).in("id", ids);
+  const names = hits.map(label).join(", ");
+  return pause
+    ? `Paused your ${names}. No alerts for it until you turn it back on in the app or text "resume watching ${hits[0].destination_name}".`
+    : `Monitoring your ${names} again. I'll text you if anything changes.`;
+}
+
 // ---------------------------------------------------------------- phone linking
 
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O/1/I/L
@@ -134,6 +174,18 @@ export async function createLinkCode(db: SupabaseClient, userId: string, tripId:
     if (!error) return code;
   }
   throw new Error("could not create link code");
+}
+
+/**
+ * Point an unused link code at a trip, so the confirmation text names it.
+ * The app fetches a code ahead of time (so "Monitor this trip" can open
+ * Messages right away) and attaches the trip once it's saved.
+ */
+export async function attachLinkCode(db: SupabaseClient, userId: string, code: string, tripId: string): Promise<boolean> {
+  const { data } = await db.from("phone_link_codes").update({ trip_id: tripId })
+    .eq("code", code.toUpperCase()).eq("user_id", userId).is("used_at", null).gt("expires_at", new Date().toISOString())
+    .select("code").maybeSingle();
+  return !!data;
 }
 
 /**

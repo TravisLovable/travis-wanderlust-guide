@@ -416,7 +416,7 @@ function EmptyState({
     (supabase as any)
       .from("trips")
       .select("id, destination_name, formatted_address, place_id, country_code, latitude, longitude, start_date, end_date")
-      .eq("status", "watching")
+      .in("status", ["watching", "paused"])
       .gte("end_date", today)
       .order("start_date")
       .limit(5)

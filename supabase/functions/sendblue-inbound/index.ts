@@ -19,7 +19,7 @@ import { adminClient, isSuppressed, logOutbound, sendblueSend, sendblueSetOptOut
 import { parseTypedFlights } from "../_shared/flightIntake.ts";
 import { startTyping, type Typing } from "./typing.ts";
 import { resolvePlace, runTool, timeZoneAt, type ToolContext, TOOLS } from "../_shared/tripTools.ts";
-import { dateRangeLabel, LINK_CODE_RE, listWatchedTrips, redeemLinkCode, saveTrip } from "../_shared/trips.ts";
+import { dateRangeLabel, LINK_CODE_RE, listWatchedTrips, pauseByText, redeemLinkCode, saveTrip } from "../_shared/trips.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
@@ -313,6 +313,13 @@ async function answer(
   // Flights by text: a photo of a confirmation/boarding pass, a typed
   // "DL1234 Dec 15", or the YES/NO/return date for flights already read.
   if (await handleFlightIntake(db, user, text, mediaUrl, reply)) return;
+
+  // "stop watching Lisbon" / "resume watching Lisbon": same as the app's row toggle.
+  const paused = text && !mediaUrl ? await pauseByText(db, user.id, text) : null;
+  if (paused) {
+    await reply(paused, "trip_pause");
+    return;
+  }
 
   if (!text) {
     await reply("I can read flight confirmations and boarding passes, and text messages. What would you like to know?", "chat");

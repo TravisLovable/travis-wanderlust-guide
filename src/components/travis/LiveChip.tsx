@@ -10,7 +10,8 @@ import { textsConnected } from "@/lib/texting";
  */
 export function LiveChip() {
   const { isAuthenticated, userProfile } = useAuth();
-  const { rows } = useMonitoredTrips();
+  const { rows: all } = useMonitoredTrips();
+  const rows = all.filter((r) => r.status === "watching"); // paused trips don't count
   const navigate = useNavigate();
   if (!isAuthenticated || !textsConnected(userProfile) || rows.length === 0) return null;
   return (
