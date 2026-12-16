@@ -1,7 +1,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
-import { LiveStatus } from "./LiveStatus";
+import { LiveChip } from "./LiveChip";
 import { UserMenu } from "./UserMenu";
 import { ChevronDownIcon } from "./IconSet";
 
@@ -75,7 +75,7 @@ export function Topbar({
             <ChevronDownIcon width={10} height={10} />
           </button>
         )}
-        <LiveStatus />
+        <LiveChip />
         {trailing}
         {/* Self-gates: renders only when useAuth() reports an authenticated user.
             Lives in Topbar so it appears on every page that uses the bar (/, /search). */}

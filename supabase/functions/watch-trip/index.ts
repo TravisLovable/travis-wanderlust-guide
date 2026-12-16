@@ -6,6 +6,10 @@
 // → 200 { trip: { id, destination_name, start_date, end_date }, existing, linked,
 //         text?: { number, body } }   // text: only when the phone isn't linked yet
 //
+// POST { link_only: true } → 200 { linked, text? }
+//   "Turn on texts" without a trip (homepage): a link text whose code isn't
+//   tied to any trip. Nothing else is saved.
+//
 // Saves the trip (idempotent), snapshots entry/weather/events in the background
 // as the alert baseline, and — if Travis has never heard from the user's phone —
 // returns a pre-filled first text carrying a one-time link code.
@@ -47,6 +51,13 @@ Deno.serve(async (req) => {
   if (!user) return json({ error: "profile not found" }, 404);
 
   const body = await req.json().catch(() => ({}));
+  const linked = !!(user.phone_e164 && user.phone_verified_at && user.sms_opt_in && !user.sms_opted_out_at);
+
+  if (body?.link_only === true) {
+    if (linked) return json({ linked: true });
+    const code = await createLinkCode(db, user.id, null);
+    return json({ linked: false, text: { number: TRAVIS_NUMBER, body: `Hi Travis, turn on texts for my trips (ref ${code})` } });
+  }
   const d = body?.destination ?? {};
   const lat = Number(d.latitude), lng = Number(d.longitude);
   const name = String(d.name ?? "").trim();
@@ -87,7 +98,6 @@ Deno.serve(async (req) => {
   if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(res.snapshot);
   else await res.snapshot;
 
-  const linked = !!(user.phone_e164 && user.phone_verified_at && user.sms_opt_in && !user.sms_opted_out_at);
   const out: Record<string, unknown> = {
     trip: {
       id: res.trip.id,

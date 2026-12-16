@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Logo } from "./Logo";
 import { UserMenu } from "./UserMenu";
+import { LiveChip } from "./LiveChip";
 import { ChevronDownIcon } from "./IconSet";
 
 type MobileHeaderProps = {
@@ -18,7 +19,7 @@ function shortPassport(p: string): string {
 
 /**
  * Mobile-only persistent header (<768px); desktop uses the sticky Topbar.
- * Travis wordmark · LIVE pip · {ISO} · {city} context selector · account avatar.
+ * Travis wordmark · LIVE (only while Travis is monitoring) · {ISO} · {city} context selector · account avatar.
  * Shared by the homepage and the resolve screen so the row stays identical.
  */
 export function MobileHeader({ passport, origin, onContextClick }: MobileHeaderProps) {
@@ -32,23 +33,7 @@ export function MobileHeader({ passport, origin, onContextClick }: MobileHeaderP
     >
       <Logo />
       <div className="flex items-center gap-2.5">
-        <span
-          className="inline-flex items-center gap-1.5 font-travis-mono uppercase"
-          style={{ fontSize: 10, letterSpacing: "0.12em", color: "var(--ink-3)" }}
-        >
-          <span
-            aria-hidden
-            className="travis-pulse"
-            style={{
-              width: 6,
-              height: 6,
-              borderRadius: 99,
-              background: "var(--signal-ok)",
-              display: "inline-block",
-            }}
-          />
-          Live
-        </span>
+        <LiveChip />
         <button
           type="button"
           onClick={onContextClick}

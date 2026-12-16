@@ -1,7 +1,10 @@
 import * as React from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMonitoredTrips, type MonitoredTrip } from "@/hooks/useMonitoredTrips";
+import { useTexting } from "@/hooks/useTexting";
+import type { LinkText } from "@/lib/texting";
 import { ChevronDownIcon } from "./IconSet";
+import { TextsOptIn } from "./TextsOptIn";
 
 type MonitoringListProps = {
   /** Opens the results page for this trip's destination and dates. */
@@ -72,6 +75,28 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
   const { isAuthenticated, loading: authLoading, openAuthModal } = useAuth();
   const { rows, loading, error } = useMonitoredTrips();
   const [collapsed, setCollapsed] = React.useState(false);
+  const { connected, watchForReturn, linkText } = useTexting();
+  const [optIn, setOptIn] = React.useState<LinkText | null>(null);
+  const [optInBusy, setOptInBusy] = React.useState(false);
+  const sectionRef = React.useRef<HTMLElement>(null);
+
+  // The LIVE chip links here (/#monitoring): open the list and bring it into view.
+  React.useEffect(() => {
+    const go = () => {
+      if (window.location.hash !== "#monitoring") return;
+      setCollapsed(false);
+      sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    go();
+    window.addEventListener("hashchange", go);
+    return () => window.removeEventListener("hashchange", go);
+  }, []);
+
+  const turnOnTexts = async () => {
+    setOptInBusy(true);
+    setOptIn(await linkText());
+    setOptInBusy(false);
+  };
 
   const realRows: RowVM[] = rows.map((trip) => ({
     key: trip.id,
@@ -79,7 +104,8 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
     title: placeTitle(trip),
     meta: tripDates(trip),
     statusKind: "idle",
-    statusLabel: `Monitored · ${timeSince(trip.created_at)}`,
+    // Texts off: the trip is saved, but nothing will reach the user yet.
+    statusLabel: `${connected ? "Monitored" : "Saved"} · ${timeSince(trip.created_at)}`,
     onPick: () => onPick(trip),
   }));
 
@@ -88,7 +114,9 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
 
   return (
     <section
-      className="mt-16 md:mt-24 pt-7 border-t border-travis-hair"
+      id="monitoring"
+      ref={sectionRef}
+      className="mt-16 md:mt-24 pt-7 border-t border-travis-hair scroll-mt-20"
       style={{ borderColor: "var(--hair)" }}
     >
       <div className="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-8 md:gap-12">
@@ -140,14 +168,34 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
               </>
             ) : error ? (
               <StateRow label={`Error · ${error}`} tone="warn" />
-            ) : realRows.length === 0 ? (
+            ) : realRows.length === 0 && connected ? (
               <StateRow label="No trips monitored yet. Search a destination, or text Travis your flight." />
+            ) : realRows.length === 0 ? (
+              <EmptyState
+                label="Turn on texts so Travis can watch your trips"
+                cta={{ label: optInBusy ? "One moment…" : "Turn on texts", onClick: turnOnTexts }}
+              />
             ) : (
-              <RowList rows={realRows} />
+              <>
+                <RowList rows={realRows} />
+                {!connected && (
+                  <EmptyState
+                    label="Turn on texts so Travis can alert you"
+                    cta={{ label: optInBusy ? "One moment…" : "Turn on texts", onClick: turnOnTexts }}
+                  />
+                )}
+              </>
             )}
           </div>
         )}
       </div>
+      <TextsOptIn
+        text={optIn}
+        title="Turn on texts"
+        description="Travis texts you when something changes for a trip you're monitoring."
+        onClose={() => setOptIn(null)}
+        onSent={watchForReturn}
+      />
     </section>
   );
 }

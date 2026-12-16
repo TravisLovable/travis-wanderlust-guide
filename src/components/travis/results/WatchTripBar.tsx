@@ -3,6 +3,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import type { SelectedPlace } from "@/types/place";
+import { useTexting } from "@/hooks/useTexting";
+import { TRAVIS_NUMBER, type LinkText } from "@/lib/texting";
+import { TextsOptIn } from "@/components/travis/TextsOptIn";
 
 type Props = {
   placeDetails: SelectedPlace | null;
@@ -29,18 +32,10 @@ const PREVIEW_NOT_LINKED =
   import.meta.env.DEV &&
   typeof window !== "undefined" &&
   new URLSearchParams(window.location.search).get("preview") === "not-linked";
-const TRAVIS_NUMBER = "+13472682624";
-
-type LinkPrompt = { number: string; body: string } | null;
 
 const fmt = (iso: string, opts: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...opts }).format(new Date(`${iso}T00:00:00Z`));
 
-/** iOS/macOS Messages use "&body=", Android uses "?body=". */
-function smsHref(number: string, body: string): string {
-  const apple = /iPhone|iPad|iPod|Macintosh/i.test(navigator.userAgent);
-  return `sms:${number}${apple ? "&" : "?"}body=${encodeURIComponent(body)}`;
-}
 
 function km(aLat: number, aLng: number, bLat: number, bLng: number): number {
   const r = (d: number) => (d * Math.PI) / 180;
@@ -57,11 +52,17 @@ function km(aLat: number, aLng: number, bLat: number, bLng: number): number {
  * Travis has never received a text from the user's phone, a short screen
  * offers "Text Travis", which opens Messages with a pre-filled first text
  * carrying a one-time code that links the phone to this account.
+ *
+ * Texts off: the trip is only saved, so the bar says "Saved · Turn on texts so
+ * Travis can alert you" (never a green "Monitoring" that nothing backs up).
  */
 export function WatchTripBar({ placeDetails, dates, briefText, here = false }: Props) {
   const { isAuthenticated, openAuthModal } = useAuth();
   const [state, setState] = React.useState<State>({ kind: "idle" });
-  const [prompt, setPrompt] = React.useState<LinkPrompt>(null);
+  const [prompt, setPrompt] = React.useState<LinkText | null>(null);
+  const lastText = React.useRef<LinkText | null>(null);
+  const [optInBusy, setOptInBusy] = React.useState(false);
+  const { connected, refresh, watchForReturn } = useTexting();
   const [confirmStop, setConfirmStop] = React.useState(false);
   const [stopping, setStopping] = React.useState(false);
 
@@ -115,7 +116,24 @@ export function WatchTripBar({ placeDetails, dates, briefText, here = false }: P
       return;
     }
     setState({ kind: "saving" });
-    const { data, error } = await supabase.functions.invoke("watch-trip", {
+    const { data, error } = await save();
+    if (error || !data?.trip) {
+      setState({ kind: "error", message: "Couldn't save this trip. Try again." });
+      return;
+    }
+    setState({ kind: "watching", tripId: data.trip.id });
+    if (!data.linked && data.text?.number && data.text?.body) {
+      lastText.current = data.text;
+      setPrompt(data.text);
+    } else if (data.linked && !connected) {
+      refresh(); // linked on the server; the app's copy of the profile is behind
+    }
+  };
+
+  // Same call as saving: for a trip that's already saved it returns that trip
+  // (nothing is overwritten) plus a fresh link text when the phone isn't linked.
+  const save = () =>
+    supabase.functions.invoke("watch-trip", {
       body: {
         destination: {
           name: city,
@@ -130,12 +148,17 @@ export function WatchTripBar({ placeDetails, dates, briefText, here = false }: P
         brief_text: briefText || null,
       },
     });
-    if (error || !data?.trip) {
-      setState({ kind: "error", message: "Couldn't save this trip. Try again." });
-      return;
+
+  const turnOnTexts = async () => {
+    if (lastText.current) return setPrompt(lastText.current);
+    setOptInBusy(true);
+    const { data } = await save();
+    setOptInBusy(false);
+    if (data?.linked) return void refresh();
+    if (data?.text?.number && data?.text?.body) {
+      lastText.current = data.text;
+      setPrompt(data.text);
     }
-    setState({ kind: "watching", tripId: data.trip.id });
-    if (!data.linked && data.text?.number && data.text?.body) setPrompt(data.text);
   };
 
   const watching = state.kind === "watching";
@@ -161,7 +184,7 @@ export function WatchTripBar({ placeDetails, dates, briefText, here = false }: P
   return (
     <section>
       <div className="w-full">
-        {watching ? (
+        {watching && connected ? (
           <button
             type="button"
             onClick={() => setConfirmStop(true)}
@@ -181,6 +204,45 @@ export function WatchTripBar({ placeDetails, dates, briefText, here = false }: P
             />
             <span role="status">Monitoring</span>
           </button>
+        ) : watching ? (
+          <div
+            className="w-full font-travis flex items-center gap-2.5"
+            style={{
+              border: "1px solid var(--hair-strong)",
+              borderRadius: 8,
+              padding: "var(--rs-btn-pad, 15px 18px)",
+              fontSize: 14,
+              color: "var(--ink-2)",
+            }}
+          >
+            <span
+              aria-hidden
+              style={{ width: 8, height: 8, borderRadius: 999, border: "1px solid var(--ink-3)", flex: "none" }}
+            />
+            <button
+              type="button"
+              onClick={turnOnTexts}
+              disabled={optInBusy}
+              className="flex-1 text-left cursor-pointer bg-transparent border-0 p-0 font-travis"
+              style={{ fontSize: 14, color: "var(--ink-2)" }}
+            >
+              <span role="status">Saved</span>
+              <span style={{ color: "var(--ink-4)" }}> · </span>
+              <span style={{ color: "var(--ink)", textDecoration: "underline", textUnderlineOffset: 3 }}>
+                {optInBusy ? "One moment…" : "Turn on texts"}
+              </span>
+              {optInBusy ? null : <span> so Travis can alert you</span>}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmStop(true)}
+              aria-haspopup="dialog"
+              className="cursor-pointer bg-transparent border-0 p-0 font-travis-mono uppercase"
+              style={{ fontSize: 10, letterSpacing: "0.1em", color: "var(--ink-4)" }}
+            >
+              Remove
+            </button>
+          </div>
         ) : (
           <button
             type="button"
@@ -228,10 +290,12 @@ export function WatchTripBar({ placeDetails, dates, briefText, here = false }: P
           }}
         >
           <DialogTitle className="font-travis" style={{ fontSize: 20, letterSpacing: "-0.01em" }}>
-            Monitoring {city}, {rangeLabel}
+            {connected ? "Monitoring" : "Saved:"} {city}, {rangeLabel}
           </DialogTitle>
           <DialogDescription className="font-travis" style={{ fontSize: 15, color: "var(--ink-2)", lineHeight: 1.5 }}>
-            {here ? "Travis will text you if anything changes while you're there." : `Travis will text you if entry rules, weather or events change before ${startLabel}.`}
+            {!connected
+              ? "Texts are off, so Travis can't alert you about this trip yet."
+              : here ? "Travis will text you if anything changes while you're there." : `Travis will text you if entry rules, weather or events change before ${startLabel}.`}
           </DialogDescription>
           <button
             type="button"
@@ -249,7 +313,7 @@ export function WatchTripBar({ placeDetails, dates, briefText, here = false }: P
               opacity: stopping ? 0.6 : 1,
             }}
           >
-            {stopping ? "Stopping…" : "Stop monitoring"}
+            {stopping ? "Removing…" : connected ? "Stop monitoring" : "Remove trip"}
           </button>
           <button
             type="button"
@@ -257,56 +321,20 @@ export function WatchTripBar({ placeDetails, dates, briefText, here = false }: P
             className="w-full cursor-pointer bg-transparent border-0 font-travis"
             style={{ fontSize: 14, color: "var(--ink-3)", padding: "6px 0" }}
           >
-            Keep monitoring
+            {connected ? "Keep monitoring" : "Keep trip"}
           </button>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!prompt} onOpenChange={(o) => !o && setPrompt(null)}>
-        <DialogContent
-          className="max-w-[380px] focus:outline-none"
-          style={{ background: "var(--bg)", color: "var(--ink)" }}
-          // Focus the dialog itself (screen readers start at the title) instead of
-          // ringing the first button on open.
-          onOpenAutoFocus={(e) => {
-            e.preventDefault();
-            (e.currentTarget as HTMLElement | null)?.focus();
-          }}
-        >
-          <DialogTitle className="font-travis" style={{ fontSize: 20, letterSpacing: "-0.01em" }}>
-            Monitoring {city}, {rangeLabel}
-          </DialogTitle>
-          <DialogDescription className="font-travis" style={{ fontSize: 15, color: "var(--ink-2)", lineHeight: 1.5 }}>
-            {here ? "Travis will text you if anything changes while you're there." : `Travis will text you if entry rules, weather or events change before ${startLabel}.`} Send one text to
-            connect your phone.
-          </DialogDescription>
-          {prompt && (
-            <a
-              href={smsHref(prompt.number, prompt.body)}
-              onClick={() => setTimeout(() => setPrompt(null), 500)}
-              className="w-full font-travis flex items-center justify-center no-underline"
-              style={{
-                background: "var(--ink)",
-                color: "var(--bg)",
-                padding: "16px 22px",
-                fontSize: 16,
-                borderRadius: 8,
-                marginTop: 4,
-              }}
-            >
-              Text Travis
-            </a>
-          )}
-          <button
-            type="button"
-            onClick={() => setPrompt(null)}
-            className="w-full cursor-pointer bg-transparent border-0 font-travis"
-            style={{ fontSize: 14, color: "var(--ink-3)", padding: "6px 0" }}
-          >
-            Not now
-          </button>
-        </DialogContent>
-      </Dialog>
+      <TextsOptIn
+        text={prompt}
+        title={`Saved: ${city}, ${rangeLabel}`}
+        description={here
+          ? "Turn on texts so Travis can tell you if anything changes while you're there."
+          : `Turn on texts so Travis can alert you if entry rules, weather or events change before ${startLabel}.`}
+        onClose={() => setPrompt(null)}
+        onSent={watchForReturn}
+      />
     </section>
   );
 }

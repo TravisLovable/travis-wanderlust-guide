@@ -4,7 +4,7 @@ export type { IconName } from "./IconSet";
 export { StatusPip } from "./StatusPip";
 export type { StatusKind } from "./StatusPip";
 export { Spark } from "./Spark";
-export { LiveStatus } from "./LiveStatus";
+export { LiveChip } from "./LiveChip";
 export { Topbar } from "./Topbar";
 export { SourcesFooter } from "./SourcesFooter";
 export type { Source } from "./SourcesFooter";
