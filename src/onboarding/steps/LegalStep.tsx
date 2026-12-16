@@ -118,11 +118,8 @@ export default function LegalStep() {
   return (
     <div className="flex flex-col" style={{ gap: 24, maxWidth: 560 }}>
       <p style={{ fontSize: 15, color: 'var(--ink-3)', lineHeight: 1.5, margin: 0 }}>
-        Travis doesn't wait for you to ask. Before you'd think to check, you'll already have
-        a text — about your flight, your gate, the weather, a visa rule that changed. Text
-        back and you're talking directly to Travis: it knows who you are, where you're going,
-        when you leave, what status you hold, and what's actually happening around your trip
-        right now. No app required.
+        Travis works by text. Turn on texts and Travis will tell you when something changes for a
+        trip you're monitoring. Reply STOP anytime.
       </p>
 
       <ConsentCheckbox checked={!!data.agreedToTerms} onToggle={toggleTerms}>

@@ -54,7 +54,7 @@ export function TravelProgramsField({ value, onChange }: { value: TravelPrograms
         );
       })}
       <p style={{ fontSize: 12, color: 'var(--ink-4)', margin: 0 }}>
-        No member numbers. Travis uses these for customs and security tips, and reminds you before they expire.
+        No member numbers. Travis uses these for customs and security tips.
       </p>
     </div>
   );

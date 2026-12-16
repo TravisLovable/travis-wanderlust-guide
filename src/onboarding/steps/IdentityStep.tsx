@@ -1,6 +1,6 @@
 // Step 7 — Step 03 Identity (Checkpoint C).
 //
-// Captures first/last name, phone, and primary departure city into the
+// Captures first/last name, phone, and home city into the
 // onboarding draft. Renders form fields only; the heading, kicker and nav
 // buttons are layout chrome owned by Onboarding.tsx. There is no
 // first_name/last_name column — the provider composes full_name from these
@@ -162,7 +162,7 @@ export default function IdentityStep() {
         ) : null}
       </Field>
 
-      <Field label="Primary departure city" htmlFor="onb-city">
+      <Field label="Home city" htmlFor="onb-city">
         <CityAutocomplete
           id="onb-city"
           value={data.homeCity ?? ''}

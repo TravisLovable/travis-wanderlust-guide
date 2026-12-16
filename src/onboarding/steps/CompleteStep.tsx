@@ -11,7 +11,6 @@ import { useNavigate } from 'react-router-dom';
 import { useOnboarding } from '@/onboarding/OnboardingProvider';
 import { useToast } from '@/hooks/use-toast';
 import { airlineName } from '@/onboarding/airlines';
-import { tierLabel } from '@/onboarding/frequentFlyerPrograms';
 
 // Mirrors Onboarding.tsx's primary btn(true). Kept in sync by hand — it's one
 // button, and importing across the page/step boundary would be circular.
@@ -37,22 +36,12 @@ export default function CompleteStep() {
   const formattedPhone = [data.phoneCountryCode, data.phone].filter(Boolean).join(' ');
   const selectedAirlines = data.airlines ?? [];
   const carriers = selectedAirlines.map(airlineName).join(' · ');
-  const statusByAirline = data.frequentFlyerStatusByAirline ?? {};
-
-  // One row per selected airline with a stored tier — not one global "Status"
-  // row, since status is per-airline now. Airlines with no program or no tier
-  // picked yet just don't get a row (nothing to show).
-  const statusRows: { label: string; value: string }[] = selectedAirlines
-    .filter((code) => statusByAirline[code])
-    .map((code) => ({ label: airlineName(code), value: tierLabel(code, statusByAirline[code]) }));
-
   const rows: { label: string; value: string }[] = [
     { label: 'Name', value: fullName || '—' },
     { label: 'Phone', value: formattedPhone || '—' },
-    { label: 'From', value: data.homeCity || '—' },
+    { label: 'Home city', value: data.homeCity || '—' },
     { label: 'Passport', value: data.passportCountry || '—' },
     { label: 'Carriers', value: carriers || '—' },
-    ...statusRows,
   ];
 
   const onEnter = async () => {
@@ -76,7 +65,7 @@ export default function CompleteStep() {
         You're <span style={{ fontWeight: 400, color: 'var(--ink-3)' }}>set.</span>
       </h2>
       <p style={{ fontSize: 16, color: 'var(--ink-3)', lineHeight: 1.5, maxWidth: 540, margin: '0 0 40px' }}>
-        Travis knows enough to start working for you. Drop in a destination and it'll handle the rest.
+        Travis knows enough to start working for you. Search a destination to get your first brief.
       </p>
 
       <div style={{ maxWidth: 480 }}>
