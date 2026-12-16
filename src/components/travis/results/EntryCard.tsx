@@ -158,31 +158,33 @@ export function EntryCard({ placeDetails, passport, dates, onKind }: EntryCardPr
   const sections = !domestic && !loading ? resp?.entry ?? null : null;
   const bp = sections?.goingIn.blankPages ?? null;
   const blankPages = bp ? `${bp.pages} ${bp.consecutive ? "consecutive " : ""}blank page${bp.pages === 1 ? "" : "s"}` : null;
+  // Visa-free with a known stay: one headline, "No visa needed · up to 90 days".
+  const stayInline = !loading && !domestic && verdict.headline === "No visa needed" && visa?.maxStayDays
+    ? `up to ${visa.maxStayDays} days` : null;
   const headlineColor =
     kind === "cleared" ? "var(--ink)" : kind === "favorable" ? "var(--signal-ok)"
       : kind === "note" || kind === "attention" ? "var(--signal-warn)" : "var(--signal-stop)";
 
   return (
     <div style={PAD}>
-      {/* ENTRY: passport line, visa line, entry forms. The overlay shows the title + badge. */}
+      {/* ENTRY: visa line, passport line, entry forms. The overlay shows the title + badge. */}
       <div style={{ padding: "6px 0 10px" }}>
-        {!domestic && !loading ? (
-          <PassportLine
-            rule={visa?.passportValidity ?? null}
-            start={dates?.checkin ?? null}
-            end={dates?.checkout ?? null}
-            passport={passport}
-            blankPages={blankPages}
-          />
-        ) : null}
-      </div>
-      <div style={{ padding: "6px 0 14px" }}>
-        <div className="font-travis" style={{ fontSize: 28, fontWeight: 500, letterSpacing: "-0.02em", lineHeight: 1.05, marginBottom: 4, color: loading ? "var(--ink-4)" : headlineColor }}>
+        <div className="font-travis" style={{ fontSize: 28, fontWeight: 500, letterSpacing: "-0.02em", lineHeight: 1.05, color: loading ? "var(--ink-4)" : headlineColor }}>
           {loading ? "—" : verdict.headline}
+          {stayInline ? <span style={{ fontSize: 17, color: "var(--ink-3)", letterSpacing: 0 }}> · {stayInline}</span> : null}
         </div>
-        {!loading && verdict.sub ? <div style={{ color: "var(--ink-3)", fontSize: 12.5 }}>{verdict.sub}</div> : null}
+        {!loading && verdict.sub && !stayInline ? <div style={{ color: "var(--ink-3)", fontSize: 12.5, marginTop: 4 }}>{verdict.sub}</div> : null}
         {applyLink ? <div style={{ marginTop: 8 }}><ExtLink href={applyLink}>Apply online ↗</ExtLink></div> : null}
       </div>
+      {!domestic && !loading ? (
+        <PassportLine
+          rule={visa?.passportValidity ?? null}
+          start={dates?.checkin ?? null}
+          end={dates?.checkout ?? null}
+          passport={passport}
+          blankPages={blankPages}
+        />
+      ) : null}
       {sections?.goingIn.forms.map((f, i) => <FormLine key={`in${i}`} f={f} />)}
       {sections ? <ComingHome sections={sections} passport={passport} /> : null}
       {!domestic && !loading ? <SourcesLine visa={visa} official={official} sections={sections} /> : null}
@@ -208,7 +210,7 @@ function ComingHome({ sections, passport }: { sections: EntrySections; passport?
   return (
     <div style={{ marginTop: 6 }}>
       <Section title="Coming home">
-        {exit.map((f, i) => <FormLine key={`out${i}`} f={f} />)}
+        {exit.map((f, i) => <ReturnFormLine key={`out${i}`} f={f} />)}
         {reentry ? <Line>{reentry}</Line> : null}
         {ch?.customs ? <Line>{ch.customs}</Line> : null}
         {ch && !ch.customs && ch.home_country === "US" ? <Line muted>Text Travis your flight home to see customs timing.</Line> : null}
@@ -355,6 +357,24 @@ function localClock(local: string): string {
   return `${DAYS[d.getUTCDay()]} ${mon} ${d.getUTCDate()}, ${h % 12 || 12}:${m} ${h < 12 ? "AM" : "PM"}`;
 }
 
+/** "recommended · airlines may ask · free" */
+function formLabel(r: FormItem["rule"]): string {
+  const free = !!r.fee && /^free$/i.test(r.fee);
+  return [r.requirement === "required" ? "required" : "recommended", r.requirement_note, free ? "free" : null]
+    .filter(Boolean).join(" · ");
+}
+
+/** Coming home: one short line per form; the full how-to sits in ENTRY or on the official site. */
+function ReturnFormLine({ f }: { f: FormItem }) {
+  const w = f.window;
+  const closes = w?.closes_local && Date.parse(w.closes_utc) > Date.now() ? ` · closes ${localClock(w.closes_local)}` : "";
+  return (
+    <Line>
+      <span style={{ color: "var(--ink)" }}><strong>{f.rule.name}</strong> · {formLabel(f.rule)}</span>{closes}
+    </Line>
+  );
+}
+
 function FormLine({ f }: { f: FormItem }) {
   const r = f.rule;
   const to = r.anchor === "departure" ? "the flight" : "landing";
@@ -376,20 +396,14 @@ function FormLine({ f }: { f: FormItem }) {
         ? `Open now for ${f.flight} · closes ${localClock(w.closes_local)}`
         : `For ${f.flight}: opens ${w.opens_local ? localClock(w.opens_local) : ""} · closes ${localClock(w.closes_local)}`;
   }
-  const free = r.fee && /^free$/i.test(r.fee);
   return (
     <div style={{ marginBottom: 10 }}>
       <div style={{ color: "var(--ink)" }}>
-        <strong>{r.name}</strong> · {r.requirement === "required" ? "required" : "recommended"}
-        {r.requirement_note ? ` · ${r.requirement_note}` : ""}
-        {free ? " · free" : ""}
+        <strong>{r.name}</strong> · {formLabel(r)}
       </div>
-      <div>File online {rule}.{r.air_only ? " Air travel only." : ""}</div>
+      <div>File online {rule}.</div>
       {when ? <div style={{ color: "var(--ink)" }}>{when}</div> : null}
-      <div>
-        <ExtLink href={r.official_url}>Official site ↗</ExtLink>
-        {r.scam_warning ? <span style={{ color: "var(--ink-3)" }}> · Use only the official site; look-alike sites may charge you.</span> : null}
-      </div>
+      <div><ExtLink href={r.official_url}>Official site ↗</ExtLink></div>
     </div>
   );
 }
