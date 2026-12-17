@@ -256,7 +256,7 @@ async function tripContext(req: Request, admin: any, t: any): Promise<{ tripId: 
   const base = { homeCountry, programs: (u.travel_programs ?? {}) as Record<string, unknown> }
   if (!t?.checkin || !t?.checkout || typeof t.lat !== 'number' || typeof t.lng !== 'number') return { tripId: null, legs: [], ...base }
   const { data: trips } = await admin.from('trips').select('id, latitude, longitude')
-    .eq('user_id', u.id).eq('status', 'watching').lte('start_date', t.checkout).gte('end_date', t.checkin)
+    .eq('user_id', u.id).in('status', ['watching', 'paused']).lte('start_date', t.checkout).gte('end_date', t.checkin)
   const hit = ((trips ?? []) as { id: string; latitude: number; longitude: number }[])
     .find((x) => Math.abs(x.latitude - t.lat) < 0.25 && Math.abs(x.longitude - t.lng) < 0.25)
   if (!hit) return { tripId: null, legs: [], ...base }

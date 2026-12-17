@@ -22,6 +22,14 @@ export function Home({ onSearch }: HomeProps) {
   const [flowPlace, setFlowPlace] = React.useState<SelectedPlace | null>(null);
   const [contextOpen, setContextOpen] = React.useState(false);
 
+  // Always open at the top (headline + destination box in view). The one
+  // exception is the LIVE chip's link to the monitored list (/#monitoring).
+  const mainRef = React.useRef<HTMLElement>(null);
+  React.useLayoutEffect(() => {
+    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+    if (window.location.hash !== "#monitoring" && mainRef.current) mainRef.current.scrollTop = 0;
+  }, []);
+
   // Passport + home come from the shared TravelContext (profile passport,
   // detected or picked home city) so Home, loading and results always agree.
   const { passport, setPassport, origin, setOrigin, location } = useTravelContext();
@@ -63,7 +71,8 @@ export function Home({ onSearch }: HomeProps) {
           + touch-action:pan-y + overscroll-behavior-x:none keep it strictly
           vertical — no horizontal drag, pan, or rubber-band. */}
       <main
-        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 md:px-8 pt-10 md:pt-16"
+        ref={mainRef}
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 md:px-8 pt-[clamp(16px,4dvh,40px)] md:pt-16"
         style={{ touchAction: "pan-y", overscrollBehaviorX: "none" }}
       >
         <div className="travis-rise max-w-[1180px] mx-auto w-full">
@@ -83,10 +92,12 @@ export function Home({ onSearch }: HomeProps) {
             className="font-travis-display uppercase"
             style={{
               fontWeight: 500,
-              fontSize: "clamp(64px, 19.5vw, 88px)",
+              // Scales with width and height, so the headline and the
+              // destination box both fit above the fold (iPhone SE to Pro Max).
+              fontSize: "clamp(48px, min(19.5vw, 10.5dvh), 88px)",
               lineHeight: 0.95,
               letterSpacing: "-0.035em",
-              margin: "0 0 clamp(48px, 14vw, 72px) 0",
+              margin: "0 0 clamp(24px, min(14vw, 5.5dvh), 72px) 0",
               color: "rgba(255,255,255,0.92)",
             }}
           >

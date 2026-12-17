@@ -1,6 +1,6 @@
 // Token-native account menu for the authenticated nav.
 //
-// Mirrors the LiveStatus idiom (the sibling in Topbar's `trailing` slot): a
+// Mirrors the LiveChip idiom (the sibling in Topbar's `trailing` slot): a
 // reskinned shadcn Popover — bg-travis-bg-raised / hairline border / mono
 // micro-labels — NOT the legacy DropdownMenu. When useAuth() reports no
 // authenticated user this collapses to a "Sign in" button that opens the auth

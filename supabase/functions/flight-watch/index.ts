@@ -146,7 +146,9 @@ async function onWebhook(db: Db, body: { flights?: AdbFlight[] }) {
   for (const it of items) {
     const number = String(it.number ?? "").replace(/\s+/g, "").toUpperCase();
     const date = String(it.departure?.scheduledTime?.local ?? "").slice(0, 10);
-    const { data } = await db.from("trip_flights").select(COLS).eq("flight_number", number).eq("dep_date", date).eq("watch_done", false);
+    // Only flights on trips that are being monitored (paused/removed trips get no checks or alerts).
+    const { data } = await db.from("trip_flights").select(`${COLS}, trips!inner(status)`).eq("trips.status", "watching")
+      .eq("flight_number", number).eq("dep_date", date).eq("watch_done", false);
     for (const f of (data ?? []) as Row[]) {
       if (it.departure?.airport?.iata && it.departure.airport.iata !== f.dep_iata) continue;
       changed += await apply(db, f, it, "webhook");
@@ -158,8 +160,9 @@ async function onWebhook(db: Db, body: { flights?: AdbFlight[] }) {
 // -------------------------------------------------------------------- poll
 
 async function poll(db: Db) {
-  const { data } = await db.from("trip_flights").select(COLS).eq("watch_done", false)
-    .lte("next_check_at", new Date().toISOString()).order("next_check_at").limit(MAX_PER_RUN);
+  // Only flights on trips that are being monitored: a paused or removed trip costs no API calls.
+  const { data } = await db.from("trip_flights").select(`${COLS}, trips!inner(status)`).eq("trips.status", "watching")
+    .eq("watch_done", false).lte("next_check_at", new Date().toISOString()).order("next_check_at").limit(MAX_PER_RUN);
   const out = { checked: 0, events: 0, errors: 0 };
   for (const f of (data ?? []) as Row[]) {
     let legs: AdbFlight[];

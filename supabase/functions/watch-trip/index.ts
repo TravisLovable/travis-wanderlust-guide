@@ -2,9 +2,14 @@
 //
 // POST (signed-in user's JWT required)
 //   { destination: { name, formatted_address, place_id?, country_code?, latitude, longitude },
-//     start_date: "YYYY-MM-DD", end_date: "YYYY-MM-DD", brief_text? }
+//     start_date: "YYYY-MM-DD", end_date: "YYYY-MM-DD", brief_text?, link_code? }
 // → 200 { trip: { id, destination_name, start_date, end_date }, existing, linked,
 //         text?: { number, body } }   // text: only when the phone isn't linked yet
+//
+// POST { link_only: true } → 200 { linked, text? }
+//   A link text whose code isn't tied to a trip yet. The app fetches one ahead
+//   of time so "Monitor this trip" can open Messages straight away; passing it
+//   back as `link_code` when saving points the code at the saved trip.
 //
 // Saves the trip (idempotent), snapshots entry/weather/events in the background
 // as the alert baseline, and — if Travis has never heard from the user's phone —
@@ -12,7 +17,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.54.0";
 import { adminClient } from "../_shared/sendblue.ts";
-import { createLinkCode, dateRangeLabel, saveTrip } from "../_shared/trips.ts";
+import { attachLinkCode, createLinkCode, dateRangeLabel, saveTrip } from "../_shared/trips.ts";
 import { resolvePlace, timeZoneAt, type Place, type ToolContext } from "../_shared/tripTools.ts";
 
 const cors = {
@@ -47,6 +52,13 @@ Deno.serve(async (req) => {
   if (!user) return json({ error: "profile not found" }, 404);
 
   const body = await req.json().catch(() => ({}));
+  const linked = !!(user.phone_e164 && user.phone_verified_at && user.sms_opt_in && !user.sms_opted_out_at);
+
+  if (body?.link_only === true) {
+    if (linked) return json({ linked: true });
+    const code = await createLinkCode(db, user.id, null);
+    return json({ linked: false, text: { number: TRAVIS_NUMBER, body: `Hi Travis, turn on alerts for my trips (ref ${code})` } });
+  }
   const d = body?.destination ?? {};
   const lat = Number(d.latitude), lng = Number(d.longitude);
   const name = String(d.name ?? "").trim();
@@ -87,7 +99,6 @@ Deno.serve(async (req) => {
   if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(res.snapshot);
   else await res.snapshot;
 
-  const linked = !!(user.phone_e164 && user.phone_verified_at && user.sms_opt_in && !user.sms_opted_out_at);
   const out: Record<string, unknown> = {
     trip: {
       id: res.trip.id,
@@ -99,7 +110,10 @@ Deno.serve(async (req) => {
     linked,
   };
   if (!linked) {
-    const code = await createLinkCode(db, user.id, res.trip.id);
+    const given = typeof body?.link_code === "string" ? body.link_code : null;
+    const code = given && await attachLinkCode(db, user.id, given, res.trip.id)
+      ? given.toUpperCase()
+      : await createLinkCode(db, user.id, res.trip.id);
     out.text = {
       number: TRAVIS_NUMBER,
       body: `Hi Travis, watch my ${res.trip.destination_name} trip ${
