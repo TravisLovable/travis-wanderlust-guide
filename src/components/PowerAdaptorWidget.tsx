@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useHome } from "@/lib/home";
 import powerPlugs from "@/data/powerPlugs.json";
 import { SelectedPlace } from "@/types/place";
 import { useTravelContext } from "@/contexts/TravelContext";
@@ -106,7 +107,9 @@ const PowerAdaptorWidget: React.FC<PowerAdaptorWidgetProps> = ({ placeDetails })
   const power = destCc ? POWER[destCc] : undefined;
 
   const { resolvedBaselineCountry } = useTravelContext();
-  const homeCc = resolvedBaselineCountry?.code?.toUpperCase();
+  // Home plugs from the profile's home city; else the detected country.
+  const { cc: profileHomeCc } = useHome();
+  const homeCc = profileHomeCc ?? resolvedBaselineCountry?.code?.toUpperCase();
   const needs = compatible(homeCc, destCc);
 
   const volts = voltageDiffers(homeCc, destCc);

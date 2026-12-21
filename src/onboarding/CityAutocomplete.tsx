@@ -47,6 +47,12 @@ export function CityAutocomplete({ id, value, onChange, onSelectedChange, placeh
   const [activeIndex, setActiveIndex] = useState(-1);
   const wrapRef = useRef<HTMLDivElement>(null);
 
+  // Follow the parent's value when it changes from outside (e.g. the saved
+  // home city arriving after the sheet opened). Typing keeps them equal.
+  useEffect(() => {
+    setQuery((q) => (q === value ? q : value));
+  }, [value]);
+
   const { suggestions, isLoading, hasApiAccess, getPlaceDetails } = useGooglePlaces(query, interacted, 'city');
 
   // Close on outside click (Escape is handled in onKeyDown).
