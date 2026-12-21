@@ -118,7 +118,8 @@ interface OnboardingContextValue {
   stepIdx: number;
   data: OnboardingData;
   /** 'idle' | 'saving' | 'saved' | 'local-only' — surfaced in the toolbar. */
-  saveState: 'idle' | 'saving' | 'saved' | 'local-only';
+  /** 'saved' only right after a write of changed data succeeded on this step. */
+  saveState: 'idle' | 'saving' | 'saved' | 'error' | 'local-only';
   patch: (p: Partial<OnboardingData>) => void;
   next: () => void;
   back: () => void;
@@ -154,6 +155,8 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
   const [data, setData] = useState<OnboardingData>(readData);
   const [saveState, setSaveState] = useState<OnboardingContextValue['saveState']>('idle');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Last row written (or loaded), so unchanged data never triggers a write or a tick.
+  const lastSaved = useRef<string | null>(null);
 
   // A real Supabase session (not the dev-bypass mock) is required for RLS-safe DB writes.
   const canPersistDb = !!session?.access_token && !!user?.id && user.id !== 'dev-bypass-user-id';
@@ -177,10 +180,17 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
       setSaveState('local-only');
       return;
     }
+    const row = { onboarding_completed: false, ...mapDataToUsersRow(data) };
+    const key = JSON.stringify(row);
+    if (lastSaved.current === null) {
+      // First pass (resume or fresh start): this is what's already there.
+      lastSaved.current = key;
+      return;
+    }
+    if (key === lastSaved.current) return;
     if (timer.current) clearTimeout(timer.current);
     setSaveState('saving');
     timer.current = setTimeout(async () => {
-      const row = { onboarding_completed: false, ...mapDataToUsersRow(data) };
       const { data: updated, error: updateError } = await supabase
         .from('users')
         .update(row)
@@ -194,7 +204,8 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
           .insert({ auth_id: authId, ...row });
         error = insertError;
       }
-      setSaveState(error ? 'idle' : 'saved');
+      if (!error) lastSaved.current = key;
+      setSaveState(error ? 'error' : 'saved');
     }, DEBOUNCE_MS);
     return () => { if (timer.current) clearTimeout(timer.current); };
   }, [data, canPersistDb, authId]);
@@ -202,6 +213,10 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
   const patch = useCallback((p: Partial<OnboardingData>) => {
     setData((d) => ({ ...d, ...p }));
   }, []);
+  // A new step starts without a tick; it appears once something on it is saved.
+  useEffect(() => {
+    setSaveState((s) => (s === 'local-only' || s === 'saving' ? s : 'idle'));
+  }, [stepIdx]);
   const next = useCallback(() => setStepIdx((i) => clampStep(i + 1)), []);
   const back = useCallback(() => setStepIdx((i) => clampStep(i - 1)), []);
   const goTo = useCallback((i: number) => setStepIdx(clampStep(i)), []);

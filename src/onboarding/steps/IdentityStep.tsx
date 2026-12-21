@@ -12,22 +12,13 @@
 // reference, and Legal comes later in this same wizard, so the number has
 // to be captured here first.
 
+import { formatPhoneDisplay } from '@/lib/phone';
 import { useEffect, useRef } from 'react';
 import { useOnboarding } from '@/onboarding/OnboardingProvider';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { Field, TextField, SelectField, type SelectOption } from './fields';
 import { CityAutocomplete } from '@/onboarding/CityAutocomplete';
-
-/** As-you-type grouping for display only — data.phone always stays digits-only. */
-function formatPhoneDisplay(digits: string): string {
-  const core = digits.slice(0, 10);
-  const extra = digits.slice(10);
-  let formatted = core;
-  if (core.length > 6) formatted = `(${core.slice(0, 3)}) ${core.slice(3, 6)}-${core.slice(6)}`;
-  else if (core.length > 3) formatted = `(${core.slice(0, 3)}) ${core.slice(3)}`;
-  return extra ? `${formatted} ${extra}` : formatted;
-}
 
 // Minimum required set per the spec, value = E.164 dial code.
 const DIAL_CODES: SelectOption[] = [

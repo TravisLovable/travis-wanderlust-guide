@@ -24,6 +24,7 @@
 // runs on every ~800ms autosave and would otherwise overwrite "the real
 // moment of consent" with "whenever autosave last happened to fire".
 
+import { formatPhone } from '@/lib/phone';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useOnboarding } from '@/onboarding/OnboardingProvider';
 import { useAuth } from '@/contexts/AuthContext';
@@ -113,7 +114,7 @@ export default function LegalStep() {
     }
   };
 
-  const formattedPhone = [data.phoneCountryCode, data.phone].filter(Boolean).join(' ');
+  const formattedPhone = formatPhone(data.phoneCountryCode, data.phone);
 
   return (
     <div className="flex flex-col" style={{ gap: 24, maxWidth: 560 }}>

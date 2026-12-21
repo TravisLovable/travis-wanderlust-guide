@@ -46,7 +46,14 @@ function km(aLat: number, aLng: number, bLat: number, bLng: number): number {
  * Paused (nothing runs). Same state as the homepage row toggle and as texting
  * "stop watching Lisbon". Removing a trip lives on the homepage row.
  */
-export function WatchTripBar({ placeDetails, dates, briefText, here = false }: Props) {
+export type TripMonitor = ReturnType<typeof useTripMonitor>;
+
+/**
+ * Monitor state for the trip on the results page, shared by the "Monitor this
+ * trip" button (under the brief, until saved) and the compact switch in the
+ * top bar (once saved).
+ */
+export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "here">) {
   const { isAuthenticated, openAuthModal } = useAuth();
   const { connected, link, openMessages, finishSetup } = useTexting();
   const [state, setState] = React.useState<State>({ kind: "idle" });
@@ -83,21 +90,19 @@ export function WatchTripBar({ placeDetails, dates, briefText, here = false }: P
     };
   }, [isAuthenticated, lat, lng, dates.checkin, dates.checkout]);
 
-  if (!placeDetails || !dates.checkin || !dates.checkout) return null;
-
-  const city = placeDetails.name || placeDetails.formatted_address.split(",")[0];
-  const startLabel = fmt(dates.checkin, { month: "short", day: "numeric" });
+  const ready = !!placeDetails && !!dates.checkin && !!dates.checkout;
+  const city = placeDetails ? placeDetails.name || placeDetails.formatted_address.split(",")[0] : "";
 
   const save = (linkCode?: string) =>
     supabase.functions.invoke("watch-trip", {
       body: {
         destination: {
           name: city,
-          formatted_address: placeDetails.formatted_address,
-          place_id: placeDetails.place_id,
-          country_code: placeDetails.country_code,
-          latitude: placeDetails.latitude,
-          longitude: placeDetails.longitude,
+          formatted_address: placeDetails!.formatted_address,
+          place_id: placeDetails!.place_id,
+          country_code: placeDetails!.country_code,
+          latitude: placeDetails!.latitude,
+          longitude: placeDetails!.longitude,
         },
         start_date: dates.checkin,
         end_date: dates.checkout,
@@ -112,16 +117,16 @@ export function WatchTripBar({ placeDetails, dates, briefText, here = false }: P
       return;
     }
     // Texts off and a link text is ready: open Messages in this same tap.
-    const ready = !connected ? link : null;
-    if (ready) openMessages(ready);
+    const prepared = !connected ? link : null;
+    if (prepared) openMessages(prepared);
     setState({ kind: "saving" });
-    const { data, error } = await save(ready?.code);
+    const { data, error } = await save(prepared?.code);
     if (error || !data?.trip) {
       setState({ kind: "error", message: "Couldn't save this trip. Try again." });
       return;
     }
     setState({ kind: "trip", tripId: data.trip.id, status: "watching" });
-    if (!ready && !data.linked && data.text?.number && data.text?.body) openMessages(data.text);
+    if (!prepared && !data.linked && data.text?.number && data.text?.body) openMessages(data.text);
   };
 
   const toggle = async (on: boolean) => {
@@ -140,82 +145,80 @@ export function WatchTripBar({ placeDetails, dates, briefText, here = false }: P
   const saved = state.kind === "trip";
   const on = saved && state.status === "watching";
 
+  return { ready, city, state, saved, on, connected, isAuthenticated, watch, toggle, finishSetup };
+}
+
+/** Compact Monitoring/Paused switch for the results top bar (once the trip is saved). */
+export function MonitorSwitch({ monitor }: { monitor: TripMonitor }) {
+  if (!monitor.saved) return null;
   return (
-    <section>
-      <div className="w-full">
-        {saved ? (
-          <div
-            className="w-full font-travis flex items-center gap-2.5"
-            style={{
-              border: "1px solid var(--hair-strong)",
-              borderRadius: 8,
-              padding: "var(--rs-btn-pad, 12px 14px 12px 18px)",
-              fontSize: 14,
-              color: on ? "var(--ink-2)" : "var(--ink-4)",
-            }}
-          >
-            <span
-              aria-hidden
-              style={{
-                width: 8,
-                height: 8,
-                borderRadius: 999,
-                flex: "none",
-                background: on ? "var(--signal-ok)" : "transparent",
-                border: on ? "none" : "1px solid var(--ink-4)",
-              }}
-            />
-            <span role="status" className="flex-1">{on ? "Monitoring" : "Paused"}</span>
-            <MonitorToggle on={on} onChange={toggle} label={`Monitor ${city}`} />
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={watch}
-            disabled={state.kind === "saving"}
-            className="w-full cursor-pointer border-0 font-travis inline-flex items-center justify-center gap-2.5"
-            style={{
-              background: "var(--ink)",
-              color: "var(--bg)",
-              padding: "var(--rs-btn-pad, 15px 22px)",
-              fontSize: 15,
-              borderRadius: 8,
-              opacity: state.kind === "saving" ? 0.6 : 1,
-            }}
-          >
-            {state.kind === "saving" ? "Saving…" : "Monitor this trip"}
-          </button>
-        )}
-        {state.kind === "error" && (
-          <p className="font-travis mt-2" style={{ fontSize: 13, color: "var(--signal-stop)" }}>
-            {state.message}
-          </p>
-        )}
-        {on && !connected && (
-          <button
-            type="button"
-            onClick={finishSetup}
-            className="font-travis bg-transparent border-0 p-0 mt-2 cursor-pointer text-left"
-            style={{ fontSize: 12.5, color: "var(--ink-3)" }}
-          >
-            Finish setup: <span style={{ color: "var(--ink)", textDecoration: "underline", textUnderlineOffset: 3 }}>text Travis</span> to get alerts
-          </button>
-        )}
-        {!saved && state.kind !== "error" && (
-          <p className="font-travis text-center rs-hide-short" style={{ textWrap: "balance", marginTop: 8, fontSize: 12, color: "var(--ink-4)" }}>
-            {isAuthenticated && !connected ? (
-              "Opens Messages with a text to Travis. Sending it turns on alerts. Msg & data rates may apply. Reply STOP anytime."
-            ) : here ? (
-              "Travis texts you if anything changes while you're there."
-            ) : (
-              <>
-                Travis texts you if entry rules, weather or events change before{" "}
-                <span className="whitespace-nowrap">{startLabel}.</span>
-              </>
-            )}
-          </p>
-        )}
-      </div>
+    <span className="inline-flex items-center gap-1.5 font-travis" style={{ fontSize: 12.5, color: monitor.on ? "var(--ink-2)" : "var(--ink-3)" }}>
+      <span role="status">{monitor.on ? "Monitoring" : "Paused"}</span>
+      <MonitorToggle on={monitor.on} onChange={monitor.toggle} label={`Monitor ${monitor.city}`} size="sm" />
+    </span>
+  );
+}
+
+/** "Finish setup: text Travis to get alerts": monitoring, but texts aren't on yet. */
+export function FinishSetupLine({ monitor }: { monitor: TripMonitor }) {
+  if (!(monitor.on && !monitor.connected)) return null;
+  return (
+    <button
+      type="button"
+      onClick={monitor.finishSetup}
+      className="font-travis bg-transparent border-0 p-0 cursor-pointer text-left"
+      style={{ fontSize: 12.5, color: "var(--ink-3)" }}
+    >
+      Finish setup: <span style={{ color: "var(--ink)", textDecoration: "underline", textUnderlineOffset: 3 }}>text Travis</span> to get alerts
+    </button>
+  );
+}
+
+/**
+ * "Monitor this trip" button under the brief. Once the trip is saved it
+ * steps aside: the switch lives in the top bar.
+ */
+export function WatchTripBar({ monitor, dates, here = false }: { monitor: TripMonitor; dates: Props["dates"]; here?: boolean }) {
+  const { ready, state, saved, connected, isAuthenticated, watch } = monitor;
+  if (!ready || saved) return null;
+  const startLabel = fmt(dates.checkin, { month: "short", day: "numeric" });
+
+  return (
+    <section className="w-full">
+      <button
+        type="button"
+        onClick={watch}
+        disabled={state.kind === "saving"}
+        className="w-full cursor-pointer border-0 font-travis inline-flex items-center justify-center gap-2.5"
+        style={{
+          background: "var(--ink)",
+          color: "var(--bg)",
+          padding: "var(--rs-btn-pad, 15px 22px)",
+          fontSize: 15,
+          borderRadius: 8,
+          opacity: state.kind === "saving" ? 0.6 : 1,
+        }}
+      >
+        {state.kind === "saving" ? "Saving…" : "Monitor this trip"}
+      </button>
+      {state.kind === "error" ? (
+        <p className="font-travis mt-2" style={{ fontSize: 13, color: "var(--signal-stop)" }}>
+          {state.message}
+        </p>
+      ) : (
+        <p className="font-travis text-center rs-hide-short" style={{ textWrap: "balance", marginTop: 8, fontSize: 12, color: "var(--ink-3)" }}>
+          {isAuthenticated && !connected ? (
+            "Opens Messages with a text to Travis. Sending it turns on alerts. Msg & data rates may apply. Reply STOP anytime."
+          ) : here ? (
+            "Travis texts you if anything changes while you're there."
+          ) : (
+            <>
+              Travis texts you if entry rules, weather or events change before{" "}
+              <span className="whitespace-nowrap">{startLabel}.</span>
+            </>
+          )}
+        </p>
+      )}
     </section>
   );
 }

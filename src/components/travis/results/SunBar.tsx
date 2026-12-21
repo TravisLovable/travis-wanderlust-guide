@@ -90,7 +90,7 @@ export function SunBar({ lat, lng }: { lat?: number; lng?: number }) {
   return (
     <div style={{ padding: "10px 16px 12px" }}>
       <div className="flex items-baseline justify-between">
-        <span className="font-travis-mono uppercase" style={{ fontSize: 10, letterSpacing: "0.12em", color: "var(--ink-3)" }}>
+        <span className="font-travis" style={{ fontSize: 12.5, color: "var(--ink-3)" }}>
           {state.day ? "Daylight" : "Night"} there now
         </span>
         <span style={{ fontSize: 12, color: "var(--ink-3)" }}>{state.until}</span>

@@ -183,7 +183,7 @@ export function WeatherPanel({
       </div>
 
       {typicalLabel && Array.isArray(typical) && (
-        <div className="font-travis-mono uppercase" style={{ fontSize: 9, letterSpacing: "0.1em", color: "var(--ink-3)", padding: "10px 16px 0" }}>
+        <div className="font-travis" style={{ fontSize: 12, color: "var(--ink-3)", padding: "10px 16px 0" }}>
           {near && tripForecast.length ? `Forecast, then ${typicalLabel[0].toLowerCase()}${typicalLabel.slice(1)}` : typicalLabel}
         </div>
       )}

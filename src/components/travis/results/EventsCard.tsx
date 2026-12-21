@@ -151,8 +151,8 @@ function Row({ item, last }: { item: TravisEvent; last: boolean }) {
           titleEl
         )}
         <span
-          className="font-travis-mono shrink-0"
-          style={{ color: "var(--ink-3)", fontSize: 11, letterSpacing: "0.04em" }}
+          className="font-travis shrink-0"
+          style={{ color: "var(--ink-3)", fontSize: 12.5 }}
         >
           {dateLabel}
         </span>

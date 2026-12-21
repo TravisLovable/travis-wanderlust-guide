@@ -62,14 +62,7 @@ export function SubcardFrame({
           {label}
         </span>
         {meta && (
-          <span
-            className="font-travis-mono uppercase"
-            style={{
-              fontSize: 10,
-              letterSpacing: "0.12em",
-              color: "var(--ink-3)",
-            }}
-          >
+          <span className="font-travis" style={{ fontSize: 12.5, color: "var(--ink-3)" }}>
             {meta}
           </span>
         )}
@@ -77,11 +70,10 @@ export function SubcardFrame({
       <div className="flex-1">{children}</div>
       {footnote && (
         <div
-          className="font-travis-mono"
+          className="font-travis"
           style={{
-            fontSize: 10,
-            letterSpacing: "0.06em",
-            color: "var(--ink-4)",
+            fontSize: 11.5,
+            color: "var(--ink-3)",
             padding: "10px 20px 12px",
             borderTop: "1px solid var(--hair)",
           }}

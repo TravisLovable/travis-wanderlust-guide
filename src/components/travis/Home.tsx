@@ -76,18 +76,6 @@ export function Home({ onSearch }: HomeProps) {
         style={{ touchAction: "pan-y", overscrollBehaviorX: "none" }}
       >
         <div className="travis-rise max-w-[1180px] mx-auto w-full">
-          <div
-            className="font-travis-mono uppercase"
-            style={{
-              fontSize: 11,
-              letterSpacing: "0.16em",
-              color: "rgba(255,255,255,0.34)",
-              marginBottom: 12,
-            }}
-          >
-            Enter a destination — get what matters.
-          </div>
-
           <h1
             className="font-travis-display uppercase"
             style={{
@@ -127,9 +115,9 @@ export function Home({ onSearch }: HomeProps) {
           <p
             className="font-travis"
             style={{
-              marginTop: 20,
+              marginTop: 12,
               fontSize: 12.5,
-              color: "rgba(255,255,255,0.42)",
+              color: "var(--ink-3)",
               letterSpacing: "-0.005em",
               lineHeight: 1.5,
             }}

@@ -63,8 +63,8 @@ export function CurrencyCard({
     <span style={{ color: "var(--ink-3)" }}>Loading…</span>
   ) : rate && !error ? (
     <span
-      className="inline-flex items-center gap-1.5 font-travis-mono uppercase"
-      style={{ fontSize: 10, letterSpacing: "0.12em", color: "var(--signal-ok)" }}
+      className="inline-flex items-center gap-1.5 font-travis"
+      style={{ fontSize: 12.5, color: "var(--signal-ok)" }}
     >
       <span
         aria-hidden
@@ -80,8 +80,8 @@ export function CurrencyCard({
     </span>
   ) : error ? (
     <span
-      className="font-travis-mono uppercase"
-      style={{ fontSize: 10, letterSpacing: "0.12em", color: "var(--ink-4)" }}
+      className="font-travis"
+      style={{ fontSize: 12.5, color: "var(--ink-3)" }}
     >
       Unavailable
     </span>

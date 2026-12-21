@@ -6,6 +6,7 @@
 // in the DB and refreshes the profile flag; only then do we navigate to / so
 // the RequireOnboarding guard lets the user through.
 
+import { formatPhone } from '@/lib/phone';
 import { useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useOnboarding } from '@/onboarding/OnboardingProvider';
@@ -33,7 +34,7 @@ export default function CompleteStep() {
   const [busy, setBusy] = useState(false);
 
   const fullName = [data.firstName, data.lastName].map((s) => (s ?? '').trim()).filter(Boolean).join(' ');
-  const formattedPhone = [data.phoneCountryCode, data.phone].filter(Boolean).join(' ');
+  const formattedPhone = formatPhone(data.phoneCountryCode, data.phone);
   const selectedAirlines = data.airlines ?? [];
   const carriers = selectedAirlines.map(airlineName).join(' · ');
   const rows: { label: string; value: string }[] = [
