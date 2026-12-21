@@ -26,7 +26,7 @@ const Index = () => {
     navigate(`/search?${searchParams.toString()}`);
   };
 
-  return <Home onSearch={(place, dates) => handleSearch(place, dates, false)} />;
+  return <Home onSearch={(place, dates, skip) => handleSearch(place, dates, !!skip)} />;
 };
 
 export default Index;
