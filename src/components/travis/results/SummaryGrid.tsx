@@ -199,7 +199,7 @@ function factCells(f: VerifiedTripFacts, unit: TempUnit, typical: Typical): Cell
     const a = sym && sym.includes("$") && one.includes("$")
       ? `${one} = ${f.currency.code} ${amount}`
       : sym && sym !== f.currency.code ? `${one} = ${sym}${amount}` : `${one} = ${amount} ${f.currency.code}`;
-    out.push({ k: "Currency", a, d: f.currency.name, tone: "plain" });
+    out.push({ k: "Currency", a, d: "", tone: "plain" });
   }
 
   if (f.time) {

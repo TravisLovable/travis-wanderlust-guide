@@ -69,7 +69,7 @@ export default function SharedBrief() {
                   {para}
                 </p>
               ))}
-              <div className="font-travis-mono uppercase" style={{ fontSize: 9, letterSpacing: "0.14em", color: "var(--ink-3)" }}>
+              <div className="font-travis" style={{ fontSize: 12, color: "var(--ink-3)" }}>
                 {[data.passport_label ? `Written for a ${data.passport_label} holder` : null,
                   `Checked ${format(d(data.checked_at ?? data.created_at), "MMM d, yyyy")}`].filter(Boolean).join(" · ")}
               </div>

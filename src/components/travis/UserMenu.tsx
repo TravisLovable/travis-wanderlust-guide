@@ -60,13 +60,12 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
         type="button"
         onClick={openAuthModal}
         className={cn(
-          "inline-flex items-center bg-transparent cursor-pointer font-travis-mono uppercase",
+          "inline-flex items-center bg-transparent cursor-pointer font-travis",
           className,
         )}
         style={{
-          fontSize: 10,
-          letterSpacing: "0.1em",
-          color: "var(--ink-2)",
+          fontSize: 13,
+          color: "var(--ink)",
           border: "1px solid var(--hair-strong)",
           borderRadius: 6,
           padding: "5px 8px",

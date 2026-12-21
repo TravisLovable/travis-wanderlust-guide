@@ -20,11 +20,12 @@
   --hair:        oklch(1 0 0 / 0.11);
   --hair-strong: oklch(1 0 0 / 0.22);
 
-  /* Ink hierarchy */
+  /* Ink hierarchy. Every level is text-safe on black (WCAG AA, 4.5:1 for
+     small text): ink-3 ≈ 6.2:1, ink-4 ≈ 4.7:1. Don't go lower for text. */
   --ink:   oklch(0.97 0.003 250);
   --ink-2: oklch(0.78 0.006 250);
-  --ink-3: oklch(0.55 0.008 250);
-  --ink-4: oklch(0.38 0.008 250);
+  --ink-3: oklch(0.64 0.008 250);
+  --ink-4: oklch(0.57 0.008 250);
 
   /* Signals */
   --signal-ok:   #6BA583;

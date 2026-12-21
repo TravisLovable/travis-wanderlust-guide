@@ -114,10 +114,34 @@ export function TripSections({ placeDetails, dates, destination, passport, facts
   }, [badgeCount, onBadgeCount]);
   const current = SECTIONS.find((s) => s.show && s.key === open) ?? null;
 
+  // Fade the edge(s) that have more icons beyond them, so the overflow reads
+  // as "scroll for more" rather than a clipped row.
+  const rowRef = React.useRef<HTMLElement>(null);
+  const [edges, setEdges] = React.useState({ left: false, right: true });
+  const measure = React.useCallback(() => {
+    const el = rowRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 2;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
+  }, []);
+  React.useEffect(() => {
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [measure]);
+  const fade = `linear-gradient(to right, ${edges.left ? "transparent 0, #000 32px" : "#000 0"}, ${edges.right ? "#000 calc(100% - 48px), transparent 100%" : "#000 100%"})`;
+
   return (
     <>
       {/* Bleeds to the right edge so the last visible icon peeks as a scroll hint. */}
-      <nav aria-label="Trip details" className="trip-icons -mr-5 md:mr-0">
+      <nav
+        ref={rowRef}
+        onScroll={measure}
+        aria-label="Trip details"
+        className="trip-icons -mr-5 md:mr-0"
+        style={{ WebkitMaskImage: fade, maskImage: fade }}
+      >
         {SECTIONS.map(({ key, label, Icon, show }) => (
           <button
             key={key}
@@ -146,8 +170,8 @@ export function TripSections({ placeDetails, dates, destination, passport, facts
               )}
             </span>
             <span
-              className="font-travis-mono uppercase whitespace-nowrap"
-              style={{ fontSize: 9, letterSpacing: "0.1em", color: "var(--ink-3)" }}
+              className="font-travis whitespace-nowrap"
+              style={{ fontSize: 11.5, color: "var(--ink-3)" }}
             >
               {label}
             </span>

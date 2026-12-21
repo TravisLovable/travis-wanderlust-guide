@@ -12,7 +12,7 @@ import { Topbar } from '@/components/travis/Topbar';
 import { ContextPicker } from '@/components/travis/ContextPicker';
 import { ResultsHeader } from '@/components/travis/results/ResultsHeader';
 import { BriefBlock } from '@/components/travis/results/BriefBlock';
-import { WatchTripBar } from '@/components/travis/results/WatchTripBar';
+import { WatchTripBar, useTripMonitor } from '@/components/travis/results/WatchTripBar';
 import { TripSections } from '@/components/travis/results/TripSections';
 import { PassportExpiryPrompt } from '@/components/travis/PassportExpiryPrompt';
 import { toCountryCode } from '@/lib/countryCodes';
@@ -109,6 +109,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
 
   // Share: a read-only link to the brief as shown now.
   const briefText = [insights?.greeting, insights?.summary].filter(Boolean).join('\n\n') || null;
+  const monitor = useTripMonitor({ placeDetails, dates, briefText });
   const [shareState, setShareState] = useState<'idle' | 'busy' | 'copied'>('idle');
   const handleShare = async () => {
     if (!briefText) return;
@@ -171,6 +172,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             onShare={briefText && !insightsLoading ? handleShare : undefined}
             shareState={shareState}
             here={here}
+            monitor={monitor}
             entryBadge={
               factsReady && badgeCount !== null
                 ? {
@@ -205,12 +207,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             trip={{ lat: placeDetails?.latitude, lng: placeDetails?.longitude, checkin: dates.checkin, checkout: dates.checkout }}
           />
 
-          <WatchTripBar
-            placeDetails={placeDetails}
-            dates={dates}
-            briefText={briefText}
-            here={here}
-          />
+          <WatchTripBar monitor={monitor} dates={dates} here={here} />
         </main>
 
         <PassportExpiryPrompt

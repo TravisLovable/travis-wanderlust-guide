@@ -266,7 +266,7 @@ export function Resolve({
             style={{
               fontSize: 9,
               letterSpacing: "0.14em",
-              color: "rgba(255,255,255,0.3)",
+              color: "var(--ink-3)",
               marginBottom: 12,
             }}
           >

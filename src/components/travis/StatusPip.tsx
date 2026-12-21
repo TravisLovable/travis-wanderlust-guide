@@ -4,11 +4,11 @@ import { cn } from "@/lib/utils";
 export type StatusKind = "cleared" | "favorable" | "note" | "attention" | "blocker";
 
 const META: Record<StatusKind, { label: string; color: string }> = {
-  cleared:   { label: "CLEARED",   color: "var(--signal-ok)" },
-  favorable: { label: "FAVORABLE", color: "var(--signal-ok)" },
-  note:      { label: "NOTE",      color: "var(--signal-warn)" },
-  attention: { label: "ATTENTION", color: "var(--signal-warn)" },
-  blocker:   { label: "BLOCKER",   color: "var(--signal-stop)" },
+  cleared:   { label: "Cleared",   color: "var(--signal-ok)" },
+  favorable: { label: "Favorable", color: "var(--signal-ok)" },
+  note:      { label: "Note",      color: "var(--signal-warn)" },
+  attention: { label: "Attention", color: "var(--signal-warn)" },
+  blocker:   { label: "Blocker",   color: "var(--signal-stop)" },
 };
 
 type StatusPipProps = React.HTMLAttributes<HTMLSpanElement> & {
@@ -22,12 +22,11 @@ export function StatusPip({ kind, label, className, ...rest }: StatusPipProps) {
     <span
       {...rest}
       className={cn(
-        "inline-flex items-center gap-1.5 font-travis-mono uppercase",
+        "inline-flex items-center gap-1.5 font-travis",
         className,
       )}
       style={{
-        fontSize: 9,
-        letterSpacing: "0.12em",
+        fontSize: 12.5,
         color: meta.color,
       }}
     >
@@ -37,6 +36,7 @@ export function StatusPip({ kind, label, className, ...rest }: StatusPipProps) {
         style={{
           width: 6,
           height: 6,
+          borderRadius: 999,
           background: meta.color,
           boxShadow: `0 0 0 2px color-mix(in oklch, ${meta.color} 18%, transparent)`,
         }}

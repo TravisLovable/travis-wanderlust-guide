@@ -21,13 +21,12 @@ export function SourcesFooter({ sources, className }: SourcesFooterProps) {
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center gap-x-4 gap-y-2 font-travis-mono uppercase",
+        "flex flex-wrap items-center gap-x-4 gap-y-2 font-travis",
         className,
       )}
       style={{
-        fontSize: 10,
-        letterSpacing: "0.12em",
-        color: "var(--ink-4)",
+        fontSize: 11.5,
+        color: "var(--ink-3)",
       }}
     >
       <span>Sources:</span>
@@ -36,11 +35,10 @@ export function SourcesFooter({ sources, className }: SourcesFooterProps) {
           <PopoverTrigger asChild>
             <button
               type="button"
-              className="cursor-pointer bg-transparent border-0 font-travis-mono uppercase"
+              className="cursor-pointer bg-transparent border-0 font-travis"
               style={{
-                fontSize: 10,
-                letterSpacing: "0.12em",
-                color: "var(--ink-3)",
+                fontSize: 11.5,
+                color: "var(--ink-2)",
                 textDecoration: "underline dotted",
                 textUnderlineOffset: 3,
                 padding: 0,

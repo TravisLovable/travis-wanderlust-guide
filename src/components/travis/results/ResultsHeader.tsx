@@ -1,5 +1,7 @@
 import * as React from "react";
+import { Share } from "lucide-react";
 import { ChevronLeftIcon } from "../IconSet";
+import { FinishSetupLine, MonitorSwitch, type TripMonitor } from "./WatchTripBar";
 import { differenceInDays, format } from "date-fns";
 
 type ResultsHeaderProps = {
@@ -27,6 +29,8 @@ type ResultsHeaderProps = {
   shareState?: "idle" | "busy" | "copied";
   /** Traveler is there now: "In Palomino · through Dec 13" instead of the trip line. */
   here?: boolean;
+  /** Monitor state: compact switch in the top bar, "Finish setup" under the title. */
+  monitor?: TripMonitor;
 };
 
 export function ResultsHeader({
@@ -39,6 +43,7 @@ export function ResultsHeader({
   onShare,
   shareState = "idle",
   here = false,
+  monitor,
 }: ResultsHeaderProps) {
   const start = toDate(checkin);
   const end = toDate(checkout);
@@ -62,63 +67,50 @@ export function ResultsHeader({
 
   return (
     <header style={{ color: "var(--ink)" }}>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3" style={{ minHeight: 32 }}>
         <button
           type="button"
           onClick={onNewQuery}
-          className="inline-flex items-center gap-1 cursor-pointer bg-transparent font-travis-mono uppercase"
-          style={{
-            border: "1px solid var(--hair-strong)",
-            borderRadius: 4,
-            color: "var(--ink-3)",
-            padding: "4px 10px 4px 8px",
-            fontSize: 10,
-            letterSpacing: "0.1em",
-          }}
+          className="inline-flex items-center gap-1 cursor-pointer bg-transparent border-0 p-0 font-travis shrink-0"
+          style={{ color: "var(--ink-2)", fontSize: 14 }}
         >
-          <ChevronLeftIcon width={11} height={11} />
-          New query
+          <ChevronLeftIcon width={16} height={16} />
+          New search
         </button>
         {entryBadge && (
           <span
-            className="font-travis-mono uppercase inline-flex items-center gap-2"
-            style={{
-              fontSize: 9,
-              letterSpacing: "0.16em",
-              color: entryBadge.ok ? "var(--signal-ok)" : "var(--signal-warn)",
-            }}
+            className="font-travis inline-flex items-center gap-1.5 min-w-0"
+            style={{ fontSize: 12.5, color: entryBadge.ok ? "var(--signal-ok)" : "var(--signal-warn)" }}
           >
             <span
               aria-hidden
               style={{
                 display: "inline-block",
+                flex: "none",
                 width: 6,
                 height: 6,
+                borderRadius: 999,
                 background: entryBadge.ok ? "var(--signal-ok)" : "var(--signal-warn)",
               }}
             />
-            {entryBadge.text}
+            <span className="truncate">{entryBadge.text}</span>
           </span>
         )}
-        {onShare && (
-          <button
-            type="button"
-            onClick={onShare}
-            disabled={shareState === "busy"}
-            className="ml-auto inline-flex items-center cursor-pointer bg-transparent font-travis-mono uppercase"
-            style={{
-              border: "1px solid var(--hair-strong)",
-              borderRadius: 4,
-              color: "var(--ink-3)",
-              padding: "4px 10px",
-              fontSize: 10,
-              letterSpacing: "0.1em",
-              opacity: shareState === "busy" ? 0.5 : 1,
-            }}
-          >
-            {shareState === "copied" ? "Link copied" : "Share"}
-          </button>
-        )}
+        <span className="ml-auto inline-flex items-center gap-3 shrink-0">
+          {monitor && <MonitorSwitch monitor={monitor} />}
+          {onShare && (
+            <button
+              type="button"
+              onClick={onShare}
+              disabled={shareState === "busy"}
+              aria-label={shareState === "copied" ? "Link copied" : "Share"}
+              className="inline-flex items-center gap-1 cursor-pointer bg-transparent border-0 p-1 font-travis"
+              style={{ color: "var(--ink-2)", fontSize: 12.5, opacity: shareState === "busy" ? 0.5 : 1 }}
+            >
+              {shareState === "copied" ? "Copied" : <Share width={18} height={18} strokeWidth={1.5} aria-hidden />}
+            </button>
+          )}
+        </span>
       </div>
 
       <h1
@@ -128,7 +120,7 @@ export function ResultsHeader({
           fontSize: cityFont,
           letterSpacing: "-0.035em",
           lineHeight: 0.9,
-          margin: "16px 0 8px",
+          margin: "var(--rs-title-gap, 16px) 0 8px",
           color: "rgba(255,255,255,0.92)",
         }}
       >
@@ -141,6 +133,11 @@ export function ResultsHeader({
       >
         {line}
       </div>
+      {monitor?.on && !monitor.connected && (
+        <div className="mt-1.5">
+          <FinishSetupLine monitor={monitor} />
+        </div>
+      )}
     </header>
   );
 }

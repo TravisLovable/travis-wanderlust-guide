@@ -3,7 +3,6 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useMonitoredTrips, type MonitoredTrip } from "@/hooks/useMonitoredTrips";
 import { useTexting } from "@/hooks/useTexting";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ChevronDownIcon } from "./IconSet";
 import { MonitorToggle } from "./MonitorToggle";
 
 type MonitoringListProps = {
@@ -41,7 +40,7 @@ const MOCK_ROWS: RowVM[] = [
     key: "lisbon",
     flag: "🇵🇹",
     title: "Lisbon, Portugal",
-    meta: "May 7 → May 21",
+    meta: "May 7–21",
     statusKind: "cleared",
     statusLabel: "Clear to enter · 14 days",
   },
@@ -49,7 +48,7 @@ const MOCK_ROWS: RowVM[] = [
     key: "tokyo",
     flag: "🇯🇵",
     title: "Tokyo, Japan",
-    meta: "Jun 15 → Jun 24",
+    meta: "Jun 15–24",
     statusKind: "cleared",
     statusLabel: "Visa-free · 9 days",
   },
@@ -57,7 +56,7 @@ const MOCK_ROWS: RowVM[] = [
     key: "mexico-city",
     flag: "🇲🇽",
     title: "Mexico City, Mexico",
-    meta: "Aug 3 → Aug 10",
+    meta: "Aug 3–10",
     statusKind: "note",
     statusLabel: "Tourist card · 7 days",
   },
@@ -74,7 +73,6 @@ const MOCK_ROWS: RowVM[] = [
 export function MonitoringList({ onPick }: MonitoringListProps) {
   const { isAuthenticated, loading: authLoading, openAuthModal } = useAuth();
   const { rows, loading, error, setStatus, remove } = useMonitoredTrips();
-  const [collapsed, setCollapsed] = React.useState(false);
   const { connected, link, openMessages, finishSetup } = useTexting();
   const sectionRef = React.useRef<HTMLElement>(null);
 
@@ -82,7 +80,6 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
   React.useEffect(() => {
     const go = () => {
       if (window.location.hash !== "#monitoring") return;
-      setCollapsed(false);
       sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     };
     go();
@@ -108,46 +105,29 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
     <section
       id="monitoring"
       ref={sectionRef}
-      className="mt-16 md:mt-24 pt-7 border-t border-travis-hair scroll-mt-20"
+      className="mt-7 md:mt-24 pt-5 md:pt-7 border-t border-travis-hair scroll-mt-20"
       style={{ borderColor: "var(--hair)" }}
     >
-      <div className="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-8 md:gap-12">
+      <div className="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-2 md:gap-12">
         <div>
-          <button
-            type="button"
-            onClick={() => setCollapsed((c) => !c)}
-            className="flex items-center gap-1.5 bg-transparent border-0 cursor-pointer font-travis-mono uppercase p-0"
-            style={{ fontSize: 9, letterSpacing: "0.16em" }}
+          <h2
+            className="font-travis-mono uppercase m-0 flex items-center gap-1.5"
+            style={{ fontSize: 10, letterSpacing: "0.16em", fontWeight: 400, color: "var(--ink-3)" }}
           >
-            <span style={{ color: "rgba(255,255,255,0.32)" }}>Monitoring</span>
-            <span style={{ color: "var(--ink-4)" }}>·</span>
-            <span style={{ color: "var(--ink-3)" }}>{count}</span>
-            <span style={{ color: "var(--ink-4)" }}>·</span>
-            <span style={{ color: "var(--ink-3)" }}>{collapsed ? "Show" : "Hide"}</span>
-            <ChevronDownIcon
-              width={9}
-              height={9}
-              style={{
-                color: "var(--ink-3)",
-                transform: collapsed ? "none" : "rotate(180deg)",
-              }}
-            />
-          </button>
-          <p
-            className="font-travis mt-3"
-            style={{
-              fontSize: 12,
-              color: "var(--ink-3)",
-              lineHeight: 1.5,
-              maxWidth: 200,
-            }}
-          >
-            Travis will flag changes before they affect your trip.
-          </p>
+            Monitoring{count > 0 && <span>· {count}</span>}
+          </h2>
+          {/* Explains the list until the first trip is monitored. */}
+          {!busy && (!isAuthenticated || realRows.length === 0) && (
+            <p
+              className="font-travis mt-2"
+              style={{ fontSize: 12.5, color: "var(--ink-3)", lineHeight: 1.5, maxWidth: 260 }}
+            >
+              Travis will flag changes before they affect your trip.
+            </p>
+          )}
         </div>
 
-        {!collapsed && (
-          <div>
+        <div>
             {busy ? (
               <StateRow label="Loading…" />
             ) : !isAuthenticated ? (
@@ -183,8 +163,7 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
                 ))}
               </div>
             )}
-          </div>
-        )}
+        </div>
       </div>
     </section>
   );
@@ -230,8 +209,8 @@ function Row({ row }: { row: RowVM }) {
         style={{ paddingLeft: 28 }}
       >
         <span
-          className="font-travis-mono shrink-0"
-          style={{ fontSize: 11, letterSpacing: "0.04em", color: "var(--ink-3)" }}
+          className="font-travis shrink-0"
+          style={{ fontSize: 12.5, color: "var(--ink-3)" }}
         >
           {row.meta}
         </span>
@@ -281,19 +260,18 @@ function EmptyState({
         <button
           type="button"
           onClick={cta.onClick}
-          className="cursor-pointer border border-travis-hair-strong bg-transparent font-travis-mono uppercase"
+          className="cursor-pointer border border-travis-hair-strong bg-transparent font-travis"
           style={{
-            padding: "6px 12px",
-            fontSize: 10.5,
-            letterSpacing: "0.1em",
-            color: "var(--ink-2)",
+            padding: "7px 14px",
+            fontSize: 13.5,
+            color: "var(--ink)",
             borderRadius: 4,
           }}
         >
           {cta.label}
         </button>
       )}
-      {note && <span style={{ fontSize: 11.5, color: "var(--ink-4)", lineHeight: 1.45, maxWidth: 360 }}>{note}</span>}
+      {note && <span style={{ fontSize: 11.5, color: "var(--ink-3)", lineHeight: 1.45, maxWidth: 360 }}>{note}</span>}
     </div>
   );
 }
@@ -338,11 +316,11 @@ function TripRow({
             </span>
           </div>
           <div className="flex items-center gap-2 mt-1.5" style={{ paddingLeft: 28 }}>
-            <span className="font-travis-mono shrink-0" style={{ fontSize: 11, letterSpacing: "0.04em", color: "var(--ink-3)" }}>
+            <span className="font-travis shrink-0" style={{ fontSize: 12.5, color: "var(--ink-3)" }}>
               {tripDates(trip)}
             </span>
-            <span style={{ color: "var(--ink-4)", fontSize: 11 }}>·</span>
-            <span className="font-travis" style={{ fontSize: 11, color: on ? "var(--ink-2)" : "var(--ink-3)" }}>
+            <span style={{ color: "var(--ink-3)", fontSize: 12.5 }}>·</span>
+            <span className="font-travis" style={{ fontSize: 12.5, color: on ? "var(--ink-2)" : "var(--ink-3)" }}>
               {on ? "Monitoring" : "Paused"}
             </span>
           </div>
@@ -417,7 +395,9 @@ function tripDates(t: MonitoredTrip): string {
   if (t.open_start) return `Return · ${fmtDay(t.end_date)}`;
   if (t.open_end) return `From ${fmtDay(t.start_date)}`;
   if (t.start_date === t.end_date) return fmtDay(t.start_date);
-  return `${fmtDay(t.start_date)} → ${fmtDay(t.end_date)}`;
+  // "Jan 7–15"; across months "Jan 30–Feb 4".
+  const a = fmtDay(t.start_date), b = fmtDay(t.end_date);
+  return a.split(" ")[0] === b.split(" ")[0] ? `${a}–${b.split(" ")[1]}` : `${a}–${b}`;
 }
 
 /** "Lisbon, Portugal": the city plus the country from the address. */

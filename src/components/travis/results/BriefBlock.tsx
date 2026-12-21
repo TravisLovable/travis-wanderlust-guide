@@ -65,9 +65,9 @@ export function BriefBlock({ insights, loading, factsReady, facts, checkedAt, tr
     <>
       <section className="flex flex-col" style={{ gap: 8, color: "var(--ink)" }}>
         <div className="flex items-baseline justify-between" style={{ gap: 16 }}>
-          {kicker("AI brief", "var(--signal-ok)")}
+          {kicker("Brief", "var(--signal-ok)")}
           {checkedAt && (
-            <span className="font-travis-mono" style={{ fontSize: 10, letterSpacing: "0.06em", color: "var(--ink-4)" }}>
+            <span className="font-travis" style={{ fontSize: 12, color: "var(--ink-3)" }}>
               {agoLabel(checkedAt, now)}
             </span>
           )}

@@ -4,13 +4,17 @@ export function MonitorToggle({
   onChange,
   label,
   disabled,
+  size = "md",
 }: {
   on: boolean;
   onChange: (next: boolean) => void;
   /** Accessible name, e.g. "Monitor Lisbon". */
   label: string;
   disabled?: boolean;
+  /** "sm" for the results top bar. */
+  size?: "sm" | "md";
 }) {
+  const w = size === "sm" ? 32 : 40, h = size === "sm" ? 20 : 24, k = h - 6;
   return (
     <button
       type="button"
@@ -24,8 +28,8 @@ export function MonitorToggle({
       }}
       className="relative shrink-0 cursor-pointer border-0 p-0"
       style={{
-        width: 40,
-        height: 24,
+        width: w,
+        height: h,
         borderRadius: 999,
         background: on ? "var(--signal-ok)" : "var(--hair-strong)",
         transition: "background 0.15s ease",
@@ -37,9 +41,9 @@ export function MonitorToggle({
         style={{
           position: "absolute",
           top: 3,
-          left: on ? 19 : 3,
-          width: 18,
-          height: 18,
+          left: on ? w - k - 3 : 3,
+          width: k,
+          height: k,
           borderRadius: 999,
           background: "var(--bg)",
           transition: "left 0.15s ease",

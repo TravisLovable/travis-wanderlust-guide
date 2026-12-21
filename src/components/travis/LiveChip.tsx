@@ -19,8 +19,8 @@ export function LiveChip() {
       type="button"
       onClick={() => navigate("/#monitoring")}
       aria-label={`Live: monitoring ${rows.length} trip${rows.length === 1 ? "" : "s"}`}
-      className="inline-flex items-center gap-1.5 font-travis-mono uppercase bg-transparent border-0 cursor-pointer"
-      style={{ fontSize: 10, letterSpacing: "0.12em", color: "var(--ink-3)", padding: "6px 4px" }}
+      className="inline-flex items-center gap-1.5 font-travis bg-transparent border-0 cursor-pointer"
+      style={{ fontSize: 12.5, color: "var(--ink-2)", padding: "6px 4px" }}
     >
       <span
         aria-hidden

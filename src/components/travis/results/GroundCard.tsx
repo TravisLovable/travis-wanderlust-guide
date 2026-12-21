@@ -32,8 +32,8 @@ function Item({ item }: { item: GroundItem }) {
       }}
     >
       <div
-        className="font-travis-mono uppercase flex items-center"
-        style={{ gap: 8, fontSize: 10, letterSpacing: "0.12em", color: "var(--ink-3)" }}
+        className="font-travis flex items-center"
+        style={{ gap: 8, fontSize: 12.5, color: "var(--ink-3)" }}
       >
         {item.dot && (
           <span aria-hidden style={{ width: 7, height: 7, borderRadius: 999, background: "var(--signal-ok)", flex: "none" }} />

@@ -38,11 +38,13 @@ function ExitButton({ onClick }: { onClick: () => void }) {
   );
 }
 
+// Status, in plain words. Nothing shows until something on this step is saved.
 const saveLabel: Record<string, string> = {
-  idle: 'NOT SAVED',
-  saving: 'SAVING…',
-  saved: '✓ SAVED',
-  'local-only': 'LOCAL DRAFT',
+  idle: '',
+  saving: 'Saving…',
+  saved: '✓ Saved',
+  error: 'Not saved',
+  'local-only': 'Draft on this device',
 };
 
 export function OnboardingLayout({ children }: { children: React.ReactNode }) {
@@ -131,7 +133,7 @@ export function OnboardingLayout({ children }: { children: React.ReactNode }) {
             style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, letterSpacing: '0.1em', color: 'var(--ink-3)', marginBottom: 8 }}
           >
             <span>{stepIdx - FIRST_WIZARD_INDEX}/{LAST_WIZARD_INDEX - FIRST_WIZARD_INDEX} COMPLETE</span>
-            <span>{saveLabel[saveState]}</span>
+            <span className="font-travis" style={{ fontSize: 12, letterSpacing: 0, color: saveState === 'error' ? 'var(--signal-warn)' : 'var(--ink-3)' }}>{saveLabel[saveState]}</span>
           </div>
           <div style={{ height: 2, background: 'var(--hair)' }}>
             <div style={{ width: `${pct}%`, height: '100%', background: 'var(--signal-ok)', transition: 'width 0.3s' }} />
@@ -151,7 +153,7 @@ export function OnboardingLayout({ children }: { children: React.ReactNode }) {
               Step {String(displayStep(stepIdx)).padStart(2, '0')} · {step.label}
             </span>
             <div className="flex items-center" style={{ gap: 12 }}>
-              <span className="font-travis-mono" style={{ fontSize: 10, letterSpacing: '0.1em', color: 'var(--ink-4)' }}>
+              <span className="font-travis" style={{ fontSize: 12, color: saveState === 'error' ? 'var(--signal-warn)' : 'var(--ink-3)' }}>
                 {saveLabel[saveState]}
               </span>
               <ExitButton onClick={() => setConfirmExit(true)} />
