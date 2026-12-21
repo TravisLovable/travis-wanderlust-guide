@@ -184,12 +184,21 @@ function factCells(f: VerifiedTripFacts, unit: TempUnit, typical: Typical): Cell
         return undefined;
       }
     })();
-    const r = f.currency.perUSD;
+    const r = f.currency.perBase;
     const amount = r >= 100 ? Math.round(r).toLocaleString("en-US") : r >= 10 ? r.toFixed(1) : r.toFixed(2);
+    // One unit of the traveler's home currency: "$1", "€1", "£1" (else "CHF 1").
+    const one = (() => {
+      try {
+        const p = new Intl.NumberFormat("en-US", { style: "currency", currency: f.currency.base, currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 }).format(1);
+        return p.replace(/\u00a0/g, " ");
+      } catch {
+        return `${f.currency.base} 1`;
+      }
+    })();
     // "$1 = COP 3,506": the ISO code when the local symbol is also "$" (pesos, CAD, AUD…).
-    const a = sym && sym.includes("$") && f.currency.code !== "USD"
-      ? `$1 = ${f.currency.code} ${amount}`
-      : sym && sym !== f.currency.code ? `$1 = ${sym}${amount}` : `$1 = ${amount} ${f.currency.code}`;
+    const a = sym && sym.includes("$") && one.includes("$")
+      ? `${one} = ${f.currency.code} ${amount}`
+      : sym && sym !== f.currency.code ? `${one} = ${sym}${amount}` : `${one} = ${amount} ${f.currency.code}`;
     out.push({ k: "Currency", a, d: "", tone: "plain" });
   }
 

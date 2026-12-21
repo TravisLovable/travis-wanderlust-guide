@@ -1,4 +1,6 @@
 import * as React from "react";
+import { useHome } from "@/lib/home";
+import { getCurrencyFromCountryCode } from "@/utils/currencyMapping";
 import { SubcardFrame } from "./SubcardFrame";
 import { ArrowIcon } from "../IconSet";
 import { useCurrencyExchange } from "@/hooks/useCurrencyExchange";
@@ -26,8 +28,11 @@ const fmt = (n: number): string => {
 
 export function CurrencyCard({
   placeDetails,
-  baseCurrency = "USD",
+  baseCurrency: baseProp,
 }: CurrencyCardProps) {
+  // Home currency from the profile's home city; USD when unknown.
+  const { cc: homeCc } = useHome();
+  const baseCurrency = baseProp ?? (homeCc ? getCurrencyFromCountryCode(homeCc).code : "USD");
   const place = placeDetails
     ? {
         country_code: placeDetails.country_code,

@@ -238,13 +238,19 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
         .select()
         .maybeSingle();
       if (updateError) return { ok: false, error: updateError.message };
-      if (!updated) {
-        const { error: insertError } = await supabase
+      let saved = updated;
+      if (!saved) {
+        const { data: inserted, error: insertError } = await supabase
           .from('users')
-          .insert({ auth_id: authId, ...row });
+          .insert({ auth_id: authId, ...row })
+          .select()
+          .maybeSingle();
         if (insertError) return { ok: false, error: insertError.message };
+        saved = inserted;
       }
-      updateProfile({ ...(userProfile ?? {}), onboarding_completed: true });
+      // Use the row as saved (name, home city, passport…), so the avatar
+      // initials, menu name and brief are right without a restart.
+      updateProfile(saved ?? { ...(userProfile ?? {}), ...row });
     } else {
       // Dev-bypass / no real session: reflect completion in context only.
       updateProfile({ ...(userProfile ?? {}), onboarding_completed: true });

@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { buildBrief, THRESHOLD } from "../_shared/briefInsights.ts";
+import { buildBrief, greetingFor, THRESHOLD } from "../_shared/briefInsights.ts";
 import { phrase } from "../_shared/briefPhrasing.ts";
 import { adminClient } from "../_shared/sendblue.ts";
 
@@ -71,7 +71,8 @@ serve(async (req) => {
       );
     }
 
-    const firstName = user?.firstName ?? "Traveler";
+    // No name → "Evening." (never "Traveler"); older apps sent "Traveler".
+    const firstName = user?.firstName?.trim() && !/^traveler$/i.test(user.firstName.trim()) ? user.firstName.trim() : "";
     const originCity = user?.originCity ?? "New York";
     const originCountry = user?.originCountry ?? "United States";
     const startDate = dates?.start ?? "";
@@ -156,7 +157,7 @@ serve(async (req) => {
 
     const groundedPrompt = `
 CONTEXT:
-- User: ${firstName}
+- User: ${firstName || "(name unknown)"}
 - Origin: ${originCity}, ${originCountry}
 - Destination: ${destination.city}, ${destination.country ?? ""}
 - Dates: ${startDate} to ${endDate}
@@ -208,7 +209,7 @@ TASK:
 
 RESPONSE FORMAT (JSON only, no markdown, no code blocks):
 {
-  "greeting": "${timeOfDay}, ${firstName}.",
+  "greeting": "${greetingFor(timeOfDay, firstName)}",
   "summary": "string",
   "weather": "string or null",
   "localTime": "string or null",
@@ -228,7 +229,7 @@ RESPONSE FORMAT (JSON only, no markdown, no code blocks):
 
     const legacyPrompt = `
 CONTEXT:
-- User: ${firstName}
+- User: ${firstName || "(name unknown)"}
 - Origin: ${originCity}, ${originCountry}
 - Destination: ${destination.city}, ${destination.country ?? ""}
 - Dates: ${startDate} to ${endDate}
@@ -263,7 +264,7 @@ Example for Tokyo:
 
 RESPONSE FORMAT (JSON only, no markdown, no code blocks):
 {
-  "greeting": "${timeOfDay}, ${firstName}.",
+  "greeting": "${greetingFor(timeOfDay, firstName)}",
   "weather": "string or null",
   "localTime": "string or null",
   "waterSafety": "string or null",
@@ -347,7 +348,7 @@ RESPONSE FORMAT (JSON only, no markdown, no code blocks):
       }
       out.insiderAsides = [];
       // The greeting is fixed text; don't let the model vary it ("Hey, ...").
-      out.greeting = `${timeOfDay}, ${firstName}.`;
+      out.greeting = greetingFor(timeOfDay, firstName);
       // Brief = greeting + at most 2 sentences, ~200 characters. If the model ran
       // long, keep sentences from the start while they fit.
       if (typeof out.summary === "string") {
