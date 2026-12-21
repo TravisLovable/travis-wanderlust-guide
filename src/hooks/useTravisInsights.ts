@@ -73,7 +73,8 @@ export function useTravisInsights({
   const { userProfile } = useAuth();
   const profileReady = !!userProfile;
   const fullName = asString(userProfile?.full_name);
-  const firstName = fullName ? fullName.split(/\s+/)[0] : 'Traveler';
+  // Unknown name → '' and the greeting is just "Evening." (never "Traveler").
+  const firstName = fullName ? fullName.split(/\s+/)[0] : '';
   const originCity = asString(userProfile?.home_city) ?? '';
   const originCountry = asString(userProfile?.passport_country) ?? '';
   const passportExpires = asString(userProfile?.passport_expires) ?? null;

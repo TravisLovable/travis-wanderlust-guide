@@ -6,6 +6,8 @@ import { useVerifiedTripFacts } from '@/hooks/useVerifiedTripFacts';
 import { originChip, passportLabel } from '@/lib/origins';
 import { isHereNow, localToday } from '@/lib/hereNow';
 import { useTravelContext } from '@/contexts/TravelContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { HomeContext, homeCountryCode, useHomeTimeZone } from '@/lib/home';
 import { Topbar } from '@/components/travis/Topbar';
 import { ContextPicker } from '@/components/travis/ContextPicker';
 import { ResultsHeader } from '@/components/travis/results/ResultsHeader';
@@ -29,8 +31,15 @@ interface ResultsPageProps {
 
 const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   const { passport, origin, location, setPassport, setOrigin } = useTravelContext();
+  const { userProfile } = useAuth();
   // "I'm here now": dates include today, or the device is at the destination.
   const here = isHereNow(dates.checkin, dates.checkout, location, placeDetails);
+  const homeCity = (userProfile?.home_city as string | null | undefined) ?? null;
+  const homeTz = useHomeTimeZone(here ? null : homeCity).tz;
+  const home = React.useMemo(
+    () => ({ cc: here ? null : homeCountryCode(homeCity), tz: homeTz }),
+    [here, homeCity, homeTz],
+  );
   const today = localToday();
   const [contextOpen, setContextOpen] = useState(false);
   const [widgetKey, setWidgetKey] = useState(0);
@@ -58,6 +67,8 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
     checkin: dates.checkin,
     checkout: dates.checkout,
     passport,
+    homeCity,
+    here,
   });
 
   const { insights, loading: insightsLoading, error: insightsError } = useTravisInsights({
@@ -132,6 +143,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   };
 
   return (
+    <HomeContext.Provider value={home}>
     <InsightsProvider value={{ insights, loading: insightsLoading, error: insightsError }}>
       {/* One screen, no scrolling: every section's full card opens as an
           overlay from the icon row instead of living below the fold. */}
@@ -218,6 +230,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
 
       </div>
     </InsightsProvider>
+    </HomeContext.Provider>
   );
 };
 

@@ -29,7 +29,13 @@ type TierName = keyof typeof TIER;
 /** specific + non_obvious + actionable (each 0-3) must reach this. */
 export const THRESHOLD = 6;
 const MAX_CHARS = 200;
-export const FALLBACK = "Straightforward trip. Nothing unusual for your dates.";
+export const FALLBACK = "Straightforward trip. Nothing that should change your plans.";
+
+/** "Evening, Maya." — or just "Evening." when the name is unknown. Never "Traveler". */
+export function greetingFor(timeOfDay: string, firstName: string | null | undefined): string {
+  const name = firstName?.trim();
+  return name && !/^traveler$/i.test(name) ? `${timeOfDay}, ${name}.` : `${timeOfDay}.`;
+}
 
 export type Candidate = {
   source: "ground" | "events" | "holidays" | "entry" | "exit" | "passport" | "airport" | "money";
@@ -354,7 +360,7 @@ export async function buildBrief(db: Db, i: BriefInput) {
 
   all.sort((a, b) => b.total - a.total);
   if (i.here) for (const c of all) if (ARRIVAL_SOURCES.has(c.source)) (c.eligible = false, c.note = "here now: already arrived");
-  const greeting = `${i.timeOfDay}, ${i.firstName}.`;
+  const greeting = greetingFor(i.timeOfDay, i.firstName);
   const picked: Candidate[] = [];
   for (const c of all.filter((x) => x.eligible)) {
     if (picked.length === 2) break;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import { getCurrencyFromPlace } from '@/utils/currencyMapping';
+import { getCurrencyFromCountryCode, getCurrencyFromPlace } from '@/utils/currencyMapping';
+import { homeCountryCode, useHomeTimeZone } from '@/lib/home';
 import { cca2ToIso3 } from '@/utils/countryIso3';
 import { nagerCovers, nagerHolidaysProvider } from '@/services/events/providers/nagerHolidays';
 import { fetchCalendarificHolidays } from '@/services/events/providers/calendarificHolidays';
@@ -62,12 +63,14 @@ export type VerifiedTripFacts = {
   time:
     | {
         destinationTimeZone: string;
+        /** vs the traveler's home city (or where the phone is, when unknown or "here now"). */
         hoursVsTravelerNow: number;
         sunrise: string | null;
         sunset: string | null;
       }
     | null;
-  currency: { code: string; name: string; perUSD: number; source: 'ExchangeRate-API' } | null;
+  /** Destination currency vs the traveler's home currency (`base`). perUSD only when home is USD. */
+  currency: { code: string; name: string; base: string; perBase: number; perUSD?: number; source: 'ExchangeRate-API' } | null;
   holidaysDuringTrip: { date: string; name: string }[] | null;
   water: { safelyManagedPct: number; year: number; source: string } | null;
   /** Short clauses for items that affect the trip dates (null = source unavailable).
@@ -138,9 +141,15 @@ type Args = {
   checkin: string;
   checkout: string;
   passport: string;
+  /** Profile home city: the comparison point for time, plugs and currency. */
+  homeCity?: string | null;
+  /** Traveler is at the destination now: compare against where the phone is. */
+  here?: boolean;
 };
 
-export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Args) {
+export function useVerifiedTripFacts({ place, checkin, checkout, passport, homeCity, here = false }: Args) {
+  const homeCC = here ? null : homeCountryCode(homeCity);
+  const home = useHomeTimeZone(here ? null : homeCity);
   const [facts, setFacts] = useState<VerifiedTripFacts | null>(null);
   const [ready, setReady] = useState(false);
   const [ground, setGround] = useState<OnTheGround | null>(null);
@@ -152,6 +161,8 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Arg
 
   useEffect(() => {
     if (!place) return;
+    // Wait for the home time zone (usually cached) so the first facts are right.
+    if (!home.settled) return;
     let cancelled = false;
     setReady(false);
     setGround(null);
@@ -183,7 +194,7 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Arg
                   : null,
             )
           : Promise.resolve(null),
-        settle(fetchUsdRate(getCurrencyFromPlace(place))),
+        settle(fetchRate(homeCC ? getCurrencyFromCountryCode(homeCC).code : 'USD', getCurrencyFromPlace(place))),
         cc
           ? watchedSince(lat, lng, checkin, checkout).then((since) =>
               settle(
@@ -247,7 +258,8 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Arg
       const a = astroRes?.error ? null : astroRes?.data;
       const destTz: string | undefined = a?.timezone;
       const destOff = destTz ? tzOffsetMinutes(destTz) : null;
-      const homeOff = -new Date().getTimezoneOffset();
+      // Home city's clock when known; else (or "here now") the phone's.
+      const homeOff = (home.tz ? tzOffsetMinutes(home.tz) : null) ?? -new Date().getTimezoneOffset();
       const time =
         destTz && destOff != null
           ? {
@@ -272,9 +284,10 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Arg
         : null;
 
       const p = cc ? POWER[cc] : undefined;
-      const home = passport === 'United States' || passport === 'US' || !passport ? POWER.US : null;
+      // Home plugs from the home city's country; else assume US for US passports.
+      const homePower = homeCC ? POWER[homeCC] : passport === 'United States' || passport === 'US' || !passport ? POWER.US : undefined;
       const power = p
-        ? { plugTypes: p.plugTypes, voltage: p.voltage, homePlugTypes: home?.plugTypes ?? null, homeVoltage: home?.voltage ?? null }
+        ? { plugTypes: p.plugTypes, voltage: p.voltage, homePlugTypes: homePower?.plugTypes ?? null, homeVoltage: homePower?.voltage ?? null }
         : null;
 
       setFacts({
@@ -296,19 +309,23 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport }: Arg
     };
     // place identity is captured by its coordinates + country.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cc, lat, lng, destination, checkin, checkout, passport]);
+  }, [cc, lat, lng, destination, checkin, checkout, passport, homeCC, home.tz, home.settled]);
 
   return { facts, ready, ground };
 }
 
-async function fetchUsdRate(cur: { code: string; name: string }): Promise<VerifiedTripFacts['currency']> {
+async function fetchRate(base: string, cur: { code: string; name: string }): Promise<VerifiedTripFacts['currency']> {
   const key = import.meta.env.VITE_EXCHANGERATE_KEY;
-  if (!key || !cur?.code || cur.code === 'USD') return null;
-  const res = await fetch(`https://v6.exchangerate-api.com/v6/${key}/pair/USD/${cur.code}`, {
+  if (!key || !cur?.code || cur.code === base) return null;
+  const res = await fetch(`https://v6.exchangerate-api.com/v6/${key}/pair/${base}/${cur.code}`, {
     signal: AbortSignal.timeout(8000),
   });
   if (!res.ok) return null;
   const j = await res.json();
   if (j?.result !== 'success' || typeof j.conversion_rate !== 'number') return null;
-  return { code: cur.code, name: cur.name, perUSD: j.conversion_rate, source: 'ExchangeRate-API' };
+  return {
+    code: cur.code, name: cur.name, base, perBase: j.conversion_rate,
+    ...(base === 'USD' ? { perUSD: j.conversion_rate } : {}),
+    source: 'ExchangeRate-API',
+  };
 }

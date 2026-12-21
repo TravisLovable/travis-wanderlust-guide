@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useHome } from "@/lib/home";
 import { supabase } from "@/integrations/supabase/client";
 import { MustKnowCard } from "./MustKnowCard";
 import type { SelectedPlace } from "@/types/place";
@@ -74,7 +75,10 @@ export function TimeCard({ placeDetails, isLast }: TimeCardProps) {
     return () => window.clearInterval(id);
   }, []);
   const destOff = tz ? tzOffsetMinutes(tz, now) : null;
-  const diff = destOff == null ? null : formatDiff(destOff - -now.getTimezoneOffset());
+  // vs the home city's clock when known; else (or "here now") the phone's.
+  const { tz: homeTz } = useHome();
+  const homeOff = (homeTz ? tzOffsetMinutes(homeTz, now) : null) ?? -now.getTimezoneOffset();
+  const diff = destOff == null ? null : formatDiff(destOff - homeOff);
   const localNow = tz ? formatLocal(now, tz) : null;
   const utcOffset = astro?.timezone ? deriveUTCOffset(astro.timezone) : null;
 
