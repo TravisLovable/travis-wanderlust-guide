@@ -1,6 +1,11 @@
 import type { VerifiedTripFacts } from "@/hooks/useVerifiedTripFacts";
 import { entryVerdict } from "@/lib/entryVerdict";
 import { useTempUnit, type TempUnit } from "@/lib/tempUnit";
+import { startsBeyondForecast, useTypicalWeather, type TypicalDay } from "@/lib/climate";
+
+/** Where and when, for the past-year averages on trips beyond the forecast. */
+export type GridTrip = { lat?: number; lng?: number; checkin: string; checkout: string };
+type Typical = { days: TypicalDay[] | "none" | null; label: string } | null;
 
 const SKELETON_LINE = (
   <span
@@ -15,11 +20,16 @@ const SKELETON_LINE = (
  * straight from verified facts, no AI wording. Temperatures use the
  * traveler's home unit (°F for US homes).
  */
-export function SummaryGrid({ facts }: { facts: VerifiedTripFacts | null }) {
+export function SummaryGrid({ facts, trip }: { facts: VerifiedTripFacts | null; trip?: GridTrip }) {
   const unit = useTempUnit();
+  const days = useTypicalWeather(trip?.lat, trip?.lng, trip?.checkin ?? "", trip?.checkout ?? "");
+  const typical: Typical =
+    trip?.checkin && startsBeyondForecast(trip.checkin)
+      ? { days, label: `Typical for ${shortRange(trip.checkin, trip.checkout || trip.checkin)}` }
+      : null;
   const cells: Cell[] = !facts
     ? ["Entry", "Weather", "Currency", "Time"].map((k) => ({ k, a: "", d: "", tone: "plain" }))
-    : fillGrid(facts, unit);
+    : fillGrid(facts, unit, typical);
 
   return (
     <div
@@ -44,7 +54,7 @@ export function SummaryGrid({ facts }: { facts: VerifiedTripFacts | null }) {
           >
             {c.k}
           </div>
-          {!facts ? (
+          {!facts || !c.a ? (
             SKELETON_LINE
           ) : (
             <>
@@ -92,8 +102,8 @@ const shortDate = (iso: string) =>
  * the next most relevant ones in place of any that have nothing to show
  * (e.g. Time with no difference, Weather with no forecast days left).
  */
-export function fillGrid(f: VerifiedTripFacts, unit: TempUnit): Cell[] {
-  const out = factCells(f, unit);
+export function fillGrid(f: VerifiedTripFacts, unit: TempUnit, typical: Typical = null): Cell[] {
+  const out = factCells(f, unit, typical);
   for (const c of fillerCells(f, unit)) {
     if (out.length >= 4) break;
     if (!out.some((x) => x.k === c.k)) out.push(c);
@@ -125,13 +135,25 @@ function fillerCells(f: VerifiedTripFacts, unit: TempUnit): Cell[] {
 }
 
 /** Verified facts → at most ~7 one-glance cells, most decision-relevant first. */
-function factCells(f: VerifiedTripFacts, unit: TempUnit): Cell[] {
+function factCells(f: VerifiedTripFacts, unit: TempUnit, typical: Typical): Cell[] {
   const out: Cell[] = [];
 
   const v = entryVerdict(f.entry);
   out.push({ k: "Entry", a: v.headline, d: v.sub, tone: v.actionNeeded ? "warn" : "ok" });
 
-  if (f.weather) {
+  if (typical) {
+    // Beyond the forecast: past-year averages for the trip dates (skeleton while loading).
+    if (Array.isArray(typical.days)) {
+      const t = (c: number) => Math.round(unit === "F" ? (c * 9) / 5 + 32 : c);
+      const real = typical.days.filter((d) => d.years > 0);
+      const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+      const hi = t(avg(real.map((d) => d.high)));
+      const lo = t(avg(real.map((d) => d.low)));
+      out.push({ k: "Weather", a: `Avg ${hi}° / ${lo}°`.replace(/-/g, "−"), d: typical.label, tone: "plain" });
+    } else if (typical.days === null) {
+      out.push({ k: "Weather", a: "", d: "", tone: "plain" });
+    }
+  } else if (f.weather) {
     const days = f.weather.tripDaysInForecast;
     if (days.length) {
       const F = unit === "F";
@@ -204,4 +226,13 @@ function factCells(f: VerifiedTripFacts, unit: TempUnit): Cell[] {
   }
 
   return out;
+}
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "Jan 7–15", "Jan 30–Feb 4". */
+function shortRange(a: string, b: string): string {
+  const [, am, ad] = a.split("-").map(Number);
+  const [, bm, bd] = b.split("-").map(Number);
+  if (a === b) return `${MON[am - 1]} ${ad}`;
+  return am === bm ? `${MON[am - 1]} ${ad}–${bd}` : `${MON[am - 1]} ${ad}–${MON[bm - 1]} ${bd}`;
 }

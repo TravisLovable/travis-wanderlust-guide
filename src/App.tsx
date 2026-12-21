@@ -18,7 +18,7 @@ const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Toaster />
-      <Sonner />
+      <Sonner theme="dark" position="bottom-center" toastOptions={{ style: { background: "var(--bg-raised)", color: "var(--ink)", border: "1px solid var(--hair-strong)", fontFamily: "var(--sans)" }, actionButtonStyle: { background: "transparent", color: "var(--ink)", textDecoration: "underline", textUnderlineOffset: 3 } }} />
 
       <BrowserRouter>
         <AuthProvider>

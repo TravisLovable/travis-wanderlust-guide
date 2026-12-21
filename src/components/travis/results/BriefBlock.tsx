@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { TravisInsights } from "@/types/insights";
 import type { VerifiedTripFacts } from "@/hooks/useVerifiedTripFacts";
-import { SummaryGrid } from "./SummaryGrid";
+import { SummaryGrid, type GridTrip } from "./SummaryGrid";
 import { useAuth } from "@/contexts/AuthContext";
 
 type BriefBlockProps = {
@@ -12,6 +12,8 @@ type BriefBlockProps = {
   facts: VerifiedTripFacts | null;
   /** When the verified facts were fetched. */
   checkedAt: number | null;
+  /** Place and dates, for the Weather tile's past-year averages. */
+  trip?: GridTrip;
 };
 
 const SKELETON_LINE = (
@@ -42,7 +44,7 @@ function agoLabel(at: number, now: number): string {
  * The paragraph is the only AI-written text on the page (travis-insights,
  * grounded on verified facts). The grid below it is NOT AI.
  */
-export function BriefBlock({ insights, loading, factsReady, facts, checkedAt }: BriefBlockProps) {
+export function BriefBlock({ insights, loading, factsReady, facts, checkedAt, trip }: BriefBlockProps) {
   const { isAuthenticated, loading: authLoading, openAuthModal } = useAuth();
   const text = [insights?.greeting?.trim(), insights?.summary?.trim()].filter(Boolean).join(" ");
   const busy = loading || !factsReady || authLoading;
@@ -104,7 +106,7 @@ export function BriefBlock({ insights, loading, factsReady, facts, checkedAt }: 
         )}
       </section>
 
-      <SummaryGrid facts={facts} />
+      <SummaryGrid facts={facts} trip={trip} />
     </>
   );
 }
