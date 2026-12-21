@@ -71,7 +71,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
     here,
   });
 
-  const { insights, loading: insightsLoading, error: insightsError } = useTravisInsights({
+  const { insights, loading: insightsLoading, error: insightsError, checkedAt: briefCheckedAt } = useTravisInsights({
     destination: {
       city: destinationName,
       country: countryName || '',
@@ -89,11 +89,13 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
     here,
   });
 
-  // When the verified facts arrived ("Checked X min ago").
-  const [checkedAt, setCheckedAt] = useState<number | null>(null);
+  // "Checked X ago": when the brief on screen was written (a saved one shows
+  // its own time until the fresh one lands), else when the facts arrived.
+  const [factsAt, setFactsAt] = useState<number | null>(null);
   useEffect(() => {
-    setCheckedAt(factsReady ? Date.now() : null);
+    setFactsAt(factsReady ? Date.now() : null);
   }, [factsReady, dates.checkin, dates.checkout, placeDetails?.latitude, placeDetails?.longitude]);
+  const checkedAt = briefCheckedAt ?? factsAt;
 
   // CDC: is a yellow fever vaccine required to enter from the US?
   const [yellowFever, setYellowFever] = useState(false);

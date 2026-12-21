@@ -76,6 +76,8 @@ export async function saveTrip(
     source: "web" | "sms";
     briefText?: string | null;
     ctx: ToolContext;
+    /** Runs before the snapshot (in the background), e.g. filling ctx.homeTimeZone. */
+    beforeSnapshot?: () => Promise<unknown>;
     /** Texted flights: only the flight home (open_start) or only the outbound (open_end) is known. */
     open?: "start" | "end" | null;
   },
@@ -116,7 +118,8 @@ export async function saveTrip(
   if (error || !data) return { error: error?.message ?? "insert failed" };
   const trip = data as TripRow;
 
-  const snapshot = tripSnapshot(a.ctx, a.place, a.start, a.end)
+  const snapshot = (a.beforeSnapshot ? a.beforeSnapshot().catch(() => {}) : Promise.resolve())
+    .then(() => tripSnapshot(a.ctx, a.place, a.start, a.end))
     .then(async (snap) => {
       const { error: e } = await db.from("trips")
         .update({ snapshot: snap, snapshot_at: new Date().toISOString(), updated_at: new Date().toISOString() })
