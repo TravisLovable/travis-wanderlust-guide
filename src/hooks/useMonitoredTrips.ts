@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { toast } from "sonner";
 
 /** A monitored trip, started on the results page or by texting Travis a flight. */
 export type MonitoredTrip = {
@@ -80,12 +81,29 @@ export function useMonitoredTrips() {
     return ok;
   }, [fetchRows]);
 
-  /** Take the trip off the list (kept on record as removed). */
-  const remove = useCallback(async (id: string) => {
-    setRows((rs) => rs.filter((r) => r.id !== id));
-    const ok = await updateTrip(id, "removed");
-    if (!ok) fetchRows();
-    return ok;
+  /**
+   * Take the trip off the list right away (kept on record as removed), with
+   * "Lisbon removed · Undo" for 5 seconds. Undo puts it back as it was.
+   */
+  const remove = useCallback(async (trip: MonitoredTrip) => {
+    setRows((rs) => rs.filter((r) => r.id !== trip.id));
+    const ok = await updateTrip(trip.id, "removed");
+    if (!ok) {
+      fetchRows();
+      toast("Couldn't remove that trip. Try again.", { duration: 4000 });
+      return false;
+    }
+    toast(`${trip.destination_name} removed`, {
+      duration: 5000,
+      action: {
+        label: "Undo",
+        onClick: async () => {
+          setRows((rs) => (rs.some((r) => r.id === trip.id) ? rs : [...rs, trip].sort(bySoonest)));
+          if (!(await updateTrip(trip.id, trip.status))) fetchRows();
+        },
+      },
+    });
+    return true;
   }, [fetchRows]);
 
   return { rows, loading, error, refetch: fetchRows, setStatus, remove };
@@ -99,3 +117,5 @@ export async function updateTrip(id: string, status: "watching" | "paused" | "re
     .eq("id", id);
   return !error;
 }
+
+const bySoonest = (a: MonitoredTrip, b: MonitoredTrip) => a.start_date.localeCompare(b.start_date);

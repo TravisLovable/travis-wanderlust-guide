@@ -3,13 +3,9 @@ import { Droplets } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useTempUnit, type TempUnit } from "@/lib/tempUnit";
 import { SunBar } from "./SunBar";
-
-/** Trips starting within this many days get the live forecast; later ones get past-year averages. */
-const FORECAST_HORIZON_DAYS = 7;
-const YEARS = 3;
+import { FORECAST_HORIZON_DAYS, daysBetween, pastYears, todayLocal, tripDates, utc, type TypicalDay } from "@/lib/climate";
 
 type ForecastDay = { date: string; high: number; low: number; condition: string; icon?: string };
-type TypicalDay = { date: string; high: number; low: number; wetYears: number; years: number };
 type Tile =
   | { kind: "forecast"; date: string; high: number; low: number; condition: string; icon?: string; trip: boolean }
   | { kind: "typical"; date: string; high: number; low: number; wetYears: number; years: number; trip: true };
@@ -22,70 +18,10 @@ const SNOW = /snow|sleet|blizzard|ice pellets/i;
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DOW_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const utc = (d: string) => new Date(`${d}T00:00:00Z`);
-const addDays = (d: string, n: number) => {
-  const x = utc(d);
-  x.setUTCDate(x.getUTCDate() + n);
-  return x.toISOString().slice(0, 10);
-};
-const daysBetween = (a: string, b: string) => Math.round((utc(b).getTime() - utc(a).getTime()) / 86_400_000);
 const md = (d: string) => `${MON[utc(d).getUTCMonth()]} ${utc(d).getUTCDate()}`;
 const range = (a: string, b: string) =>
   a === b ? md(a) : utc(a).getUTCMonth() === utc(b).getUTCMonth() ? `${md(a)}–${utc(b).getUTCDate()}` : `${md(a)}–${md(b)}`;
 const toUnit = (c: number, u: TempUnit) => Math.round(u === "F" ? (c * 9) / 5 + 32 : c);
-const todayLocal = () => new Date().toLocaleDateString("en-CA");
-
-function tripDates(start: string, end: string): string[] {
-  const out: string[] = [];
-  for (let d = start; d <= end && out.length < 60; d = addDays(d, 1)) out.push(d);
-  return out;
-}
-
-/** Per-date averages for the trip dates over the last few complete years (Open-Meteo archive). */
-async function pastYears(lat: number, lng: number, dates: string[]): Promise<TypicalDay[] | null> {
-  if (!dates.length) return [];
-  const start = dates[0];
-  const end = dates[dates.length - 1];
-  const span = Number(end.slice(0, 4)) - Number(start.slice(0, 4));
-  const cutoff = addDays(todayLocal(), -6); // the archive lags ~5 days
-  const years: number[] = [];
-  for (let y = Number(start.slice(0, 4)) - 1; years.length < YEARS && y > Number(start.slice(0, 4)) - 8; y--) {
-    if (`${y + span}${end.slice(4)}` <= cutoff) years.push(y);
-  }
-  const runs = await Promise.all(
-    years.map(async (y) => {
-      try {
-        const r = await fetch(
-          `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lng}` +
-            `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto` +
-            `&start_date=${y}${start.slice(4)}&end_date=${y + span}${end.slice(4)}`,
-          { signal: AbortSignal.timeout(10000) },
-        );
-        const d = (await r.json())?.daily;
-        return d?.time?.length ? (d as { time: string[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_sum: number[] }) : null;
-      } catch {
-        return null;
-      }
-    }),
-  );
-  const ok = runs.filter((r): r is NonNullable<typeof r> => !!r);
-  if (!ok.length) return null;
-  return dates.map((date) => {
-    const mmdd = date.slice(5);
-    const rows = ok
-      .map((r) => r.time.indexOf(r.time.find((t) => t.slice(5) === mmdd) ?? ""))
-      .map((i, k) => (i >= 0 ? { hi: ok[k].temperature_2m_max[i], lo: ok[k].temperature_2m_min[i], p: ok[k].precipitation_sum[i] } : null))
-      .filter((x): x is { hi: number; lo: number; p: number } => !!x && x.hi != null && x.lo != null);
-    const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
-    return {
-      date,
-      high: avg(rows.map((r) => r.hi)),
-      low: avg(rows.map((r) => r.lo)),
-      wetYears: rows.filter((r) => (r.p ?? 0) >= 1).length,
-      years: rows.length,
-    };
-  });
-}
 
 /** "Dry for your first 4 days, light rain possible Sunday." */
 function forecastSummary(days: ForecastDay[], o: { started: boolean; more: boolean }): string {

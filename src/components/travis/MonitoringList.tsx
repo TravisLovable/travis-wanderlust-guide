@@ -177,7 +177,7 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
                     connected={connected}
                     onPick={() => onPick(trip)}
                     onToggle={(on) => toggle(trip, on)}
-                    onRemove={() => remove(trip.id)}
+                    onRemove={() => remove(trip)}
                     onFinishSetup={finishSetup}
                   />
                 ))}
@@ -359,7 +359,7 @@ function TripRow({
               ⋯
             </button>
           </PopoverTrigger>
-          <PopoverContent side="bottom" align="end" className="w-auto p-1 bg-travis-bg-raised border-travis-hair-strong">
+          <PopoverContent side="top" align="end" sideOffset={4} avoidCollisions={false} className="w-auto p-1 bg-travis-bg-raised border-travis-hair-strong">
             <button
               type="button"
               onClick={() => {

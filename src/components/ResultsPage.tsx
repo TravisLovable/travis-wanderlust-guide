@@ -188,6 +188,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             factsReady={factsReady}
             facts={factsReady ? facts : null}
             checkedAt={checkedAt}
+            trip={{ lat: placeDetails?.latitude, lng: placeDetails?.longitude, checkin: dates.checkin, checkout: dates.checkout }}
           />
 
           <WatchTripBar
