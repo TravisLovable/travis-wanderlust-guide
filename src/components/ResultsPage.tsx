@@ -102,13 +102,15 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   const handleShare = async () => {
     if (!briefText) return;
     setShareState('busy');
+    // The sender's greeting ("Evening, Travis.") isn't for the recipient.
+    const sharedText = insights?.summary?.trim() || briefText;
     const r = await shareBrief({
       destination_name: destinationName,
       country_name: countryName,
       country_code: countryCode,
       start_date: dates.checkin,
       end_date: dates.checkout,
-      brief_text: briefText,
+      brief_text: sharedText,
       passport_label: passportShort ? `${passportShort} passport` : null,
       checked_at: checkedAt ? new Date(checkedAt).toISOString() : null,
     });

@@ -16,6 +16,9 @@ type Shared = {
 const FN_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/share-brief`;
 const ANON = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
 
+/** Links made before the fix carry the sender's greeting as the first paragraph. */
+const GREETING = /^(good\s+)?(morning|afternoon|evening|hi|hello|hey)\b[^.!?\n]{0,40}[.!]$/i;
+
 const d = (iso: string) => new Date(iso.length === 10 ? iso + "T00:00:00" : iso);
 
 /** Read-only snapshot of a brief someone shared. No sign-in needed. */
@@ -53,15 +56,15 @@ export default function SharedBrief() {
         {data && (
           <>
             <header>
-              <h1 className="font-travis-display uppercase" style={{ fontWeight: 500, fontSize: "clamp(40px, 11vw, 72px)", letterSpacing: "-0.035em", lineHeight: 0.9, margin: "0 0 8px", color: "rgba(255,255,255,0.92)" }}>
-                {data.destination_name.toUpperCase()}
+              <h1 className="font-travis" style={{ fontWeight: 500, fontSize: "clamp(28px, 8vw, 44px)", letterSpacing: "-0.02em", lineHeight: 1.1, margin: "0 0 6px", color: "rgba(255,255,255,0.92)" }}>
+                {[data.destination_name, range].filter(Boolean).join(" · ")}
               </h1>
-              <div className="font-travis" style={{ fontSize: 15, color: "rgba(255,255,255,0.55)" }}>
-                {[data.country_name, range].filter(Boolean).join(" · ")}
-              </div>
+              {data.country_name && data.country_name !== data.destination_name && (
+                <div className="font-travis" style={{ fontSize: 15, color: "rgba(255,255,255,0.55)" }}>{data.country_name}</div>
+              )}
             </header>
             <section>
-              {data.brief_text.split(/\n\n+/).map((para, i) => (
+              {data.brief_text.split(/\n\n+/).filter((p, i) => !(i === 0 && GREETING.test(p.trim()))).map((para, i) => (
                 <p key={i} className="font-travis" style={{ fontSize: 17, lineHeight: 1.45, color: "rgba(255,255,255,0.86)", margin: "0 0 12px" }}>
                   {para}
                 </p>

@@ -22,7 +22,9 @@ export async function shareBrief(p: SharePayload): Promise<"shared" | "copied" |
   const title = `${p.destination_name} trip brief`;
   if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
     try {
-      await navigator.share({ title, text: `${title} from Travis`, url });
+      // The link goes inside the text (no separate url): iOS "Copy" copies
+      // only the text when both are given, which dropped the link.
+      await navigator.share({ title, text: `${title} from Travis: ${url}` });
       return "shared";
     } catch (e) {
       if ((e as Error)?.name === "AbortError") return "shared"; // they closed the sheet

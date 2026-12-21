@@ -112,9 +112,11 @@ export const TravelProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return r;
   }, []);
 
-  // Device location on launch, unless the traveler picked a city.
+  // Device location on launch, unless the traveler picked a city. Never on a
+  // shared brief: the recipient only came to read it.
   useEffect(() => {
     if (readManualLocation()) return;
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/share/')) return;
     deviceLocation()
       .then((r) => {
         if (r.ok) setLocation((prev) => (prev?.source === 'manual' ? prev : r.location));
