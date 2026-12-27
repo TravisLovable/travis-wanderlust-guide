@@ -12,7 +12,9 @@ import { localToday } from "@/lib/hereNow";
  *
  * Precedence: a city the traveler picked ("Change") → where they are now, if
  * that's over 100 miles from home and the trip starts within about a week →
- * the home city from onboarding → where they are now.
+ * the home city from onboarding → where they are now. Before dates are
+ * picked (Home), being far from home is enough: most searches made away from
+ * home are for the next few days, and results re-check with the real date.
  */
 export type DepartureSource = "picked" | "current" | "home";
 export type Departure = {
@@ -81,7 +83,7 @@ export function chooseDeparture({
   homePoint: { lat: number; lng: number } | null;
   /** Where the phone is. Only a device fix (GPS) counts for "away from home". */
   location: CurrentLocation | null;
-  /** Trip start (YYYY-MM-DD); omitted before dates are picked. */
+  /** Trip start (YYYY-MM-DD); omitted before dates are picked (then only distance counts). */
   checkin?: string | null;
 }): Departure | null {
   if (picked) return picked;
@@ -96,8 +98,8 @@ export function chooseDeparture({
         source: "home",
       }
     : null;
-  if (home && here && checkin && homePoint && here.lat != null && here.lng != null) {
-    const soon = checkin <= addDays(localToday(), SOON_DAYS);
+  if (home && here && homePoint && here.lat != null && here.lng != null) {
+    const soon = !checkin || checkin <= addDays(localToday(), SOON_DAYS);
     const away = km(homePoint.lat, homePoint.lng, here.lat, here.lng) > AWAY_KM;
     if (soon && away) return here;
   }

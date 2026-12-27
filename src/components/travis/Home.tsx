@@ -29,8 +29,8 @@ export function Home({ onSearch }: HomeProps) {
     if (window.location.hash !== "#monitoring" && mainRef.current) mainRef.current.scrollTop = 0;
   }, []);
 
-  // Departure before dates are picked: a picked city, else the home city
-  // (results apply the "away from home and leaving soon" rule once dates are known).
+  // Departure before dates are picked: a picked city, else the current city
+  // when far from home, else the home city. Results re-check with the trip date.
   const departure = useDeparture();
 
   const openSearch = (startAt: SelectedPlace | null = null) => {
@@ -85,27 +85,7 @@ export function Home({ onSearch }: HomeProps) {
             awaits.
           </h1>
 
-          {/* Where the trip starts: one quiet line, not a field. */}
-          <div
-            className="font-travis flex items-center gap-1.5"
-            style={{ fontSize: 13, color: "var(--ink-3)", margin: "0 0 10px 2px" }}
-          >
-            <span className="truncate">
-              From <span style={{ color: "var(--ink-2)" }}>{departure?.city ?? "your city"}</span>
-            </span>
-            <span aria-hidden>·</span>
-            <button
-              type="button"
-              onClick={() => setDepartureOpen(true)}
-              aria-label={`Leaving from ${departure?.label ?? "not set"}. Change`}
-              className="bg-transparent border-0 p-0 cursor-pointer font-travis shrink-0"
-              style={{ fontSize: 13, color: "var(--ink)", textDecoration: "underline", textUnderlineOffset: 3 }}
-            >
-              Change
-            </button>
-          </div>
-
-          {/* Search bar: opens the full-screen search view. */}
+          {/* Search card: FROM (departure city) over DESTINATION, one hairline between. */}
           <div
             className="border border-travis-hair overflow-visible relative"
             style={{
@@ -114,6 +94,34 @@ export function Home({ onSearch }: HomeProps) {
               padding: 6,
             }}
           >
+            <button
+              type="button"
+              onClick={() => setDepartureOpen(true)}
+              aria-label={`From ${departure?.label ?? "not set"}. Change departure city`}
+              className="w-full text-left cursor-pointer bg-transparent border-0 transition-colors hover:bg-white/[0.02] rounded-lg"
+              // A little tighter than DESTINATION so the first Monitoring row stays above the fold.
+              style={{ padding: "11px 22px" }}
+            >
+              <div
+                className="font-travis-mono uppercase"
+                style={{ fontSize: 10, letterSpacing: "0.12em", color: "var(--ink-4)", marginBottom: 4 }}
+              >
+                From
+              </div>
+              <div
+                className="font-travis truncate"
+                style={{
+                  fontSize: 14,
+                  fontWeight: 500,
+                  lineHeight: 1.15,
+                  color: departure ? "rgba(255,255,255,0.98)" : "var(--ink-3)",
+                  letterSpacing: "-0.005em",
+                }}
+              >
+                {departure?.label ?? "Your city"}
+              </div>
+            </button>
+            <div aria-hidden style={{ height: 1, background: "var(--hair)", margin: "0 16px" }} />
             <FieldButton
               label="Destination"
               icon={<PinIcon style={{ color: "var(--ink-3)" }} />}

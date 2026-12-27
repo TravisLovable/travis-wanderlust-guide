@@ -2,7 +2,9 @@ import * as React from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTravelContext } from "@/contexts/TravelContext";
 import { useGooglePlaces } from "@/hooks/useGooglePlaces";
-import { departureFromPlace } from "@/lib/departure";
+import { departureFromPlace, useHomePoint } from "@/lib/departure";
+import { homeCountryCode } from "@/lib/home";
+import { useDeparture } from "@/hooks/useDeparture";
 import { SearchIcon } from "./IconSet";
 import { PickerSheet } from "./PassportPicker";
 
@@ -28,6 +30,8 @@ function DeparturePanel({ onDone }: { onDone: () => void }) {
   const { userProfile } = useAuth();
   const { pickedDeparture, setPickedDeparture } = useTravelContext();
   const homeCity = (userProfile?.home_city as string | null | undefined)?.trim() || null;
+  const homePoint = useHomePoint(homeCity);
+  const departure = useDeparture();
   const [query, setQuery] = React.useState("");
   const [note, setNote] = React.useState<string | null>(null);
   const { suggestions, isLoading, getPlaceDetails } = useGooglePlaces(query, query.trim().length >= 2, "city");
@@ -41,11 +45,16 @@ function DeparturePanel({ onDone }: { onDone: () => void }) {
 
   return (
     <div>
-      {pickedDeparture && (
+      {/* Back to home whenever FROM isn't it (a picked city, or where you are while away). */}
+      {departure && departure.source !== "home" && departure.label !== homeCity && (homeCity || pickedDeparture) && (
         <button
           type="button"
           onClick={() => {
-            setPickedDeparture(null);
+            setPickedDeparture(
+              homeCity
+                ? { label: homeCity, city: homeCity.split(",")[0].trim(), cc: homeCountryCode(homeCity), lat: homePoint?.lat, lng: homePoint?.lng, source: "picked" }
+                : null,
+            );
             onDone();
           }}
           className="w-full cursor-pointer font-travis"
