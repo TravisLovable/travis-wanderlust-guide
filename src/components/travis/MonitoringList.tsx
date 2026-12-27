@@ -99,6 +99,8 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
   const realRows = rows;
 
   const busy = authLoading || loading;
+  // One prompt for the whole list, not one per row.
+  const needsSetup = isAuthenticated && !busy && !connected && realRows.some((t) => t.status === "watching");
   const count = busy ? 0 : !isAuthenticated ? MOCK_ROWS.length : realRows.length;
 
   return (
@@ -116,6 +118,16 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
           >
             Monitoring{count > 0 && <span>· {count}</span>}
           </h2>
+          {needsSetup && (
+            <button
+              type="button"
+              onClick={finishSetup}
+              className="font-travis bg-transparent border-0 p-0 mt-2 cursor-pointer text-left"
+              style={{ fontSize: 12, color: "var(--ink-3)" }}
+            >
+              Finish setup: <span style={{ color: "var(--ink)", textDecoration: "underline", textUnderlineOffset: 3 }}>text Travis</span> to get alerts
+            </button>
+          )}
           {/* Explains the list until the first trip is monitored. */}
           {!busy && (!isAuthenticated || realRows.length === 0) && (
             <p
@@ -154,11 +166,9 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
                   <TripRow
                     key={trip.id}
                     trip={trip}
-                    connected={connected}
                     onPick={() => onPick(trip)}
                     onToggle={(on) => toggle(trip, on)}
                     onRemove={() => remove(trip)}
-                    onFinishSetup={finishSetup}
                   />
                 ))}
               </div>
@@ -278,23 +288,20 @@ function EmptyState({
 
 /**
  * One trip on the list: tap the name to open it; the toggle switches
- * Monitoring (alerts + background checks) and Paused (dimmed, nothing runs);
- * the ⋯ menu removes it. The toggle never deletes.
+ * monitoring (alerts + background checks) on and off. Off rows dim and read
+ * "Paused"; on rows carry no status text, the switch says it. The ⋯ menu
+ * removes it. The toggle never deletes.
  */
 function TripRow({
   trip,
-  connected,
   onPick,
   onToggle,
   onRemove,
-  onFinishSetup,
 }: {
   trip: MonitoredTrip;
-  connected: boolean;
   onPick: () => void;
   onToggle: (on: boolean) => void;
   onRemove: () => void;
-  onFinishSetup: () => void;
 }) {
   const on = trip.status === "watching";
   const [menu, setMenu] = React.useState(false);
@@ -319,10 +326,14 @@ function TripRow({
             <span className="font-travis shrink-0" style={{ fontSize: 12.5, color: "var(--ink-3)" }}>
               {tripDates(trip)}
             </span>
-            <span style={{ color: "var(--ink-3)", fontSize: 12.5 }}>·</span>
-            <span className="font-travis" style={{ fontSize: 12.5, color: on ? "var(--ink-2)" : "var(--ink-3)" }}>
-              {on ? "Monitoring" : "Paused"}
-            </span>
+            {!on && (
+              <>
+                <span style={{ color: "var(--ink-3)", fontSize: 12.5 }}>·</span>
+                <span className="font-travis" style={{ fontSize: 12.5, color: "var(--ink-3)" }}>
+                  Paused
+                </span>
+              </>
+            )}
           </div>
         </button>
         <MonitorToggle on={on} onChange={onToggle} label={`Monitor ${trip.destination_name}`} />
@@ -352,16 +363,6 @@ function TripRow({
           </PopoverContent>
         </Popover>
       </div>
-      {on && !connected && (
-        <button
-          type="button"
-          onClick={onFinishSetup}
-          className="font-travis bg-transparent border-0 p-0 mt-2 cursor-pointer text-left"
-          style={{ fontSize: 12, color: "var(--ink-3)", paddingLeft: 28 }}
-        >
-          Finish setup: <span style={{ color: "var(--ink)", textDecoration: "underline", textUnderlineOffset: 3 }}>text Travis</span> to get alerts
-        </button>
-      )}
     </div>
   );
 }
