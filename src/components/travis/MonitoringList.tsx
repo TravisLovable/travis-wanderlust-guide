@@ -71,9 +71,9 @@ const MOCK_ROWS: RowVM[] = [
 ];
 
 export function MonitoringList({ onPick }: MonitoringListProps) {
-  const { isAuthenticated, loading: authLoading, openAuthModal } = useAuth();
+  const { isAuthenticated, loading: authLoading, openAuthModal, userProfile } = useAuth();
   const { rows, loading, error, setStatus, remove } = useMonitoredTrips();
-  const { connected, optedOut, link, openMessages, finishSetup } = useTexting();
+  const { connected } = useTexting();
   const sectionRef = React.useRef<HTMLElement>(null);
 
   // The LIVE chip links here (/#monitoring): open the list and bring it into view.
@@ -87,20 +87,15 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
     return () => window.removeEventListener("hashchange", go);
   }, []);
 
-  // Turning a trip on while texts are off opens Messages, same as Monitor this trip.
-  const toggle = (trip: MonitoredTrip, on: boolean) => {
-    if (on && !connected) {
-      if (link) openMessages(link);
-      else finishSetup();
-    }
-    setStatus(trip.id, on ? "watching" : "paused");
-  };
+  const toggle = (trip: MonitoredTrip, on: boolean) => setStatus(trip.id, on ? "watching" : "paused");
 
-  const realRows = rows;
+  // Monitoring and the texting opt-in are one thing: a trip is monitored only
+  // once the account has opted in (the opt-in text arrived). Trips saved
+  // before that are pending; they stay on the results page as "Monitor this
+  // trip" and aren't listed here.
+  const realRows = connected ? rows : [];
 
-  const busy = authLoading || loading;
-  // One prompt for the whole list, not one per row.
-  const needsSetup = isAuthenticated && !busy && !connected && realRows.some((t) => t.status === "watching");
+  const busy = authLoading || loading || (isAuthenticated && !userProfile);
   const count = busy ? 0 : !isAuthenticated ? MOCK_ROWS.length : realRows.length;
 
   return (
@@ -118,27 +113,6 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
           >
             Monitoring{count > 0 && <span>· {count}</span>}
           </h2>
-          {needsSetup && (
-            <button
-              type="button"
-              onClick={finishSetup}
-              className="font-travis bg-transparent border-0 p-0 mt-2 cursor-pointer text-left"
-              style={{ fontSize: 12, color: "var(--ink-3)" }}
-            >
-              {optedOut ? (
-                <>
-                  Texts are off:{" "}
-                  <span style={{ color: "var(--ink)", textDecoration: "underline", textUnderlineOffset: 3 }}>text START</span> to turn
-                  them back on
-                </>
-              ) : (
-                <>
-                  Finish setup: <span style={{ color: "var(--ink)", textDecoration: "underline", textUnderlineOffset: 3 }}>text Travis</span> to
-                  get alerts
-                </>
-              )}
-            </button>
-          )}
           {/* Explains the list until the first trip is monitored. */}
           {!busy && (!isAuthenticated || realRows.length === 0) && (
             <p
@@ -163,14 +137,8 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
               </>
             ) : error ? (
               <StateRow label={`Error · ${error}`} tone="warn" />
-            ) : realRows.length === 0 && connected ? (
-              <StateRow label="No trips monitored yet. Search a destination, or text Travis your flight." />
             ) : realRows.length === 0 ? (
-              <EmptyState
-                label="Turn on texts so Travis can watch your trips"
-                note="Opens Messages with a text to Travis. Sending it turns on alerts. Msg & data rates may apply. Reply STOP anytime."
-                cta={{ label: "Turn on texts", onClick: finishSetup }}
-              />
+              <StateRow label="No trips monitored yet. Search a destination and tap Monitor this trip." />
             ) : (
               <div>
                 {realRows.map((trip) => (

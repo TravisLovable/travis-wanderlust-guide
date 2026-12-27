@@ -8,6 +8,7 @@ import { useTravelContext } from "@/contexts/TravelContext";
 import { useDeparture } from "@/hooks/useDeparture";
 import { departureFromPlace, fromLocation, km, useHomePoint, type Departure } from "@/lib/departure";
 import { homeCountryCode } from "@/lib/home";
+import { textsConnected } from "@/lib/texting";
 import { MONTHS_SHORT } from "./CalendarSheet";
 import { CalendarIcon, PinIcon } from "./IconSet";
 
@@ -488,12 +489,18 @@ function EmptyState({
   onPicked: (p: SelectedPlace) => void;
   onSearch: Props["onSearch"];
 }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, userProfile } = useAuth();
+  // Monitored trips only: before the account has opted in, saved trips are
+  // pending and aren't listed (same rule as the homepage Monitoring list).
+  const optedIn = textsConnected(userProfile);
   const [recent] = React.useState(readRecentSearches);
-  const [trips, setTrips] = React.useState<WatchedTrip[] | null>(isAuthenticated ? null : []);
+  const [trips, setTrips] = React.useState<WatchedTrip[] | null>(isAuthenticated && optedIn ? null : []);
 
   React.useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || !optedIn) {
+      setTrips([]);
+      return;
+    }
     let cancelled = false;
     const today = new Date().toISOString().slice(0, 10);
     // `trips` isn't in the generated types yet; RLS returns only this user's rows.
@@ -526,7 +533,7 @@ function EmptyState({
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, optedIn]);
 
   const loading = trips === null;
   if (!loading && !trips.length && !recent.length) return null;

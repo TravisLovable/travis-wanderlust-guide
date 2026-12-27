@@ -71,18 +71,18 @@ const rememberWatched = (lat: number | undefined, lng: number | undefined, check
 };
 
 /**
- * "Monitor this trip" — sits directly under the AI brief. One action, one state.
+ * "Monitor this trip": monitoring and the texting opt-in are one action.
  *
- * - Texts on: saves the trip and shows "Monitoring".
- * - Texts off: opens Messages right away with the first text pre-filled (it
- *   carries a one-time code; sending it links the phone and turns texts on),
- *   and saves the trip in the background. If the user comes back without
- *   sending it, the trip still shows "Monitoring" with one line: "Finish
- *   setup: text Travis to get alerts".
+ * - Account already opted in: saves the trip and shows "Monitoring" at once.
+ * - First time: opens Messages with the opt-in text pre-filled (it carries a
+ *   one-time code; sending it links the phone and opts the account in) and
+ *   saves the trip as pending. Pending still shows "Monitor this trip"; it
+ *   becomes "Monitoring" when the text arrives (the app re-reads the profile
+ *   when it comes back to the front).
  *
- * Once saved, a toggle switches Monitoring (alerts + background checks) and
- * Paused (nothing runs). Same state as the homepage row toggle and as texting
- * "stop watching Lisbon". Removing a trip lives on the homepage row.
+ * Monitored trips get a Monitoring / Paused switch, the same state as the
+ * homepage row toggle and as texting "stop watching Lisbon". Texting STOP
+ * ends monitoring on every trip. Removing a trip lives on the homepage row.
  */
 export type TripMonitor = ReturnType<typeof useTripMonitor>;
 
@@ -92,7 +92,7 @@ export type TripMonitor = ReturnType<typeof useTripMonitor>;
  */
 export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "here">) {
   const { isAuthenticated, openAuthModal } = useAuth();
-  const { connected, link, openMessages, finishSetup } = useTexting();
+  const { connected, link, openMessages } = useTexting();
   const lat = placeDetails?.latitude;
   const lng = placeDetails?.longitude;
   // Known already (looked up during the transition): start in that state.
@@ -146,11 +146,13 @@ export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "
       openAuthModal();
       return;
     }
-    // Texts off and a link text is ready: open Messages in this same tap.
+    // First time: open the opt-in text in this same tap (a link opened after a
+    // network wait can be blocked).
     const prepared = !connected ? link : null;
     if (prepared) openMessages(prepared);
-    // Show "Monitoring" right away; the save finishes behind it. If it fails,
-    // the Monitor button comes back with the error.
+    // Opted in: "Monitoring" right away, the save finishes behind it. First
+    // time: pending, so the button stays. Either way a failed save brings the
+    // button back with the error.
     setState({ kind: "trip", tripId: null, status: "watching" });
     const { data, error } = await save(prepared?.code);
     if (error || !data?.trip) {
@@ -171,41 +173,25 @@ export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "
     const tripId = state.tripId;
     const prev = state.status;
     const next: TripStatus = on ? "watching" : "paused";
-    if (on && !connected && link) openMessages(link); // same as Monitor this trip
     setState({ ...state, status: next });
     if (!(await updateTrip(tripId, next))) {
       setState({ ...state, status: prev });
       return;
     }
     rememberWatched(lat, lng, dates.checkin, dates.checkout, { tripId, status: next });
-    if (on && !connected && !link) finishSetup();
   };
 
-  const saved = state.kind === "trip";
-  const on = saved && state.status === "watching";
+  // Monitored = saved on an opted-in account. Saved before the opt-in text
+  // arrived = pending: shown as "Monitor this trip".
+  const saved = state.kind === "trip" && connected;
+  const on = saved && state.kind === "trip" && state.status === "watching";
 
-  return { ready, city, state, saved, on, connected, isAuthenticated, watch, toggle, finishSetup };
-}
-
-/** "Finish setup: text Travis to get alerts": the trip is saved, but texts aren't on yet. */
-export function FinishSetupLine({ monitor }: { monitor: TripMonitor }) {
-  if (!(monitor.saved && !monitor.connected)) return null;
-  return (
-    <button
-      type="button"
-      onClick={monitor.finishSetup}
-      className="font-travis bg-transparent border-0 p-0 cursor-pointer text-left"
-      style={{ fontSize: 12.5, color: "var(--ink-3)" }}
-    >
-      Finish setup: <span style={{ color: "var(--ink)", textDecoration: "underline", textUnderlineOffset: 3 }}>text Travis</span> to get alerts
-    </button>
-  );
+  return { ready, city, state, saved, on, connected, isAuthenticated, watch, toggle };
 }
 
 /**
- * The bottom row. Not saved: the "Monitor this trip" button. Saved: the same
- * spot is a "Monitoring" / "Paused" row with the switch, and "Finish setup"
- * under it while texts are off.
+ * The bottom row. Not monitored (or pending): the "Monitor this trip" button.
+ * Monitored: the same spot is a "Monitoring" / "Paused" row with the switch.
  */
 export function WatchTripBar({ monitor, dates, here = false }: { monitor: TripMonitor; dates: Props["dates"]; here?: boolean }) {
   const { ready, state, saved, on, connected, isAuthenticated, watch, toggle, city } = monitor;
@@ -247,13 +233,7 @@ export function WatchTripBar({ monitor, dates, here = false }: { monitor: TripMo
             <MonitorToggle on={on} onChange={toggle} label={`Monitor ${city}`} size="sm" />
           </span>
         </div>
-        {!connected ? (
-          <div className="text-center" style={{ marginTop: 12 }}>
-            <FinishSetupLine monitor={monitor} />
-          </div>
-        ) : (
-          caption(on ? changes : "Paused: no alerts or checks for this trip until you turn it back on.")
-        )}
+        {caption(on ? changes : "Paused: no alerts or checks for this trip until you turn it back on.")}
       </section>
     );
   }

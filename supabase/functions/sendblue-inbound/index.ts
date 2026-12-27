@@ -185,7 +185,13 @@ async function handle(
   if (kw === "stop") {
     const already = await isSuppressed(db, phone);
     await db.from("sms_suppressions").upsert({ phone_e164: phone, opted_out_at: now, source: "keyword_stop" });
-    if (user) await db.from("users").update({ sms_opt_in: false, sms_opted_out_at: now }).eq("id", user.id);
+    if (user) {
+      await db.from("users").update({ sms_opt_in: false, sms_opted_out_at: now }).eq("id", user.id);
+      // Monitoring and texting are one opt-in: STOP ends monitoring on every
+      // trip, so they all go back to "Monitor this trip" in the app.
+      await db.from("trips").update({ status: "removed", updated_at: now })
+        .eq("user_id", user.id).in("status", ["watching", "paused"]);
+    }
     if (already) return;
     let result = await sendblueSend(phone, STOP_TEXT, line);
     // Sendblue applies its own STOP suppression before we see the text, which
