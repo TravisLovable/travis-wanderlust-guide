@@ -16,7 +16,8 @@ import { CalendarIcon, PinIcon } from "./IconSet";
  * type and focus state. The page never scrolls or moves.
  *
  * - Tapping a row puts a blinking cursor in it and opens the keyboard at once.
- *   A value already there is selected, so typing replaces it; × clears it.
+ *   The field empties, with the current value as gray placeholder text;
+ *   typing replaces it, and leaving without a pick restores it.
  * - Suggestions open ABOVE the tapped row (the keyboard covers what's below),
  *   as tall as the space up to the header allows. Nothing typed: FROM shows
  *   Home, Current location (if different), Recent; DESTINATION shows watched
@@ -63,9 +64,7 @@ export const SearchCard = React.forwardRef<SearchCardHandle, Props>(function Sea
   const from = useGooglePlaces(fromQuery, field === "from", "city");
   const active = field === "from" ? from : to;
   const query = field === "from" ? fromQuery : field === "to" ? toQuery : "";
-  // FROM starts out holding the current city (selected); that's not a search.
-  const untouched = field === "from" && fromQuery === fromLabel;
-  const typed = !untouched && query.trim().length >= 2;
+  const typed = query.trim().length >= 2;
   const stale = typed && active.resultsFor !== query; // showing an older query's list
 
   // iOS scrolls a tapped field "into view" as the keyboard opens, even when
@@ -92,16 +91,16 @@ export const SearchCard = React.forwardRef<SearchCardHandle, Props>(function Sea
     }, 900);
   }, []);
 
-  /** A row got focus (tap, or moved there): select what's in it. */
-  const onFocusRow = (f: Field) => (e: React.FocusEvent<HTMLInputElement>) => {
+  /**
+   * A row got focus (tap, or moved there): the field empties and the current
+   * value shows as gray placeholder text behind the cursor. Typing replaces
+   * it; leaving without a pick puts the old value back (it was never changed).
+   */
+  const onFocusRow = (f: Field) => () => {
     holdScroll(); // also when focus moves here without a touch (FROM pick, Back from dates)
-    if (f === "from" && field !== "from") setFromQuery(fromLabel);
+    if (f === "from" && field !== "from") setFromQuery("");
     if (f === "to" && field !== "to") setToQuery("");
     setField(f);
-    const el = e.currentTarget;
-    // iOS ignores select() during focus; do it again a frame later.
-    el.select();
-    requestAnimationFrame(() => el.setSelectionRange(0, el.value.length));
   };
 
   const dismiss = () => {
@@ -268,7 +267,7 @@ export const SearchCard = React.forwardRef<SearchCardHandle, Props>(function Sea
             active={field === "from"}
             inputRef={fromInput}
             value={field === "from" ? fromQuery : fromLabel}
-            placeholder={field === "from" ? "City" : "Your city"}
+            placeholder={fromLabel || (field === "from" ? "City" : "Your city")}
             onFocus={onFocusRow("from")}
             onBlur={onBlurRow}
             onChange={setFromQuery}
@@ -321,7 +320,7 @@ type WatchedTrip = {
 };
 
 
-const ROW_H = 60;
+const ROW_H = 48; // one line per suggestion
 
 const fmtShort = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);
@@ -354,7 +353,7 @@ function CardRow({
   inputRef: React.RefObject<HTMLInputElement>;
   value: string;
   placeholder: string;
-  onFocus: (e: React.FocusEvent<HTMLInputElement>) => void;
+  onFocus: () => void;
   onBlur: () => void;
   onChange: (v: string) => void;
   onClear: () => void;
@@ -449,7 +448,7 @@ function FromEmptyState({ current, onPick }: { current: Departure | null; onPick
 
   if (!home && !hereDiffers && !recents.length) return null;
   return (
-    <div className="pb-4">
+    <div style={{ paddingBottom: 4 }}>
       {home && (
         <Row icon={<PinIcon style={{ color: "var(--ink-3)" }} />} title={home.label} sub="Home" trailing={tick(home)} onClick={() => onPick(home)} />
       )}
@@ -533,7 +532,7 @@ function EmptyState({
   if (!loading && !trips.length && !recent.length) return null;
 
   return (
-    <div className="pb-4">
+    <div style={{ paddingBottom: 4 }}>
       {(loading || trips.length > 0) && (
         <>
           <SectionLabel>Watching</SectionLabel>
@@ -560,7 +559,7 @@ function EmptyState({
               key={p.place_id ?? p.formatted_address}
               icon={<PinIcon style={{ color: "var(--ink-3)" }} />}
               title={p.name}
-              sub={p.formatted_address !== p.name ? p.formatted_address : ""}
+              sub={p.formatted_address !== p.name ? p.formatted_address.split(",").slice(-1)[0].trim() : ""}
               onClick={() => onPicked(p)}
             />
           ))}
@@ -603,12 +602,16 @@ function Row({
       <span className="shrink-0 grid place-items-center" style={{ width: 20 }}>
         {icon}
       </span>
-      <span className="flex-1 min-w-0" style={{ borderBottom: "1px solid var(--hair)", height: ROW_H, display: "flex", flexDirection: "column", justifyContent: "center" }}>
-        <span className="block truncate" style={{ fontSize: 16, lineHeight: 1.25 }}>
+      {/* One line: the place, then a small right-aligned label (Home, Current location, country, dates). */}
+      <span
+        className="flex-1 min-w-0 flex items-center gap-3"
+        style={{ borderBottom: "1px solid var(--hair)", height: ROW_H }}
+      >
+        <span className="flex-1 min-w-0 truncate" style={{ fontSize: 15, lineHeight: 1.2 }}>
           {title}
         </span>
         {sub && (
-          <span className="block truncate" style={{ fontSize: 12.5, color: "var(--ink-3)", lineHeight: 1.35 }}>
+          <span className="shrink truncate text-right" style={{ fontSize: 12, color: "var(--ink-3)", maxWidth: "45%" }}>
             {sub}
           </span>
         )}

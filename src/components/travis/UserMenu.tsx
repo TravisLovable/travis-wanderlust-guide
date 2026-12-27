@@ -226,11 +226,35 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
 
       <ProfileSheet open={showProfile} onOpenChange={setShowProfile} />
       <PassportPicker open={showPassport} onOpenChange={setShowPassport} />
-      {/* Placeholder until billing ships. */}
+      {/* Placeholder until billing ships: plan, what it includes, beta status. */}
       <BottomSheet open={showSubscription} onOpenChange={setShowSubscription} title="Subscription">
-        <div className="font-travis text-center" style={{ padding: "28px 8px 20px" }}>
-          <div style={{ fontSize: 16, fontWeight: 500, color: "var(--ink)" }}>Coming soon</div>
-          <div style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 6 }}>Plans and billing will live here.</div>
+        <div className="font-travis" style={{ paddingTop: 8 }}>
+          <div style={{ border: "1px solid var(--hair)", borderRadius: 10, background: "var(--bg-inset)" }}>
+            <div style={{ padding: "14px 14px 12px", borderBottom: "1px solid var(--hair)" }}>
+              <div className="flex items-baseline justify-between gap-3">
+                <span style={{ fontSize: 16, fontWeight: 600, color: "var(--ink)" }}>Travis</span>
+                <span style={{ fontSize: 15, color: "var(--ink)" }}>
+                  $3.99<span style={{ color: "var(--ink-3)", fontSize: 13 }}>/month</span>
+                </span>
+              </div>
+              <div style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 4 }}>Includes trip monitoring and text alerts</div>
+            </div>
+            <div className="flex items-center justify-between" style={{ padding: "13px 14px", borderBottom: "1px solid var(--hair)", fontSize: 15 }}>
+              <span style={{ color: "var(--ink)" }}>Status</span>
+              <span className="inline-flex items-center gap-1.5" style={{ fontSize: 14, color: "var(--signal-ok)" }}>
+                <span aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: "var(--signal-ok)" }} />
+                Free during beta
+              </span>
+            </div>
+            <div
+              aria-disabled
+              className="flex items-center justify-between"
+              style={{ padding: "13px 14px", fontSize: 15, color: "var(--ink)", opacity: 0.4 }}
+            >
+              <span>Manage subscription</span>
+              <RowChevron />
+            </div>
+          </div>
         </div>
       </BottomSheet>
     </>
