@@ -20,6 +20,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { ProfileSheet } from "./ProfileSheet";
 import { PassportPicker, passportFlag } from "./PassportPicker";
+import { BottomSheet } from "./native/BottomSheet";
 import { useTravelContext } from "@/contexts/TravelContext";
 
 type UserMenuProps = {
@@ -48,6 +49,7 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
   const { user, userProfile, isAuthenticated, signOut, openAuthModal } = useAuth();
   const [open, setOpen] = React.useState(false);
   const [showProfile, setShowProfile] = React.useState(false);
+  const [showSubscription, setShowSubscription] = React.useState(false);
   const [showPassport, setShowPassport] = React.useState(false);
   const { passport } = useTravelContext();
 
@@ -166,7 +168,7 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
 
         <div style={{ height: 1, background: "var(--hair)" }} />
 
-        {/* Actions: Passport ›, Profile & settings ›, Sign out. Legal and delete live in Profile & settings. */}
+        {/* Actions: Passport ›, Profile & settings ›, Subscription ›, Sign out. Legal and delete live in Profile & settings. */}
         <div style={{ padding: 6 }}>
           {/* Passport first: entry rules on every trip are checked for it. */}
           <button
@@ -200,6 +202,18 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
           </button>
           <button
             type="button"
+            onClick={() => {
+              setOpen(false);
+              setShowSubscription(true);
+            }}
+            className={cn(rowClass, "flex items-center justify-between gap-3")}
+            style={{ padding: "10px 10px", fontSize: 13, color: "var(--ink-2)" }}
+          >
+            <span>Subscription</span>
+            <RowChevron />
+          </button>
+          <button
+            type="button"
             onClick={handleSignOut}
             className={rowClass}
             style={{ padding: "10px 10px", fontSize: 13, color: "var(--ink-2)" }}
@@ -212,6 +226,37 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
 
       <ProfileSheet open={showProfile} onOpenChange={setShowProfile} />
       <PassportPicker open={showPassport} onOpenChange={setShowPassport} />
+      {/* Placeholder until billing ships: plan, what it includes, beta status. */}
+      <BottomSheet open={showSubscription} onOpenChange={setShowSubscription} title="Subscription">
+        <div className="font-travis" style={{ paddingTop: 8 }}>
+          <div style={{ border: "1px solid var(--hair)", borderRadius: 10, background: "var(--bg-inset)" }}>
+            <div style={{ padding: "14px 14px 12px", borderBottom: "1px solid var(--hair)" }}>
+              <div className="flex items-baseline justify-between gap-3">
+                <span style={{ fontSize: 16, fontWeight: 600, color: "var(--ink)" }}>Travis</span>
+                <span style={{ fontSize: 15, color: "var(--ink)" }}>
+                  $3.99<span style={{ color: "var(--ink-3)", fontSize: 13 }}>/month</span>
+                </span>
+              </div>
+              <div style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 4 }}>Includes trip monitoring and text alerts</div>
+            </div>
+            <div className="flex items-center justify-between" style={{ padding: "13px 14px", borderBottom: "1px solid var(--hair)", fontSize: 15 }}>
+              <span style={{ color: "var(--ink)" }}>Status</span>
+              <span className="inline-flex items-center gap-1.5" style={{ fontSize: 14, color: "var(--signal-ok)" }}>
+                <span aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: "var(--signal-ok)" }} />
+                Free during beta
+              </span>
+            </div>
+            <div
+              aria-disabled
+              className="flex items-center justify-between"
+              style={{ padding: "13px 14px", fontSize: 15, color: "var(--ink)", opacity: 0.4 }}
+            >
+              <span>Manage subscription</span>
+              <RowChevron />
+            </div>
+          </div>
+        </div>
+      </BottomSheet>
     </>
   );
 }
