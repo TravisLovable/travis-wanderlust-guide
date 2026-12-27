@@ -51,9 +51,8 @@ export async function openRideApp(app: RideApp): Promise<void> {
       const r = await AppLauncher.openUrl({ url: app.scheme }).catch(() => ({ completed: false }));
       if (r.completed) return;
     }
-    await AppLauncher.openUrl({ url: `itms-apps://apps.apple.com/app/id${app.id}` }).catch(() => {
-      window.open(appStoreUrl(app), "_blank", "noopener");
-    });
+    // apps.apple.com links open the App Store on a phone (Safari where there's none).
+    await AppLauncher.openUrl({ url: appStoreUrl(app) }).catch((e) => console.error("[ride-apps] could not open", app.id, e));
     return;
   }
   window.open(appStoreUrl(app), "_blank", "noopener");
