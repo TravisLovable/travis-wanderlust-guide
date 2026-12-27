@@ -204,7 +204,7 @@ export function WatchTripBar({ monitor, dates, here = false }: { monitor: TripMo
   if (!ready) return null;
   const startLabel = fmt(dates.checkin, { month: "short", day: "numeric" });
   const caption = (text: React.ReactNode) => (
-    <p className="font-travis text-center rs-hide-short" style={{ textWrap: "balance", marginTop: 8, fontSize: 12, color: "var(--ink-3)" }}>
+    <p className="font-travis text-center rs-hide-short" style={{ textWrap: "balance", marginTop: 12, fontSize: 12, color: "var(--ink-3)" }}>
       {text}
     </p>
   );
@@ -240,7 +240,7 @@ export function WatchTripBar({ monitor, dates, here = false }: { monitor: TripMo
           </span>
         </div>
         {!connected ? (
-          <div className="text-center" style={{ marginTop: 8 }}>
+          <div className="text-center" style={{ marginTop: 12 }}>
             <FinishSetupLine monitor={monitor} />
           </div>
         ) : (
@@ -270,7 +270,7 @@ export function WatchTripBar({ monitor, dates, here = false }: { monitor: TripMo
         {state.kind === "saving" ? "Saving…" : "Monitor this trip"}
       </button>
       {state.kind === "error" ? (
-        <p className="font-travis mt-2" style={{ fontSize: 13, color: "var(--signal-stop)" }}>
+        <p className="font-travis" style={{ marginTop: 12, fontSize: 13, color: "var(--signal-stop)" }}>
           {state.message}
         </p>
       ) : (

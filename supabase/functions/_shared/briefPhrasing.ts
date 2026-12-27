@@ -12,7 +12,11 @@ import type { Candidate } from "./briefInsights.ts";
 // Same model and key as the texting assistant ("use the existing AI setup").
 // Fastest model that passes validate() (checked on live briefs; brief_logs.ai_valid).
 // Thinking off: a two-sentence rewrite needs none, and it would add seconds.
-const MODEL = Deno.env.get("BRIEF_MODEL") ?? "claude-haiku-5-5";
+const MODEL = Deno.env.get("BRIEF_MODEL") ?? "claude-sonnet-5-5";
+// No thinking: one short rewrite. Haiku takes "disabled"; Sonnet/Opus 5.5
+// reject it (400) and take "between_tools" for the same thing.
+// deno-lint-ignore no-explicit-any
+const NO_THINKING: any = /haiku/i.test(MODEL) ? { type: "disabled" } : { type: "between_tools" };
 export const AI_MAX_CHARS = 200;
 
 export type Profile = { firstName: string; homeCity?: string | null; passportCountry?: string | null };
@@ -61,6 +65,31 @@ const HEDGE = /\b(usually|typically|normally|often|about|around|roughly|may|migh
 // Advice the insight doesn't give is an added claim ("so renew before this trip").
 const ADVICE = /\b(renew|book|bring|apply|pack|consider|make sure|you'?ll want|you should|should|remember|don'?t forget|plan (to|ahead)|try to|be sure)\b/gi;
 
+/** Verbs that only restate a requirement as an action ("requires proof of X" → "bring proof of X"). */
+const RESTATE = /^(bring|carry|pack|make sure|remember|don'?t forget|be sure)$/i;
+const REQUIRES = /\b(requires?|required|needs?|must (show|have|carry))\b/i;
+const STOP = new Set(["requires", "required", "require", "needs", "enter", "entry", "travelers", "traveler", "your", "their", "there", "before", "about", "which", "proof"]);
+
+/**
+ * An entry requirement stated as a fact ("Ghana requires proof of a yellow
+ * fever vaccine to enter.") may be phrased as the action it implies ("bring
+ * proof of your yellow fever vaccine"): allowed when the sentence with the
+ * verb names the same thing (two content words of that requirement), so
+ * "bring cash" or "pack sunscreen" still fail.
+ */
+function restatesRequirement(verb: string, text: string, picked: Candidate[]): boolean {
+  if (!RESTATE.test(verb)) return false;
+  // What the verb acts on: the next few words, up to a comma, colon or semicolon.
+  const f = fold(text), at = f.indexOf(fold(verb));
+  const object = at < 0 ? "" : f.slice(at + verb.length).split(/[,;:.]/)[0].split(/\s+/).slice(0, 8).join(" ");
+  const words = new Set(object.match(/[a-z]{4,}/g) ?? []);
+  return picked.some((p) => {
+    if (!REQUIRES.test(p.text)) return false;
+    const key = (fold(p.text).match(/[a-z]{4,}/g) ?? []).filter((w) => !STOP.has(w));
+    return key.filter((w) => words.has(w)).length >= 2;
+  });
+}
+
 const BANNED: [RegExp, string][] = [
   [/\b(visa|eta|evisa)\b/i, "visa status (tile)"],
   [/(\$\s?1\s?=|exchange rate|per (us )?dollar)/i, "exchange rate (tile)"],
@@ -93,7 +122,10 @@ export function validate(text: string, picked: Candidate[], profile: Profile): s
   // (e.g. a monsoon insight that says heavy rain blocks roads).
   for (const w of t.match(WEATHER) ?? []) if (!source.includes(fold(w))) errors.push(`banned: weather (${w})`);
   if (HEDGE.test(source) && !HEDGE.test(t)) errors.push("dropped a hedge (usually/about/may) from the insight");
-  for (const a of t.match(ADVICE) ?? []) if (!source.includes(fold(a))) errors.push(`advice not in insights: ${a}`);
+  for (const a of t.match(ADVICE) ?? []) {
+    if (source.includes(fold(a)) || restatesRequirement(a, t, picked)) continue;
+    errors.push(`advice not in insights: ${a}`);
+  }
   const allowed = fold([profile.firstName, profile.homeCity ?? "", profile.passportCountry ?? "", "Travis"].join(" "));
   const known = (w: string) => source.includes(fold(w)) || allowed.includes(fold(w));
 
@@ -115,7 +147,8 @@ export function validate(text: string, picked: Candidate[], profile: Profile): s
       if (!known(lw) && !(ABBREV[w] && known(ABBREV[w]))) errors.push(`abbreviation not in insights: ${w}`);
       continue;
     }
-    if (COMMON.has(lw)) continue;
+    // A capitalised verb opening a sentence ("Bring proof…") is policed by the advice check.
+    if (COMMON.has(lw) || RESTATE.test(lw)) continue;
     if (!known(lw)) errors.push(`name not in insights: ${w}`);
   }
   return [...new Set(errors)];
@@ -142,7 +175,7 @@ export async function phrase(picked: Candidate[], template: string, profile: Pro
     const res = await client.messages.create({
       model: MODEL,
       max_tokens: 160,
-      thinking: { type: "disabled" },
+      thinking: NO_THINKING,
       system: SYSTEM,
       messages: [{ role: "user", content: user }],
     });

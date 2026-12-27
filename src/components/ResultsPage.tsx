@@ -12,6 +12,7 @@ import { HomeContext, homeCountryCode, useHomeTimeZone } from '@/lib/home';
 import { Topbar } from '@/components/travis/Topbar';
 import { ResultsHeader } from '@/components/travis/results/ResultsHeader';
 import { BriefBlock } from '@/components/travis/results/BriefBlock';
+import { SummaryGrid } from '@/components/travis/results/SummaryGrid';
 import { WatchTripBar, useTripMonitor } from '@/components/travis/results/WatchTripBar';
 import { TripSections, type SectionKey } from '@/components/travis/results/TripSections';
 import { PassportExpiryPrompt } from '@/components/travis/PassportExpiryPrompt';
@@ -143,16 +144,17 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
 
         <main
           key={widgetKey}
-          className="flex-1 min-h-0 w-full max-w-[560px] mx-auto px-5 flex flex-col justify-between overflow-y-auto rs-main rs-fade"
+          className="flex-1 min-h-0 w-full max-w-[560px] mx-auto px-5 flex flex-col overflow-y-auto rs-main rs-fade"
           style={{
             paddingTop: 'calc(var(--sat) + var(--rs-top, 16px))',
             paddingBottom: 'calc(var(--sab) + var(--rs-bottom, 16px))',
-            rowGap: 'var(--rs-gap, 24px)',
           }}
         >
-          {/* Title, icons, brief and tiles sit together with tight gaps; the
-              page's spare height goes above the monitor row at the bottom. */}
-          <div className="flex flex-col" style={{ rowGap: 'var(--rs-tight, 12px)' }}>
+          {/* Five sections (title, icons, brief, tiles, monitor) with equal
+              gaps between them: each gap takes an equal share of the spare
+              height, 16-48px. Past 48px the rest is split above and below
+              the whole stack; if it doesn't fit, gaps stay 16px and the page
+              scrolls. */}
           <ResultsHeader
             city={destinationName}
             country={countryName}
@@ -177,6 +179,8 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             }
           />
 
+          <span aria-hidden className="rs-gap" />
+          <div>
           <TripSections
             placeDetails={placeDetails}
             dates={dates}
@@ -186,17 +190,20 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             ground={factsReady ? ground : null}
             dots={dots}
           />
-
+          </div>
+          <span aria-hidden className="rs-gap" />
           <BriefBlock
             insights={insights}
             loading={insightsLoading}
             factsReady={factsReady}
-            facts={factsReady ? facts : null}
             checkedAt={checkedAt}
+          />
+          <span aria-hidden className="rs-gap" />
+          <SummaryGrid
+            facts={factsReady ? facts : null}
             trip={{ lat: placeDetails?.latitude, lng: placeDetails?.longitude, checkin: dates.checkin, checkout: dates.checkout }}
           />
-          </div>
-
+          <span aria-hidden className="rs-gap" />
           <WatchTripBar monitor={monitor} dates={dates} here={here} />
         </main>
 
