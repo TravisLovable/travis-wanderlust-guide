@@ -67,12 +67,12 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   }, [passport]);
 
 
-  // Everything comes from one request (lib/tripFetch), usually already in
-  // flight from Home. The page renders in one go when it's all in, or at the
-  // 1.5 s cap with what's there; late parts swap in quietly.
+  // Everything comes from one request (lib/tripFetch), fetched during the
+  // transition screen, so the page renders fully populated at once. A piece
+  // that's still out (rare) shows its fallback and swaps in quietly.
   const tripArgs = useTripArgs(placeDetails, dates.checkin, dates.checkout);
-  const { parts, done, show } = useTrip(tripArgs);
-  const factsReady = show;
+  const { parts } = useTrip(tripArgs);
+  const factsReady = true;
   const { facts, ground } = React.useMemo(
     () =>
       placeDetails
@@ -84,15 +84,18 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   // The brief and the status chip come from the same server list
   // (beforeYouGo), so they can't disagree. The server sends its template
   // wording first and the AI wording when it passes the validator; the brief
-  // shows whichever is newest.
+  // shows whichever is newest. Not in yet (rare): the greeting alone, no chip.
   const serverBrief = (parts.brief ?? null) as BriefPart | null;
   const wantsBrief = !!tripArgs?.brief;
-  const insights: TravisInsights | null = React.useMemo(
-    () => (serverBrief ? { ...EMPTY_INSIGHTS, greeting: serverBrief.greeting, summary: serverBrief.summary } : null),
-    [serverBrief],
-  );
-  // Past the cap without a brief at all (the request failed): stop the skeleton.
-  const insightsLoading = wantsBrief && !insights && !done;
+  const firstName = tripArgs?.brief?.firstName ?? '';
+  const insights: TravisInsights | null = React.useMemo(() => {
+    if (serverBrief) return { ...EMPTY_INSIGHTS, greeting: serverBrief.greeting, summary: serverBrief.summary };
+    if (!wantsBrief) return null;
+    const h = new Date().getHours();
+    const tod = h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening';
+    return { ...EMPTY_INSIGHTS, greeting: firstName && !/^traveler$/i.test(firstName) ? `${tod}, ${firstName}.` : `${tod}.` };
+  }, [serverBrief, wantsBrief, firstName]);
+  const insightsLoading = false;
   const insightsError = null;
   const badgeCount = serverBrief ? serverBrief.beforeYouGo.length : null;
 

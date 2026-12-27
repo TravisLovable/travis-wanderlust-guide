@@ -14,11 +14,12 @@ import type { SelectedPlace } from '@/types/place';
 /**
  * Results page data: one request (the trip-facts Edge Function) that runs
  * every source in parallel on the server and streams each one back as it
- * finishes. Started early (prefetch) and shared by key, so the results page
- * usually finds it already in flight or done:
+ * finishes. Started early and shared by key, so the results page (after the
+ * transition screen) finds it done:
  *   - destination picked → the sources that don't need dates (warms the cache)
  *   - dates picked       → everything, including the brief
- *   - results page       → joins that request, or starts it (deep link, reload)
+ *   - /search opens      → TripPrefetcher joins that request, or starts it
+ *                          (a watched trip on Home, a reload, a link)
  */
 
 export type BriefArgs = {
@@ -142,29 +143,26 @@ async function run(a: TripArgs, entry: Entry, notify: () => void) {
 }
 
 /**
- * The request's parts, and whether to show the page: once everything is in,
- * or `capMs` after mount with what's there (late parts then swap in quietly).
+ * The request's parts. The results page mounts after the transition screen,
+ * by which time the request (started at the dates step or by TripPrefetcher)
+ * is normally done; a part that's still out fills in when it arrives.
  */
-export function useTrip(a: TripArgs | null, capMs = 1500) {
+export function useTrip(a: TripArgs | null) {
   const key = a ? tripKey(a) : null;
   const [, bump] = React.useReducer((x: number) => x + 1, 0);
-  const [capped, setCapped] = React.useState(false);
   const entry = React.useMemo(() => (a ? startTrip(a) : null), // eslint-disable-next-line react-hooks/exhaustive-deps
     [key]);
   React.useEffect(() => {
     if (!entry) return;
     entry.listeners.add(bump);
     bump();
-    setCapped(false);
-    const t = window.setTimeout(() => setCapped(true), capMs);
     return () => {
       entry.listeners.delete(bump);
-      window.clearTimeout(t);
     };
-  }, [entry, capMs]);
+  }, [entry]);
   const parts = entry?.parts ?? {};
   const done = !!entry && (entry.done || 'done' in parts);
-  return { parts, done, show: done || capped };
+  return { parts, done };
 }
 
 /**
