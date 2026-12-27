@@ -9,10 +9,13 @@ export function PassportExpiryField({
   value,
   onChange,
   id = 'passport-expiry',
+  onlyComplete = false,
 }: {
   value: string | null;
   onChange: (v: string | null) => void;
   id?: string;
+  /** Autosave callers: emit only a full month + year, or null when both are cleared (never a half-picked date). */
+  onlyComplete?: boolean;
 }) {
   const [month, setMonth] = React.useState(value ? value.slice(5, 7) : '');
   const [year, setYear] = React.useState(value ? value.slice(0, 4) : '');
@@ -27,7 +30,10 @@ export function PassportExpiryField({
   const years = Array.from({ length: 11 }, (_, i) => String(now + i));
   if (year && Number(year) < now) years.unshift(year);
 
-  const emit = (m: string, y: string) => onChange(m && y ? `${y}-${m}` : null);
+  const emit = (m: string, y: string) => {
+    if (onlyComplete && !!m !== !!y) return;
+    onChange(m && y ? `${y}-${m}` : null);
+  };
   const style: React.CSSProperties = {
     flex: 1,
     background: 'var(--bg-inset)',

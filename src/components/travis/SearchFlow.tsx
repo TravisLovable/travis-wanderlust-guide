@@ -4,6 +4,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useGooglePlaces, type SelectedPlace } from "@/hooks/useGooglePlaces";
 import { addRecentSearch, readRecentSearches } from "@/lib/recentSearches";
+import { addRecentDeparture, readRecentDepartures } from "@/lib/recentDepartures";
+import { useTravelContext } from "@/contexts/TravelContext";
+import { useDeparture } from "@/hooks/useDeparture";
+import { departureFromPlace, fromLocation, km, useHomePoint, type Departure } from "@/lib/departure";
+import { homeCountryCode } from "@/lib/home";
 import {
   MonthGrid,
   MONTHS_SHORT,
@@ -15,8 +20,11 @@ import {
 import { CalendarIcon, ChevronLeftIcon, PinIcon, SearchIcon } from "./IconSet";
 
 /**
- * Full-screen search: destination → dates → results, in one view.
+ * Full-screen search: FROM + destination → dates → results, in one view.
  *
+ * - The first step is one card: FROM over DESTINATION. The active row is an
+ *   inline text field; suggestions for it list directly below the card.
+ *   Picking a FROM city (or "Next" on the keyboard) moves to DESTINATION.
  * - Opens over the homepage (fade + slide up). Input pinned at top, results
  *   below; the frame never changes height while results load.
  * - Picking a destination slides horizontally to the date step; the back arrow
@@ -33,7 +41,11 @@ type Props = {
   onSearch: (place: SelectedPlace, dates: { checkin: string; checkout: string }) => void;
   /** Start on the date step with this destination (e.g. from the Monitoring list). */
   initialPlace?: SelectedPlace | null;
+  /** Which row of the card has focus when the search opens. */
+  initialField?: Field;
 };
+
+type Field = "from" | "to";
 
 type WatchedTrip = {
   id: string;
@@ -112,7 +124,7 @@ const fmtRangeIso = (a: string, b: string) => {
 };
 const calLabel = (d: CalDate) => `${MONTHS_SHORT[d.m]} ${d.d}`;
 
-export function SearchFlow({ open, onClose, onSearch, initialPlace = null }: Props) {
+export function SearchFlow({ open, onClose, onSearch, initialPlace = null, initialField = "to" }: Props) {
   const desktop = useMediaDesktop();
   const vv = useVisualViewport(open && !desktop);
   const drag = useDragControls();
@@ -173,6 +185,7 @@ export function SearchFlow({ open, onClose, onSearch, initialPlace = null }: Pro
               onClose={onClose}
               onSearch={onSearch}
               initialPlace={initialPlace}
+              initialField={initialField}
               startDrag={(e) => !desktop && drag.start(e)}
             />
           </motion.div>
@@ -186,10 +199,12 @@ type BodyProps = {
   onClose: () => void;
   onSearch: Props["onSearch"];
   initialPlace: SelectedPlace | null;
+  initialField: Field;
   startDrag: (e: React.PointerEvent) => void;
 };
 
-function FlowBody({ onClose, onSearch, initialPlace, startDrag }: BodyProps) {
+function FlowBody({ onClose, onSearch, initialPlace, initialField, startDrag }: BodyProps) {
+  const [field, setField] = React.useState<Field>(initialField);
   const [place, setPlace] = React.useState<SelectedPlace | null>(initialPlace);
   const [step, setStep] = React.useState<"place" | "dates">(initialPlace ? "dates" : "place");
   // +1 = forward (slide in from the right), -1 = back.
@@ -234,7 +249,7 @@ function FlowBody({ onClose, onSearch, initialPlace, startDrag }: BodyProps) {
           className="font-travis-mono uppercase"
           style={{ fontSize: 10, letterSpacing: "0.16em", color: "var(--ink-4)" }}
         >
-          {step === "place" ? "Where to?" : "When?"}
+          {step === "dates" ? "When?" : field === "from" ? "Where from?" : "Where to?"}
         </span>
       </div>
 
@@ -256,7 +271,7 @@ function FlowBody({ onClose, onSearch, initialPlace, startDrag }: BodyProps) {
             style={{ background: "var(--bg)" }}
           >
             {step === "place" || !place ? (
-              <PlaceStep onPicked={goDates} onSearch={onSearch} initialQuery="" />
+              <PlaceStep onPicked={goDates} onSearch={onSearch} field={field} setField={setField} />
             ) : (
               <DatesStep place={place} onBack={goBack} onSearch={onSearch} />
             )}
@@ -272,102 +287,160 @@ function FlowBody({ onClose, onSearch, initialPlace, startDrag }: BodyProps) {
 function PlaceStep({
   onPicked,
   onSearch,
-  initialQuery,
+  field,
+  setField,
 }: {
   onPicked: (p: SelectedPlace) => void;
   onSearch: Props["onSearch"];
-  initialQuery: string;
+  field: Field;
+  setField: (f: Field) => void;
 }) {
-  const [query, setQuery] = React.useState(initialQuery);
+  const [toQuery, setToQuery] = React.useState("");
+  const [fromQuery, setFromQuery] = React.useState("");
   const [resolving, setResolving] = React.useState<string | null>(null);
-  const input = React.useRef<HTMLInputElement>(null);
-  const { suggestions, resultsFor, isLoading, getPlaceDetails } = useGooglePlaces(query, true, "destination");
+  const toInput = React.useRef<HTMLInputElement>(null);
+  const fromInput = React.useRef<HTMLInputElement>(null);
+  const { setPickedDeparture } = useTravelContext();
+  const departure = useDeparture();
+  // A FROM pick shows at once; the place details (coordinates) land a moment later.
+  const [pendingFrom, setPendingFrom] = React.useState<string | null>(null);
+
+  const to = useGooglePlaces(toQuery, field === "to", "destination");
+  const from = useGooglePlaces(fromQuery, field === "from", "city");
+  const active = field === "from" ? from : to;
+  const query = field === "from" ? fromQuery : toQuery;
 
   // Focus immediately (inherits the keyboard opened by primeKeyboard()).
   React.useLayoutEffect(() => {
-    input.current?.focus({ preventScroll: true });
+    (field === "from" ? fromInput : toInput).current?.focus({ preventScroll: true });
+    // Only on open; later moves focus the input directly.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const typed = query.trim().length >= 2;
-  const stale = typed && resultsFor !== query; // showing an older query's list
-  const showRows = typed && suggestions.length > 0;
+  const stale = typed && active.resultsFor !== query; // showing an older query's list
+  const showRows = typed && active.suggestions.length > 0;
 
-  const pick = async (placeId: string) => {
+  // Move to DESTINATION inside the tap, so iOS keeps the keyboard up.
+  const goTo = () => {
+    setField("to");
+    setFromQuery("");
+    toInput.current?.focus({ preventScroll: true });
+  };
+  const chooseFrom = (d: Departure) => {
+    setPickedDeparture(d);
+    setPendingFrom(null);
+    goTo();
+  };
+  const pickFromPlace = async (placeId: string, label: string) => {
+    if (resolving) return;
+    setPendingFrom(label);
+    goTo();
+    setResolving(placeId);
+    const p = await from.getPlaceDetails(placeId);
+    setResolving(null);
+    setPendingFrom(null);
+    if (p) {
+      const d = departureFromPlace(p);
+      setPickedDeparture(d);
+      addRecentDeparture(d);
+    }
+  };
+
+  const pickTo = async (placeId: string) => {
     if (resolving) return;
     setResolving(placeId);
-    const p = await getPlaceDetails(placeId);
+    const p = await to.getPlaceDetails(placeId);
     setResolving(null);
     if (p) {
-      input.current?.blur();
+      toInput.current?.blur();
       onPicked(p);
     }
   };
 
+  const fromLabel = pendingFrom ?? departure?.label ?? "";
+
   return (
     <>
       <div className="shrink-0 px-4">
-        <label
-          className="flex items-center gap-2.5 border border-travis-hair-strong px-3.5"
-          style={{ borderRadius: 10, background: "var(--bg-raised)", height: 50 }}
+        {/* One card, one hairline: FROM over DESTINATION. Same height, type and focus state. */}
+        <div
+          className="border border-travis-hair-strong"
+          style={{ borderRadius: 12, background: "var(--bg-raised)", padding: 4 }}
         >
-          <SearchIcon style={{ color: "var(--ink-3)", flexShrink: 0 }} />
-          <input
-            ref={input}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && showRows && !stale) pick(suggestions[0].place_id);
+          <CardRow
+            label="From"
+            active={field === "from"}
+            inputRef={fromInput}
+            value={field === "from" ? fromQuery : fromLabel}
+            placeholder={field === "from" ? fromLabel || "City" : "City"}
+            onFocus={() => {
+              if (field !== "from") {
+                setField("from");
+                setFromQuery("");
+              }
             }}
-            placeholder="City or country"
-            aria-label="Destination"
-            aria-autocomplete="list"
-            aria-controls="search-results"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="words"
-            spellCheck={false}
-            enterKeyHint="search"
-            className="bg-transparent border-0 outline-none flex-1 min-w-0 font-travis"
-            style={{ color: "var(--ink)", fontSize: 17, height: "100%" }}
+            onChange={setFromQuery}
+            onClear={() => {
+              setFromQuery("");
+              fromInput.current?.focus();
+            }}
+            enterKeyHint="next"
+            onEnter={() => {
+              if (typed && showRows && !stale) {
+                const s0 = from.suggestions[0];
+                pickFromPlace(s0.place_id, s0.structured_formatting.main_text || s0.description);
+              } else goTo();
+            }}
+            ariaLabel="From"
+            listId="search-results"
           />
-          {query && (
-            <button
-              type="button"
-              aria-label="Clear"
-              onClick={() => {
-                setQuery("");
-                input.current?.focus();
-              }}
-              className="grid place-items-center border-0 cursor-pointer shrink-0"
-              style={{ width: 22, height: 22, borderRadius: 999, background: "var(--hair-strong)", color: "var(--bg)" }}
-            >
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden>
-                <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
-              </svg>
-            </button>
-          )}
-        </label>
-        {/* Loading: a thin sweep under the input; nothing else moves. */}
+          <div aria-hidden style={{ height: 1, background: "var(--hair)", margin: "0 12px" }} />
+          <CardRow
+            label="Destination"
+            active={field === "to"}
+            inputRef={toInput}
+            value={toQuery}
+            placeholder="City or country"
+            onFocus={() => setField("to")}
+            onChange={setToQuery}
+            onClear={() => {
+              setToQuery("");
+              toInput.current?.focus();
+            }}
+            enterKeyHint="search"
+            onEnter={() => {
+              if (showRows && !stale) pickTo(to.suggestions[0].place_id);
+            }}
+            ariaLabel="Destination"
+            listId="search-results"
+          />
+        </div>
+        {/* Loading: a thin sweep under the card; nothing else moves. */}
         <div aria-hidden className="relative overflow-hidden" style={{ height: 2, marginTop: 6 }}>
-          {typed && isLoading && <span className="travis-search-sweep" />}
+          {typed && active.isLoading && <span className="travis-search-sweep" />}
         </div>
       </div>
 
       <div
         id="search-results"
         role="listbox"
-        aria-busy={isLoading}
+        aria-busy={active.isLoading}
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2"
         style={{ WebkitOverflowScrolling: "touch" }}
+        // Keep the keyboard up while tapping a suggestion.
+        onPointerDown={(e) => {
+          if ((e.target as HTMLElement).closest("button")) e.preventDefault();
+        }}
       >
         {!typed ? (
-          <EmptyState onPicked={onPicked} onSearch={onSearch} />
+          field === "from" ? <FromEmptyState current={departure} onPick={chooseFrom} /> : <EmptyState onPicked={onPicked} onSearch={onSearch} />
         ) : showRows ? (
           <ul
             className="m-0 p-0 list-none"
             style={{ opacity: stale ? 0.45 : 1, transition: "opacity 120ms ease" }}
           >
-            {suggestions.map((s) => (
+            {active.suggestions.map((s) => (
               <li key={s.place_id}>
                 <Row
                   icon={<PinIcon style={{ color: "var(--ink-3)" }} />}
@@ -375,7 +448,11 @@ function PlaceStep({
                   sub={s.structured_formatting.secondary_text}
                   busy={resolving === s.place_id}
                   disabled={stale}
-                  onClick={() => pick(s.place_id)}
+                  onClick={() =>
+                    field === "from"
+                      ? pickFromPlace(s.place_id, s.structured_formatting.main_text || s.description)
+                      : pickTo(s.place_id)
+                  }
                 />
               </li>
             ))}
@@ -386,13 +463,159 @@ function PlaceStep({
               Powered by Google
             </li>
           </ul>
-        ) : !isLoading && !stale ? (
-          <Hint>No matching destinations.</Hint>
+        ) : !active.isLoading && !stale ? (
+          <Hint>{field === "from" ? "No matching cities." : "No matching destinations."}</Hint>
         ) : (
           <SkeletonRows />
         )}
       </div>
     </>
+  );
+}
+
+/** One row of the search card: mono label over an inline text field. */
+function CardRow({
+  label,
+  active,
+  inputRef,
+  value,
+  placeholder,
+  onFocus,
+  onChange,
+  onClear,
+  onEnter,
+  enterKeyHint,
+  ariaLabel,
+  listId,
+}: {
+  label: string;
+  active: boolean;
+  inputRef: React.RefObject<HTMLInputElement>;
+  value: string;
+  placeholder: string;
+  onFocus: () => void;
+  onChange: (v: string) => void;
+  onClear: () => void;
+  onEnter: () => void;
+  enterKeyHint: "next" | "search";
+  ariaLabel: string;
+  listId: string;
+}) {
+  return (
+    <label
+      className="flex items-center gap-2 cursor-text transition-colors"
+      style={{
+        height: 58,
+        padding: "0 12px",
+        borderRadius: 9,
+        background: active ? "var(--bg-inset)" : "transparent",
+        boxShadow: active ? "inset 0 0 0 1px var(--hair-strong)" : undefined,
+      }}
+    >
+      <span className="flex-1 min-w-0 flex flex-col justify-center" style={{ gap: 3 }}>
+        <span
+          className="font-travis-mono uppercase"
+          style={{ fontSize: 10, letterSpacing: "0.12em", color: active ? "var(--ink-2)" : "var(--ink-4)" }}
+        >
+          {label}
+        </span>
+        <input
+          ref={inputRef}
+          value={value}
+          onFocus={onFocus}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              onEnter();
+            }
+          }}
+          placeholder={placeholder}
+          aria-label={ariaLabel}
+          aria-autocomplete="list"
+          aria-controls={listId}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="words"
+          spellCheck={false}
+          enterKeyHint={enterKeyHint}
+          className="bg-transparent border-0 outline-none w-full min-w-0 font-travis p-0"
+          // 16px: smaller makes iOS zoom the page on focus.
+          style={{ color: "var(--ink)", fontSize: 16, fontWeight: 500, lineHeight: 1.2, letterSpacing: "-0.005em" }}
+        />
+      </span>
+      {active && value && (
+        <button
+          type="button"
+          aria-label={`Clear ${ariaLabel}`}
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={onClear}
+          className="grid place-items-center border-0 cursor-pointer shrink-0"
+          style={{ width: 22, height: 22, borderRadius: 999, background: "var(--hair-strong)", color: "var(--bg)" }}
+        >
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden>
+            <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
+          </svg>
+        </button>
+      )}
+    </label>
+  );
+}
+
+/** FROM with nothing typed: home city, where you are (if different), recent departures. */
+function FromEmptyState({ current, onPick }: { current: Departure | null; onPick: (d: Departure) => void }) {
+  const { userProfile } = useAuth();
+  const { location } = useTravelContext();
+  const homeCity = (userProfile?.home_city as string | null | undefined)?.trim() || null;
+  const homePoint = useHomePoint(homeCity);
+  const [recent] = React.useState(readRecentDepartures);
+
+  const home: Departure | null = homeCity
+    ? { label: homeCity, city: homeCity.split(",")[0].trim(), cc: homeCountryCode(homeCity), lat: homePoint?.lat, lng: homePoint?.lng, source: "picked" }
+    : null;
+  const here = location?.source === "device" ? fromLocation(location) : null;
+  // "Current location" only when it isn't home (same city, or within ~30 km).
+  const hereDiffers =
+    !!here &&
+    (!home ||
+      (here.label !== home.label &&
+        !(homePoint && here.lat != null && here.lng != null && km(homePoint.lat, homePoint.lng, here.lat, here.lng) < 30)));
+  const shown = new Set([home?.label, hereDiffers ? here?.label : null]);
+  const recents = recent.filter((d) => !shown.has(d.label));
+  const tick = (d: Departure | null) => (d && current?.label === d.label ? <Check /> : null);
+
+  if (!home && !hereDiffers && !recents.length) return null;
+  return (
+    <div className="pb-4">
+      {home && (
+        <Row icon={<PinIcon style={{ color: "var(--ink-3)" }} />} title={home.label} sub="Home" trailing={tick(home)} onClick={() => onPick(home)} />
+      )}
+      {hereDiffers && here && (
+        <Row
+          icon={<PinIcon style={{ color: "var(--ink-3)" }} />}
+          title={here.label}
+          sub="Current location"
+          trailing={tick(here)}
+          onClick={() => onPick({ ...here, source: "picked" })}
+        />
+      )}
+      {recents.length > 0 && (
+        <>
+          <SectionLabel>Recent</SectionLabel>
+          {recents.map((d) => (
+            <Row key={d.label} icon={<PinIcon style={{ color: "var(--ink-3)" }} />} title={d.label} trailing={tick(d)} onClick={() => onPick(d)} />
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Check() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--signal-ok)" strokeWidth="2.2" aria-hidden>
+      <path d="M5 12.5l4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
@@ -444,9 +667,7 @@ function EmptyState({
   }, [isAuthenticated]);
 
   const loading = trips === null;
-  if (!loading && !trips.length && !recent.length) {
-    return <Hint>Search any city or country.</Hint>;
-  }
+  if (!loading && !trips.length && !recent.length) return null;
 
   return (
     <div className="pb-4">
@@ -629,11 +850,14 @@ function Row({
   sub,
   busy,
   disabled,
+  trailing,
   onClick,
 }: {
   icon: React.ReactNode;
   title: string;
   sub?: string;
+  /** Right edge, e.g. a check on the current choice. */
+  trailing?: React.ReactNode;
   busy?: boolean;
   disabled?: boolean;
   onClick: () => void;
@@ -662,7 +886,7 @@ function Row({
         )}
       </span>
       <span className="shrink-0" style={{ width: 16, color: "var(--ink-4)" }} aria-hidden>
-        {busy ? <span className="travis-search-spinner" /> : null}
+        {busy ? <span className="travis-search-spinner" /> : trailing ?? null}
       </span>
     </button>
   );

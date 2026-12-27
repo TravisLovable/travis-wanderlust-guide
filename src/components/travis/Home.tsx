@@ -6,7 +6,6 @@ import { Topbar } from "./Topbar";
 import { MobileHeader } from "./MobileHeader";
 import { SearchFlow, primeKeyboard } from "./SearchFlow";
 import { MonitoringList } from "./MonitoringList";
-import { DepartureSheet } from "./DepartureSheet";
 import { cn } from "@/lib/utils";
 
 export type HomeProps = {
@@ -18,7 +17,7 @@ export function Home({ onSearch }: HomeProps) {
   // straight to results. `flowPlace` starts it on the date step (Monitoring).
   const [flowOpen, setFlowOpen] = React.useState(false);
   const [flowPlace, setFlowPlace] = React.useState<SelectedPlace | null>(null);
-  const [departureOpen, setDepartureOpen] = React.useState(false);
+  const [flowField, setFlowField] = React.useState<"from" | "to">("to");
 
   // Always open at the top (headline + destination box in view). The one
   // exception is the LIVE chip's link to the monitored list (/#monitoring).
@@ -32,9 +31,10 @@ export function Home({ onSearch }: HomeProps) {
   // when far from home, else the home city. Results re-check with the trip date.
   const departure = useDeparture();
 
-  const openSearch = (startAt: SelectedPlace | null = null) => {
+  const openSearch = (startAt: SelectedPlace | null = null, field: "from" | "to" = "to") => {
     // Destination step: open the iOS keyboard inside this tap (see primeKeyboard).
     if (!startAt) primeKeyboard();
+    setFlowField(field);
     setFlowPlace(startAt);
     setFlowOpen(true);
   };
@@ -93,33 +93,12 @@ export function Home({ onSearch }: HomeProps) {
               padding: 6,
             }}
           >
-            <button
-              type="button"
-              onClick={() => setDepartureOpen(true)}
-              aria-label={`From ${departure?.label ?? "not set"}. Change departure city`}
-              className="w-full text-left cursor-pointer bg-transparent border-0 transition-colors hover:bg-white/[0.02] rounded-lg"
-              // A little tighter than DESTINATION so the first Monitoring row stays above the fold.
-              style={{ padding: "11px 22px" }}
-            >
-              <div
-                className="font-travis-mono uppercase"
-                style={{ fontSize: 10, letterSpacing: "0.12em", color: "var(--ink-4)", marginBottom: 4 }}
-              >
-                From
-              </div>
-              <div
-                className="font-travis truncate"
-                style={{
-                  fontSize: 14,
-                  fontWeight: 500,
-                  lineHeight: 1.15,
-                  color: departure ? "rgba(255,255,255,0.98)" : "var(--ink-3)",
-                  letterSpacing: "-0.005em",
-                }}
-              >
-                {departure?.label ?? "Your city"}
-              </div>
-            </button>
+            <FieldButton
+              label="From"
+              value={departure?.label ?? "Your city"}
+              muted={!departure}
+              onClick={() => openSearch(null, "from")}
+            />
             <div aria-hidden style={{ height: 1, background: "var(--hair)", margin: "0 16px" }} />
             <FieldButton
               label="Destination"
@@ -167,13 +146,14 @@ export function Home({ onSearch }: HomeProps) {
         open={flowOpen}
         onClose={() => setFlowOpen(false)}
         initialPlace={flowPlace}
+        initialField={flowField}
         onSearch={(p, dates) => {
           setFlowOpen(false);
           onSearch(p, dates);
         }}
       />
 
-      <DepartureSheet open={departureOpen} onOpenChange={setDepartureOpen} />
+
     </div>
   );
 }
@@ -204,7 +184,8 @@ function FieldButton({
         "hover:bg-white/[0.02] rounded-lg",
         divider && "md:border-r md:border-travis-hair",
       )}
-      style={{ padding: "14px 22px" }}
+      // Both card rows share this: same height, type and focus.
+      style={{ padding: "12px 22px" }}
     >
       <div
         className="font-travis-mono uppercase flex items-center gap-2"
@@ -221,7 +202,7 @@ function FieldButton({
       <div
         className="font-travis truncate"
         style={{
-          fontSize: 14.5,
+          fontSize: 14,
           fontWeight: 500,
           lineHeight: 1.15,
           color: muted ? "var(--ink-3)" : "rgba(255,255,255,0.98)",

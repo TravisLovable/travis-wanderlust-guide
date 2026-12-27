@@ -50,7 +50,7 @@ export function departureFromPlace(p: SelectedPlace, source: DepartureSource = "
   };
 }
 
-function fromLocation(l: CurrentLocation): Departure | null {
+export function fromLocation(l: CurrentLocation): Departure | null {
   const city = (l.city || l.label.split(",")[0] || "").trim();
   if (!city) return null;
   const tail = l.code === "US" ? l.label.split(",")[1]?.trim() : l.country;

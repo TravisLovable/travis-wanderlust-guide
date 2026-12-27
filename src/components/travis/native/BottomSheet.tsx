@@ -46,7 +46,7 @@ export function BottomSheet({
         {(title || description) && (
           <DrawerHeader>
             {title && (
-              <DrawerTitle className="font-travis-display text-travis-ink">
+              <DrawerTitle className="font-travis text-travis-ink" style={{ fontSize: 17, fontWeight: 600, letterSpacing: "-0.01em" }}>
                 {title}
               </DrawerTitle>
             )}

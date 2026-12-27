@@ -159,7 +159,11 @@ export const TravelProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const patch = changed ? { passport_country: v, passport_expires: null } : { passport_country: v };
     updateProfile({ ...(userProfile ?? {}), ...patch });
     const { data, error } = await supabase.from('users').update(patch).eq('auth_id', user.id).select().single();
-    if (!error && data) updateProfile(data);
+    if (error || !data) {
+      updateProfile(userProfile); // put the old passport back
+      throw error ?? new Error('Passport not saved');
+    }
+    updateProfile(data);
   }, [user, userProfile, profilePassport, updateProfile]);
 
   // ── IP geolocation via direct browser call (single source of truth) ──

@@ -10,7 +10,6 @@ export { SourcesFooter } from "./SourcesFooter";
 export type { Source } from "./SourcesFooter";
 export { PassportPicker } from "./PassportPicker";
 export { LockedEntry, PassportChangeLine } from "./EntryPassport";
-export { DepartureSheet } from "./DepartureSheet";
 export { FLAG, flagFor } from "./FLAG";
 export { Home } from "./Home";
 export type { HomeProps } from "./Home";
