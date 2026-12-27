@@ -52,6 +52,7 @@ export function TransitCard({ placeDetails }: TransitCardProps) {
 
   return (
     <SubcardFrame
+      bare
       label="Airport → City"
       meta={
         list.length > 1 ? (
@@ -69,7 +70,7 @@ export function TransitCard({ placeDetails }: TransitCardProps) {
       }
     >
       {loading && list.length === 0 ? (
-        <div className="font-travis" style={{ padding: "16px 20px", color: "var(--ink-3)", fontSize: 13 }}>
+        <div className="font-travis" style={{ padding: "16px 0", color: "var(--ink-3)", fontSize: 13 }}>
           Checking routes…
         </div>
       ) : (
@@ -78,7 +79,7 @@ export function TransitCard({ placeDetails }: TransitCardProps) {
             <div
               key={a.name}
               style={{
-                padding: "12px 20px",
+                padding: "12px 0",
                 borderBottom: i < list.length - 1 ? "1px solid var(--hair)" : 0,
               }}
             >
