@@ -45,8 +45,17 @@ export type TripArgs = {
   brief: BriefArgs | null;
 };
 
-/** Server brief: the chip counts `beforeYouGo`; the brief text is the first one or two. */
-export type BriefPart = { greeting: string; summary: string; source: 'template' | 'ai'; beforeYouGo: string[] };
+/**
+ * Server brief. `beforeYouGo`: every item, in order, with its results-page
+ * category; the brief is written from the first one or two, the icons with
+ * an item get a dot, and the chip counts those categories.
+ */
+export type BriefPart = {
+  greeting: string;
+  summary: string;
+  source: 'template' | 'ai';
+  beforeYouGo: { text: string; section: string }[];
+};
 
 export type Parts = Partial<Record<
   'visa' | 'weather' | 'astronomy' | 'water' | 'currency' | 'holidays' | 'ground' | 'typical' | 'brief' | 'done',
@@ -94,8 +103,27 @@ export function startTrip(a: TripArgs): Entry {
   return entry;
 }
 
+/**
+ * Resolves in idle time between frames. The transition screen animates while
+ * this request runs, so its own work (the CDC data, parsing lines) never
+ * takes a frame from the animation.
+ */
+const idle = () =>
+  new Promise<void>((r) => {
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    if (ric) ric(() => r(), { timeout: 300 });
+    // WKWebView has no requestIdleCallback: run just after a frame is painted.
+    else requestAnimationFrame(() => setTimeout(r, 0));
+  });
+
+/** Load the CDC data (a ~130 KB JSON parse) once, in idle time at app start. */
+export function warmTripData() {
+  void idle().then(() => loadCdc()).catch(() => undefined);
+}
+
 async function run(a: TripArgs, entry: Entry, notify: () => void) {
   const cc = a.place.country_code?.toUpperCase() ?? null;
+  await idle();
   const usPassport = !!a.passport && /^(us|usa|united states)/i.test(a.passport);
   const [session, yellowFever] = await Promise.all([
     supabase.auth.getSession().then((r) => r.data.session).catch(() => null),
@@ -124,6 +152,7 @@ async function run(a: TripArgs, entry: Entry, notify: () => void) {
   for (;;) {
     const { value, done } = await reader.read();
     if (value) buf += dec.decode(value, { stream: true });
+    await idle();
     let i: number;
     while ((i = buf.indexOf('\n')) >= 0) {
       const line = buf.slice(0, i).trim();

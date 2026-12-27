@@ -36,6 +36,12 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+/** Brief item source → results-page category (icon row). */
+const SECTION: Record<string, string> = {
+  entry: "entry", exit: "entry", passport: "entry", health: "health",
+  holidays: "events", events: "events", ground: "ground", airport: "transfer", money: "money",
+};
+
 /** Bump to drop every cached entry of one source after a shape change. */
 const V = "v1";
 
@@ -190,12 +196,14 @@ Deno.serve(async (req) => {
         here: br.here === true, yellowFever: br.yellowFever === true,
       };
       // Picks: cached per input set (sources inside have their own lifetimes).
-      const picks = await cached(db, `brief:${V}:${await hashKey(input)}`, DAY, () => buildBrief(db, input), {
+      const picks = await cached(db, `brief:v2:${await hashKey(input)}`, DAY, () => buildBrief(db, input), {
         onWrite: (w) => writes.push(w),
       });
       // Every eligible item, in order: the status chip counts these, and the
       // brief is the first one or two. One source, so they can't disagree.
-      const beforeYouGo = picks.candidates.filter((c) => c.eligible).map((c) => c.text);
+      // Each item carries the results-page category it belongs to: the app
+      // dots those icons and the chip counts the dotted categories.
+      const beforeYouGo = picks.candidates.filter((c) => c.eligible).map((c) => ({ text: c.text, section: SECTION[c.source] ?? "entry" }));
       const base = { greeting: picks.greeting, beforeYouGo, ms: 0 };
       send("brief", { ...base, summary: picks.summary, source: "template", ms: Math.round(performance.now() - s) });
       const profile = { firstName, homeCity: br.originCity ?? null, passportCountry: br.originCountry ?? null };

@@ -1,7 +1,6 @@
 import * as React from "react";
 import { Share } from "lucide-react";
 import { ChevronLeftIcon } from "../IconSet";
-import { FinishSetupLine, MonitorSwitch, type TripMonitor } from "./WatchTripBar";
 import { differenceInDays, format } from "date-fns";
 
 type ResultsHeaderProps = {
@@ -29,8 +28,6 @@ type ResultsHeaderProps = {
   shareState?: "idle" | "busy" | "copied";
   /** Traveler is there now: "In Palomino · through Dec 13" instead of the trip line. */
   here?: boolean;
-  /** Monitor state: compact switch in the top bar, "Finish setup" under the title. */
-  monitor?: TripMonitor;
 };
 
 export function ResultsHeader({
@@ -43,7 +40,6 @@ export function ResultsHeader({
   onShare,
   shareState = "idle",
   here = false,
-  monitor,
 }: ResultsHeaderProps) {
   const start = toDate(checkin);
   const end = toDate(checkout);
@@ -79,7 +75,8 @@ export function ResultsHeader({
         </button>
         {entryBadge && (
           <span
-            className="font-travis inline-flex items-center gap-1.5 min-w-0"
+            // Never truncated: the bar holds only ‹ New search, this and Share.
+            className="font-travis inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             style={{ fontSize: 12.5, color: entryBadge.ok ? "var(--signal-ok)" : "var(--signal-warn)" }}
           >
             <span
@@ -93,11 +90,10 @@ export function ResultsHeader({
                 background: entryBadge.ok ? "var(--signal-ok)" : "var(--signal-warn)",
               }}
             />
-            <span className="truncate">{entryBadge.text}</span>
+            <span>{entryBadge.text}</span>
           </span>
         )}
         <span className="ml-auto inline-flex items-center gap-3 shrink-0">
-          {monitor && <MonitorSwitch monitor={monitor} />}
           {onShare && (
             <button
               type="button"
@@ -133,11 +129,6 @@ export function ResultsHeader({
       >
         {line}
       </div>
-      {monitor?.on && !monitor.connected && (
-        <div className="mt-1.5">
-          <FinishSetupLine monitor={monitor} />
-        </div>
-      )}
     </header>
   );
 }

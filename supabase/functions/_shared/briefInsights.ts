@@ -38,7 +38,7 @@ export function greetingFor(timeOfDay: string, firstName: string | null | undefi
 }
 
 export type Candidate = {
-  source: "ground" | "events" | "holidays" | "entry" | "exit" | "passport" | "airport" | "money";
+  source: "ground" | "events" | "holidays" | "entry" | "exit" | "passport" | "airport" | "money" | "health";
   tier: TierName;
   text: string;
   dates: string | null;
@@ -340,7 +340,7 @@ async function airportCandidates(i: BriefInput): Promise<Candidate[]> {
 function healthCandidates(i: BriefInput): Candidate[] {
   if (!i.yellowFever) return [];
   return [candidate({
-    source: "entry", tier: "entry",
+    source: "health", tier: "entry",
     text: `${countryName(i.place.country_code)} requires proof of a yellow fever vaccine to enter.`,
     dates: null, source_name: "CDC",
     scores: { specific: 3, non_obvious: 3, actionable: 3 }, shown_in_tile: false,

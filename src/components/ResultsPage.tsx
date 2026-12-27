@@ -13,10 +13,9 @@ import { Topbar } from '@/components/travis/Topbar';
 import { ResultsHeader } from '@/components/travis/results/ResultsHeader';
 import { BriefBlock } from '@/components/travis/results/BriefBlock';
 import { WatchTripBar, useTripMonitor } from '@/components/travis/results/WatchTripBar';
-import { TripSections } from '@/components/travis/results/TripSections';
+import { TripSections, type SectionKey } from '@/components/travis/results/TripSections';
 import { PassportExpiryPrompt } from '@/components/travis/PassportExpiryPrompt';
 import { toCountryCode } from '@/lib/countryCodes';
-import { loadCdc, yellowFeverRequiredFromUS } from '@/lib/cdcHealth';
 import { shareBrief } from '@/lib/shareBrief';
 
 interface ResultsPageProps {
@@ -97,25 +96,19 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   }, [serverBrief, wantsBrief, firstName]);
   const insightsLoading = false;
   const insightsError = null;
-  const badgeCount = serverBrief ? serverBrief.beforeYouGo.length : null;
+  // One dot per category with an item; the chip counts those categories.
+  const dots = React.useMemo(() => {
+    const out: Partial<Record<SectionKey, string>> = {};
+    for (const it of serverBrief?.beforeYouGo ?? []) if (!out[it.section as SectionKey]) out[it.section as SectionKey] = it.text;
+    return out;
+  }, [serverBrief]);
+  const badgeCount = serverBrief ? Object.keys(dots).length : null;
 
   // When the verified facts arrived ("Checked X min ago").
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
   useEffect(() => {
     setCheckedAt(factsReady ? Date.now() : null);
   }, [factsReady, dates.checkin, dates.checkout, placeDetails?.latitude, placeDetails?.longitude]);
-
-  // CDC: is a yellow fever vaccine required to enter from the US?
-  const [yellowFever, setYellowFever] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    setYellowFever(false);
-    if (countryCode && passport && /^(us|united states)/i.test(passport))
-      loadCdc().then((d) => !cancelled && setYellowFever(yellowFeverRequiredFromUS(d.countries[countryCode])));
-    return () => {
-      cancelled = true;
-    };
-  }, [countryCode, passport]);
 
   // Share: a read-only link to the brief as shown now.
   const briefText = [insights?.greeting, insights?.summary].filter(Boolean).join('\n\n') || null;
@@ -150,13 +143,16 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
 
         <main
           key={widgetKey}
-          className="flex-1 min-h-0 w-full max-w-[560px] mx-auto px-5 flex flex-col justify-between overflow-y-auto rs-main"
+          className="flex-1 min-h-0 w-full max-w-[560px] mx-auto px-5 flex flex-col justify-between overflow-y-auto rs-main rs-fade"
           style={{
             paddingTop: 'calc(var(--sat) + var(--rs-top, 16px))',
             paddingBottom: 'calc(var(--sab) + var(--rs-bottom, 16px))',
             rowGap: 'var(--rs-gap, 24px)',
           }}
         >
+          {/* Title, icons, brief and tiles sit together with tight gaps; the
+              page's spare height goes above the monitor row at the bottom. */}
+          <div className="flex flex-col" style={{ rowGap: 'var(--rs-tight, 12px)' }}>
           <ResultsHeader
             city={destinationName}
             country={countryName}
@@ -166,7 +162,6 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             onShare={briefText && !insightsLoading ? handleShare : undefined}
             shareState={shareState}
             here={here}
-            monitor={monitor}
             entryBadge={
               // No passport: entry wasn't checked, so no "Clear to go".
               factsReady && badgeCount !== null && !facts?.entryLocked
@@ -189,7 +184,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             passport={passport}
             facts={factsReady ? facts : null}
             ground={factsReady ? ground : null}
-            yellowFeverRequired={yellowFever}
+            dots={dots}
           />
 
           <BriefBlock
@@ -200,6 +195,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             checkedAt={checkedAt}
             trip={{ lat: placeDetails?.latitude, lng: placeDetails?.longitude, checkin: dates.checkin, checkout: dates.checkout }}
           />
+          </div>
 
           <WatchTripBar monitor={monitor} dates={dates} here={here} />
         </main>

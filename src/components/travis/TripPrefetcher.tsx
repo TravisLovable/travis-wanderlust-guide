@@ -1,12 +1,16 @@
+import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
-import { usePrefetchTrip } from "@/lib/tripFetch";
+import { useAuth } from "@/contexts/AuthContext";
+import { lookupWatched } from "./results/WatchTripBar";
+import { usePrefetchTrip, warmTripData } from "@/lib/tripFetch";
 import type { SelectedPlace } from "@/types/place";
 
 /**
  * On /search, starts the trip-facts request from the URL as soon as the
  * route opens, so it runs during the transition screen whatever led there
  * (Check trip, a watched trip on Home, a reload or a link). Joins the
- * request the dates step already started when the args match. Renders nothing.
+ * request the dates step already started when the args match. Also looks up
+ * whether the trip is monitored. Renders nothing.
  */
 export function TripPrefetcher() {
   const { pathname, search } = useLocation();
@@ -30,5 +34,11 @@ export function TripPrefetcher() {
       }
     : null;
   usePrefetchTrip(place, ok ? checkin : null, ok ? checkout : null);
+  // And whether it's already monitored, so the bottom row is right on the first frame.
+  const { isAuthenticated } = useAuth();
+  useEffect(() => warmTripData(), []);
+  useEffect(() => {
+    if (ok && isAuthenticated) lookupWatched(lat, lng, checkin!, checkout!);
+  }, [ok, isAuthenticated, lat, lng, checkin, checkout]);
   return null;
 }

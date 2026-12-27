@@ -11,7 +11,7 @@ export function MonitorToggle({
   /** Accessible name, e.g. "Monitor Lisbon". */
   label: string;
   disabled?: boolean;
-  /** "sm" for the results top bar. */
+  /** "sm" for the results page's bottom row. */
   size?: "sm" | "md";
 }) {
   const w = size === "sm" ? 32 : 40, h = size === "sm" ? 20 : 24, k = h - 6;
