@@ -1,23 +1,24 @@
 import * as React from "react";
 import type { SelectedPlace } from "@/hooks/useGooglePlaces";
-import { useDeparture } from "@/hooks/useDeparture";
+import { addRecentSearch } from "@/lib/recentSearches";
 
 import { Topbar } from "./Topbar";
 import { MobileHeader } from "./MobileHeader";
-import { SearchFlow, primeKeyboard } from "./SearchFlow";
+import { SearchFlow } from "./SearchFlow";
+import { SearchCard, type SearchCardHandle } from "./SearchCard";
 import { MonitoringList } from "./MonitoringList";
-import { cn } from "@/lib/utils";
 
 export type HomeProps = {
   onSearch: (place: SelectedPlace, dates: { checkin: string; checkout: string }) => void;
 };
 
 export function Home({ onSearch }: HomeProps) {
-  // Search happens in a full-screen view (SearchFlow): destination → dates →
-  // straight to results. `flowPlace` starts it on the date step (Monitoring).
+  // FROM and DESTINATION are picked right here (SearchCard, suggestions in
+  // place); a destination then opens the date step (SearchFlow) → results.
   const [flowOpen, setFlowOpen] = React.useState(false);
   const [flowPlace, setFlowPlace] = React.useState<SelectedPlace | null>(null);
-  const [flowField, setFlowField] = React.useState<"from" | "to">("to");
+  const card = React.useRef<SearchCardHandle>(null);
+  const cardWrap = React.useRef<HTMLDivElement>(null);
 
   // Always open at the top (headline + destination box in view). The one
   // exception is the LIVE chip's link to the monitored list (/#monitoring).
@@ -27,18 +28,27 @@ export function Home({ onSearch }: HomeProps) {
     if (window.location.hash !== "#monitoring" && mainRef.current) mainRef.current.scrollTop = 0;
   }, []);
 
-  // Departure before dates are picked: a picked city, else the current city
-  // when far from home, else the home city. Results re-check with the trip date.
-  const departure = useDeparture();
+  // A row got focus: glide the card up near the top so its suggestions show
+  // below it (again once the keyboard has resized the view). Put away: back to top.
+  const onActiveChange = React.useCallback((field: "from" | "to" | null) => {
+    const main = mainRef.current;
+    const el = cardWrap.current;
+    if (!main || !el) return;
+    const go = () => {
+      const top = field
+        ? main.scrollTop + el.getBoundingClientRect().top - main.getBoundingClientRect().top - 12
+        : 0;
+      main.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    };
+    requestAnimationFrame(go);
+    if (field) window.setTimeout(go, 350);
+  }, []);
 
-  const openSearch = (startAt: SelectedPlace | null = null, field: "from" | "to" = "to") => {
-    // Destination step: open the iOS keyboard inside this tap (see primeKeyboard).
-    if (!startAt) primeKeyboard();
-    setFlowField(field);
-    setFlowPlace(startAt);
+  const pickDestination = (p: SelectedPlace) => {
+    addRecentSearch(p);
+    setFlowPlace(p);
     setFlowOpen(true);
   };
-
 
   return (
     <div
@@ -84,28 +94,9 @@ export function Home({ onSearch }: HomeProps) {
             awaits.
           </h1>
 
-          {/* Search card: FROM (departure city) over DESTINATION, one hairline between. */}
-          <div
-            className="border border-travis-hair overflow-visible relative"
-            style={{
-              background: "var(--bg-raised)",
-              borderRadius: 12,
-              padding: 6,
-            }}
-          >
-            <FieldButton
-              label="From"
-              value={departure?.label ?? "Your city"}
-              muted={!departure}
-              onClick={() => openSearch(null, "from")}
-            />
-            <div aria-hidden style={{ height: 1, background: "var(--hair)", margin: "0 16px" }} />
-            <FieldButton
-              label="Destination"
-              value="City or country"
-              muted
-              onClick={() => openSearch()}
-            />
+          {/* Search card: FROM over DESTINATION; suggestions open in place, under it. */}
+          <div ref={cardWrap} className="scroll-mt-3">
+            <SearchCard ref={card} onPicked={pickDestination} onSearch={onSearch} onActiveChange={onActiveChange} />
           </div>
 
           <p
@@ -118,7 +109,7 @@ export function Home({ onSearch }: HomeProps) {
               lineHeight: 1.5,
             }}
           >
-            Entry rules, airport friction, weather, currency — resolved before you go.
+            Travis watches your trip and texts you the moment something changes.
           </p>
         </div>
 
@@ -145,8 +136,12 @@ export function Home({ onSearch }: HomeProps) {
       <SearchFlow
         open={flowOpen}
         onClose={() => setFlowOpen(false)}
-        initialPlace={flowPlace}
-        initialField={flowField}
+        place={flowPlace}
+        onBack={() => {
+          // Back to Home to change the destination: focus it inside this tap.
+          setFlowOpen(false);
+          card.current?.focusDestination();
+        }}
         onSearch={(p, dates) => {
           setFlowOpen(false);
           onSearch(p, dates);
@@ -155,62 +150,5 @@ export function Home({ onSearch }: HomeProps) {
 
 
     </div>
-  );
-}
-
-type FieldButtonProps = {
-  label: string;
-  icon?: React.ReactNode;
-  value: string;
-  muted?: boolean;
-  divider?: boolean;
-  onClick: () => void;
-};
-
-function FieldButton({
-  label,
-  icon,
-  value,
-  muted = false,
-  divider = false,
-  onClick,
-}: FieldButtonProps) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "w-full text-left cursor-pointer bg-transparent border-0 transition-colors",
-        "hover:bg-white/[0.02] rounded-lg",
-        divider && "md:border-r md:border-travis-hair",
-      )}
-      // Both card rows share this: same height, type and focus.
-      style={{ padding: "12px 22px" }}
-    >
-      <div
-        className="font-travis-mono uppercase flex items-center gap-2"
-        style={{
-          fontSize: 10,
-          letterSpacing: "0.12em",
-          color: "var(--ink-4)",
-          marginBottom: 4,
-        }}
-      >
-        {icon}
-        {label}
-      </div>
-      <div
-        className="font-travis truncate"
-        style={{
-          fontSize: 14,
-          fontWeight: 500,
-          lineHeight: 1.15,
-          color: muted ? "var(--ink-3)" : "rgba(255,255,255,0.98)",
-          letterSpacing: "-0.005em",
-        }}
-      >
-        {value}
-      </div>
-    </button>
   );
 }

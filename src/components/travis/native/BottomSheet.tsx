@@ -4,10 +4,10 @@ import {
   DrawerContent,
   DrawerDescription,
   DrawerFooter,
-  DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
+import { ChevronLeftIcon } from "../IconSet";
 
 type BottomSheetProps = {
   open: boolean;
@@ -17,14 +17,15 @@ type BottomSheetProps = {
   children: React.ReactNode;
   footer?: React.ReactNode;
   contentClassName?: string;
+  /** Sub-screen: a "‹ {backLabel}" button top-left. */
+  onBack?: () => void;
+  backLabel?: string;
 };
 
 /**
- * Travis-styled bottom sheet. Built on shadcn/vaul Drawer.
- *
- * Use this on mobile in place of a centered modal. The handle, slide-up
- * animation, and scroll-lock behavior come from vaul; this wrapper applies
- * the Travis dark surface + tokens and provides slots for title/footer.
+ * Travis-styled bottom sheet (vaul Drawer): swipe down to close, plus "Done"
+ * top-right on every sheet. Title in the app's sans; a sub-screen gets a back
+ * button top-left.
  */
 export function BottomSheet({
   open,
@@ -34,30 +35,56 @@ export function BottomSheet({
   children,
   footer,
   contentClassName,
+  onBack,
+  backLabel = "Back",
 }: BottomSheetProps) {
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent
         className={cn(
-          "bg-travis-bg-raised border-travis-hair-strong font-travis text-travis-ink",
+          "bg-travis-bg-raised border-travis-hair-strong font-travis text-travis-ink max-h-[92dvh]",
           contentClassName,
         )}
       >
-        {(title || description) && (
-          <DrawerHeader>
-            {title && (
-              <DrawerTitle className="font-travis text-travis-ink" style={{ fontSize: 17, fontWeight: 600, letterSpacing: "-0.01em" }}>
-                {title}
-              </DrawerTitle>
+        <div className="grid items-center" style={{ gridTemplateColumns: "1fr auto 1fr", padding: "10px 12px 6px" }}>
+          <div>
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex items-center gap-0.5 bg-transparent border-0 cursor-pointer font-travis"
+                style={{ fontSize: 15, color: "var(--ink-2)", padding: "6px 4px" }}
+              >
+                <ChevronLeftIcon width={16} height={16} />
+                {backLabel}
+              </button>
             )}
-            {description && (
-              <DrawerDescription className="text-travis-ink-3">
-                {description}
-              </DrawerDescription>
-            )}
-          </DrawerHeader>
+          </div>
+          <DrawerTitle
+            className="font-travis text-travis-ink text-center truncate"
+            style={{ fontSize: 17, fontWeight: 600, letterSpacing: "-0.01em", margin: 0 }}
+          >
+            {title}
+          </DrawerTitle>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => onOpenChange(false)}
+              className="bg-transparent border-0 cursor-pointer font-travis"
+              style={{ fontSize: 15, fontWeight: 600, color: "var(--ink)", padding: "6px 4px" }}
+            >
+              Done
+            </button>
+          </div>
+        </div>
+        {description ? (
+          <DrawerDescription className="text-travis-ink-3 text-center" style={{ fontSize: 13, padding: "0 16px 8px" }}>
+            {description}
+          </DrawerDescription>
+        ) : (
+          <DrawerDescription className="sr-only">{typeof title === "string" ? title : "Sheet"}</DrawerDescription>
         )}
-        <div className="px-4 pb-4 overflow-auto">{children}</div>
+        <div className="px-4 pb-4 overflow-auto" style={{ paddingBottom: "calc(16px + var(--sab))" }}>{children}</div>
         {footer && <DrawerFooter>{footer}</DrawerFooter>}
       </DrawerContent>
     </Drawer>
