@@ -21,10 +21,10 @@ function readCache(userId: string): Cached | null {
 }
 
 /**
- * Texting state for the signed-in user. Texts off: a link text is ready ahead
- * of time; `openMessages()` opens Messages with it pre-filled (sending it turns
- * texts on, consent recorded server-side), and the app re-reads the profile
- * when the user comes back.
+ * Opt-in state for the signed-in user (monitoring and texts are one opt-in).
+ * Not opted in yet: a link text is ready ahead of time; `openMessages()` opens
+ * Messages with it pre-filled (sending it opts in, consent recorded
+ * server-side), and the app re-reads the profile when the user comes back.
  */
 export function useTexting() {
   const { user, userProfile, updateProfile } = useAuth();
@@ -98,11 +98,5 @@ export function useTexting() {
     window.location.href = smsHref(text.number, optedOut ? "START" : text.body);
   }, [optedOut]);
 
-  /** Open Messages, fetching a link text first if none is ready yet. */
-  const finishSetup = useCallback(async () => {
-    const c = link ?? (await fetchLink());
-    if (c) openMessages(c);
-  }, [link, fetchLink, openMessages]);
-
-  return { connected, optedOut, link, refresh, openMessages, finishSetup };
+  return { connected, optedOut, link, refresh, openMessages };
 }
