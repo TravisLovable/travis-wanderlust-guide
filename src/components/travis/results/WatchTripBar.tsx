@@ -19,7 +19,8 @@ type TripStatus = "watching" | "paused";
 type State =
   | { kind: "idle" }
   | { kind: "saving" }
-  | { kind: "trip"; tripId: string; status: TripStatus }
+  /** tripId is null for a moment after tapping Monitor, until the save answers. */
+  | { kind: "trip"; tripId: string | null; status: TripStatus }
   | { kind: "error"; message: string };
 
 const fmt = (iso: string, opts: Intl.DateTimeFormatOptions) =>
@@ -148,28 +149,35 @@ export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "
     // Texts off and a link text is ready: open Messages in this same tap.
     const prepared = !connected ? link : null;
     if (prepared) openMessages(prepared);
-    setState({ kind: "saving" });
+    // Show "Monitoring" right away; the save finishes behind it. If it fails,
+    // the Monitor button comes back with the error.
+    setState({ kind: "trip", tripId: null, status: "watching" });
     const { data, error } = await save(prepared?.code);
     if (error || !data?.trip) {
       setState({ kind: "error", message: "Couldn't save this trip. Try again." });
       return;
     }
-    setState({ kind: "trip", tripId: data.trip.id, status: "watching" });
-    rememberWatched(lat, lng, dates.checkin, dates.checkout, { tripId: data.trip.id, status: "watching" });
+    // Keep a pause made while the save was in flight (idempotent, so safe if React runs it twice).
+    setState((s) => {
+      const status: TripStatus = s.kind === "trip" ? s.status : "watching";
+      rememberWatched(lat, lng, dates.checkin, dates.checkout, { tripId: data.trip.id, status });
+      return { kind: "trip", tripId: data.trip.id, status };
+    });
     if (!prepared && !data.linked && data.text?.number && data.text?.body) openMessages(data.text);
   };
 
   const toggle = async (on: boolean) => {
-    if (state.kind !== "trip") return;
+    if (state.kind !== "trip" || !state.tripId) return;
+    const tripId = state.tripId;
     const prev = state.status;
     const next: TripStatus = on ? "watching" : "paused";
     if (on && !connected && link) openMessages(link); // same as Monitor this trip
     setState({ ...state, status: next });
-    if (!(await updateTrip(state.tripId, next))) {
+    if (!(await updateTrip(tripId, next))) {
       setState({ ...state, status: prev });
       return;
     }
-    rememberWatched(lat, lng, dates.checkin, dates.checkout, { tripId: state.tripId, status: next });
+    rememberWatched(lat, lng, dates.checkin, dates.checkout, { tripId, status: next });
     if (on && !connected && !link) finishSetup();
   };
 

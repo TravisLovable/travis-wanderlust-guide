@@ -80,11 +80,13 @@ Deno.serve(async (req) => {
     homeTimeZone: null,
     placeCache: new Map(),
   };
-  // Home time zone feeds the snapshot's time-difference fields.
-  if (user.home_city) {
+  // Home time zone feeds the snapshot's time-difference fields. Looked up in
+  // the background with the snapshot, so saving the trip answers right away.
+  const homeTimeZone = async () => {
+    if (!user.home_city) return;
     const home = await resolvePlace(ctx, user.home_city).catch(() => null);
     if (home) ctx.homeTimeZone = ((await timeZoneAt(home.lat, home.lng).catch(() => null))?.timezone as string) ?? null;
-  }
+  };
 
   const res = await saveTrip(db, {
     userId: user.id,
@@ -94,6 +96,7 @@ Deno.serve(async (req) => {
     source: "web",
     briefText: typeof body?.brief_text === "string" ? body.brief_text : null,
     ctx,
+    beforeSnapshot: homeTimeZone,
   });
   if ("error" in res) return json({ error: res.error }, 400);
   if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(res.snapshot);
