@@ -1,19 +1,14 @@
 import * as React from "react";
 import type { TravisInsights } from "@/types/insights";
-import type { VerifiedTripFacts } from "@/hooks/useVerifiedTripFacts";
-import { SummaryGrid, type GridTrip } from "./SummaryGrid";
 import { useAuth } from "@/contexts/AuthContext";
 
 type BriefBlockProps = {
   insights: TravisInsights | null;
   loading: boolean;
-  /** True once the verified facts behind the brief and the grid are in. */
+  /** True once the verified facts behind the brief are in. */
   factsReady: boolean;
-  facts: VerifiedTripFacts | null;
   /** When the verified facts were fetched. */
   checkedAt: number | null;
-  /** Place and dates, for the Weather tile's past-year averages. */
-  trip?: GridTrip;
 };
 
 const SKELETON_LINE = (
@@ -42,9 +37,9 @@ function agoLabel(at: number, now: number): string {
  * AI brief + the 2x2 summary grid.
  *
  * The paragraph is the only AI-written text on the page (travis-insights,
- * grounded on verified facts). The grid below it is NOT AI.
+ * grounded on verified facts). The tiles under it (SummaryGrid) are NOT AI.
  */
-export function BriefBlock({ insights, loading, factsReady, facts, checkedAt, trip }: BriefBlockProps) {
+export function BriefBlock({ insights, loading, factsReady, checkedAt }: BriefBlockProps) {
   const { isAuthenticated, loading: authLoading, openAuthModal } = useAuth();
   const text = [insights?.greeting?.trim(), insights?.summary?.trim()].filter(Boolean).join(" ");
   const busy = loading || !factsReady || authLoading;
@@ -62,7 +57,6 @@ export function BriefBlock({ insights, loading, factsReady, facts, checkedAt, tr
   );
 
   return (
-    <>
       <section className="flex flex-col" style={{ gap: 8, color: "var(--ink)" }}>
         <div className="flex items-baseline justify-between" style={{ gap: 16 }}>
           {kicker("Brief", "var(--signal-ok)")}
@@ -105,8 +99,5 @@ export function BriefBlock({ insights, loading, factsReady, facts, checkedAt, tr
           </p>
         )}
       </section>
-
-      <SummaryGrid facts={facts} trip={trip} />
-    </>
   );
 }

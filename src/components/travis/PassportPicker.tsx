@@ -1,13 +1,5 @@
 import * as React from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { BottomSheet } from "./native/BottomSheet";
-import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { SearchIcon } from "./IconSet";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTravelContext } from "@/contexts/TravelContext";
@@ -16,7 +8,7 @@ import { toCountryCode } from "@/lib/countryCodes";
 import { COUNTRIES } from "@/onboarding/countries";
 import { PassportExpiryField } from "./PassportExpiryField";
 
-/** A dialog on desktop, a bottom sheet on phones. */
+/** A bottom sheet (Done top-right, swipe down to close). */
 export function PickerSheet({
   open,
   onOpenChange,
@@ -30,20 +22,6 @@ export function PickerSheet({
   description?: string;
   children: React.ReactNode;
 }) {
-  const isDesktop = useMediaQuery("(min-width: 768px)");
-  if (isDesktop) {
-    return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="bg-travis-bg-raised border-travis-hair-strong font-travis text-travis-ink max-w-[540px] p-0">
-          <DialogHeader className="px-5 pt-5">
-            <DialogTitle className="font-travis text-travis-ink" style={{ fontSize: 17, fontWeight: 600, letterSpacing: "-0.01em" }}>{title}</DialogTitle>
-            {description && <DialogDescription className="text-travis-ink-3">{description}</DialogDescription>}
-          </DialogHeader>
-          <div className="p-4 pt-2">{children}</div>
-        </DialogContent>
-      </Dialog>
-    );
-  }
   return (
     <BottomSheet open={open} onOpenChange={onOpenChange} title={title} description={description}>
       {children}
@@ -73,7 +51,7 @@ export function PassportPicker({ open, onOpenChange }: { open: boolean; onOpenCh
   );
 }
 
-function PassportPanel() {
+export function PassportPanel() {
   const { passport, setPassport } = useTravelContext();
   const { user, userProfile, updateProfile } = useAuth();
   const [query, setQuery] = React.useState("");

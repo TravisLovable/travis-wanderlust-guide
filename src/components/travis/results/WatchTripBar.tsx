@@ -33,6 +33,43 @@ function km(aLat: number, aLng: number, bLat: number, bLng: number): number {
   return 12742 * Math.asin(Math.sqrt(h));
 }
 
+type Watched = { tripId: string; status: TripStatus } | null;
+const watchedCache = new Map<string, { at: number; value?: Watched; p: Promise<Watched> }>();
+const wKey = (lat: number, lng: number, checkin: string, checkout: string) =>
+  `${lat.toFixed(3)},${lng.toFixed(3)}:${checkin}:${checkout}`;
+
+/**
+ * Is this trip on the signed-in traveler's list (monitoring or paused)?
+ * Shared and cached for a minute, so TripPrefetcher can ask during the
+ * transition and the results page opens with the right bottom row.
+ */
+export function lookupWatched(lat: number, lng: number, checkin: string, checkout: string, fresh = false): Promise<Watched> {
+  const k = wKey(lat, lng, checkin, checkout);
+  const hit = watchedCache.get(k);
+  if (hit && !fresh && Date.now() - hit.at < 60_000) return hit.p;
+  const e: { at: number; value?: Watched; p: Promise<Watched> } = { at: Date.now(), p: Promise.resolve(null) };
+  // `trips` isn't in the generated Database types yet; RLS limits rows to this user.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  e.p = (supabase as any)
+    .from("trips")
+    .select("id, latitude, longitude, status")
+    .in("status", ["watching", "paused"])
+    .lte("start_date", checkout)
+    .gte("end_date", checkin)
+    .then(({ data }: { data: { id: string; latitude: number; longitude: number; status: TripStatus }[] | null }) => {
+      const t = (data ?? []).find((x) => km(x.latitude, x.longitude, lat, lng) < 25);
+      e.value = t ? { tripId: t.id, status: t.status } : null;
+      return e.value;
+    }, () => null);
+  watchedCache.set(k, e);
+  return e.p;
+}
+
+const rememberWatched = (lat: number | undefined, lng: number | undefined, checkin: string, checkout: string, v: Watched) => {
+  if (lat == null || lng == null) return;
+  watchedCache.set(wKey(lat, lng, checkin, checkout), { at: Date.now(), value: v, p: Promise.resolve(v) });
+};
+
 /**
  * "Monitor this trip" — sits directly under the AI brief. One action, one state.
  *
@@ -50,17 +87,19 @@ function km(aLat: number, aLng: number, bLat: number, bLng: number): number {
 export type TripMonitor = ReturnType<typeof useTripMonitor>;
 
 /**
- * Monitor state for the trip on the results page, shared by the "Monitor this
- * trip" button (under the brief, until saved) and the compact switch in the
- * top bar (once saved).
+ * Monitor state for the trip on the results page: the bottom row's button
+ * (until saved) and its Monitoring / Paused switch (once saved).
  */
 export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "here">) {
   const { isAuthenticated, openAuthModal } = useAuth();
   const { connected, link, openMessages, finishSetup } = useTexting();
-  const [state, setState] = React.useState<State>({ kind: "idle" });
-
   const lat = placeDetails?.latitude;
   const lng = placeDetails?.longitude;
+  // Known already (looked up during the transition): start in that state.
+  const [state, setState] = React.useState<State>(() => {
+    const v = lat != null && lng != null ? watchedCache.get(wKey(lat, lng, dates.checkin, dates.checkout))?.value : undefined;
+    return v ? { kind: "trip", ...v } : { kind: "idle" };
+  });
 
   // Already on the list for this destination and these dates (from the app or
   // by text, monitoring or paused)? Show that instead. Re-checked when the app
@@ -68,22 +107,12 @@ export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "
   React.useEffect(() => {
     if (!isAuthenticated || lat == null || lng == null || !dates.checkin) return;
     let cancelled = false;
-    const look = () =>
-      // `trips` isn't in the generated Database types yet; RLS limits rows to this user.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (supabase as any)
-        .from("trips")
-        .select("id, latitude, longitude, status")
-        .in("status", ["watching", "paused"])
-        .lte("start_date", dates.checkout)
-        .gte("end_date", dates.checkin)
-        .then(({ data }: { data: { id: string; latitude: number; longitude: number; status: TripStatus }[] | null }) => {
-          if (cancelled || !data) return;
-          const hit = data.find((t) => km(t.latitude, t.longitude, lat, lng) < 25);
-          if (hit) setState({ kind: "trip", tripId: hit.id, status: hit.status });
-        });
-    look();
-    const onBack = () => document.visibilityState === "visible" && look();
+    const look = (fresh: boolean) =>
+      lookupWatched(lat, lng, dates.checkin, dates.checkout, fresh).then((hit) => {
+        if (!cancelled && hit) setState({ kind: "trip", ...hit });
+      });
+    look(false);
+    const onBack = () => document.visibilityState === "visible" && look(true);
     document.addEventListener("visibilitychange", onBack);
     return () => {
       cancelled = true;
@@ -128,20 +157,27 @@ export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "
       setState({ kind: "error", message: "Couldn't save this trip. Try again." });
       return;
     }
-    setState((s) => ({ kind: "trip", tripId: data.trip.id, status: s.kind === "trip" ? s.status : "watching" }));
+    // Keep a pause made while the save was in flight (idempotent, so safe if React runs it twice).
+    setState((s) => {
+      const status: TripStatus = s.kind === "trip" ? s.status : "watching";
+      rememberWatched(lat, lng, dates.checkin, dates.checkout, { tripId: data.trip.id, status });
+      return { kind: "trip", tripId: data.trip.id, status };
+    });
     if (!prepared && !data.linked && data.text?.number && data.text?.body) openMessages(data.text);
   };
 
   const toggle = async (on: boolean) => {
     if (state.kind !== "trip" || !state.tripId) return;
+    const tripId = state.tripId;
     const prev = state.status;
     const next: TripStatus = on ? "watching" : "paused";
     if (on && !connected && link) openMessages(link); // same as Monitor this trip
     setState({ ...state, status: next });
-    if (!(await updateTrip(state.tripId, next))) {
+    if (!(await updateTrip(tripId, next))) {
       setState({ ...state, status: prev });
       return;
     }
+    rememberWatched(lat, lng, dates.checkin, dates.checkout, { tripId, status: next });
     if (on && !connected && !link) finishSetup();
   };
 
@@ -151,20 +187,9 @@ export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "
   return { ready, city, state, saved, on, connected, isAuthenticated, watch, toggle, finishSetup };
 }
 
-/** Compact Monitoring/Paused switch for the results top bar (once the trip is saved). */
-export function MonitorSwitch({ monitor }: { monitor: TripMonitor }) {
-  if (!monitor.saved) return null;
-  return (
-    <span className="inline-flex items-center gap-1.5 font-travis" style={{ fontSize: 12.5, color: monitor.on ? "var(--ink-2)" : "var(--ink-3)" }}>
-      <span role="status">{monitor.on ? "Monitoring" : "Paused"}</span>
-      <MonitorToggle on={monitor.on} onChange={monitor.toggle} label={`Monitor ${monitor.city}`} size="sm" />
-    </span>
-  );
-}
-
-/** "Finish setup: text Travis to get alerts": monitoring, but texts aren't on yet. */
+/** "Finish setup: text Travis to get alerts": the trip is saved, but texts aren't on yet. */
 export function FinishSetupLine({ monitor }: { monitor: TripMonitor }) {
-  if (!(monitor.on && !monitor.connected)) return null;
+  if (!(monitor.saved && !monitor.connected)) return null;
   return (
     <button
       type="button"
@@ -178,13 +203,60 @@ export function FinishSetupLine({ monitor }: { monitor: TripMonitor }) {
 }
 
 /**
- * "Monitor this trip" button under the brief. Once the trip is saved it
- * steps aside: the switch lives in the top bar.
+ * The bottom row. Not saved: the "Monitor this trip" button. Saved: the same
+ * spot is a "Monitoring" / "Paused" row with the switch, and "Finish setup"
+ * under it while texts are off.
  */
 export function WatchTripBar({ monitor, dates, here = false }: { monitor: TripMonitor; dates: Props["dates"]; here?: boolean }) {
-  const { ready, state, saved, connected, isAuthenticated, watch } = monitor;
-  if (!ready || saved) return null;
+  const { ready, state, saved, on, connected, isAuthenticated, watch, toggle, city } = monitor;
+  if (!ready) return null;
   const startLabel = fmt(dates.checkin, { month: "short", day: "numeric" });
+  const caption = (text: React.ReactNode) => (
+    <p className="font-travis text-center rs-hide-short" style={{ textWrap: "balance", marginTop: 12, fontSize: 12, color: "var(--ink-3)" }}>
+      {text}
+    </p>
+  );
+  const changes = here ? (
+    "Travis texts you if anything changes while you're there."
+  ) : (
+    <>
+      Travis texts you if entry rules, weather or events change before{" "}
+      <span className="whitespace-nowrap">{startLabel}.</span>
+    </>
+  );
+
+  if (saved) {
+    return (
+      <section className="w-full">
+        <div
+          className="w-full font-travis flex items-center justify-between"
+          style={{
+            border: "1px solid var(--hair)",
+            borderRadius: 8,
+            padding: "var(--rs-btn-pad, 15px 22px)",
+            paddingRight: 16,
+            fontSize: 15,
+            // Same box as the button it replaces: 15px text + padding, the switch centred in it.
+            minHeight: 0,
+          }}
+        >
+          <span role="status" style={{ color: on ? "var(--ink)" : "var(--ink-3)", lineHeight: "20px" }}>
+            {on ? "Monitoring" : "Paused"}
+          </span>
+          <span style={{ height: 20, display: "inline-flex", alignItems: "center" }}>
+            <MonitorToggle on={on} onChange={toggle} label={`Monitor ${city}`} size="sm" />
+          </span>
+        </div>
+        {!connected ? (
+          <div className="text-center" style={{ marginTop: 12 }}>
+            <FinishSetupLine monitor={monitor} />
+          </div>
+        ) : (
+          caption(on ? changes : "Paused: no alerts or checks for this trip until you turn it back on.")
+        )}
+      </section>
+    );
+  }
 
   return (
     <section className="w-full">
@@ -198,6 +270,7 @@ export function WatchTripBar({ monitor, dates, here = false }: { monitor: TripMo
           color: "var(--bg)",
           padding: "var(--rs-btn-pad, 15px 22px)",
           fontSize: 15,
+          lineHeight: "20px",
           borderRadius: 8,
           opacity: state.kind === "saving" ? 0.6 : 1,
         }}
@@ -205,22 +278,13 @@ export function WatchTripBar({ monitor, dates, here = false }: { monitor: TripMo
         {state.kind === "saving" ? "Saving…" : "Monitor this trip"}
       </button>
       {state.kind === "error" ? (
-        <p className="font-travis mt-2" style={{ fontSize: 13, color: "var(--signal-stop)" }}>
+        <p className="font-travis" style={{ marginTop: 12, fontSize: 13, color: "var(--signal-stop)" }}>
           {state.message}
         </p>
       ) : (
-        <p className="font-travis text-center rs-hide-short" style={{ textWrap: "balance", marginTop: 8, fontSize: 12, color: "var(--ink-3)" }}>
-          {isAuthenticated && !connected ? (
-            "Opens Messages with a text to Travis. Sending it turns on alerts. Msg & data rates may apply. Reply STOP anytime."
-          ) : here ? (
-            "Travis texts you if anything changes while you're there."
-          ) : (
-            <>
-              Travis texts you if entry rules, weather or events change before{" "}
-              <span className="whitespace-nowrap">{startLabel}.</span>
-            </>
-          )}
-        </p>
+        caption(isAuthenticated && !connected
+          ? "Opens Messages with a text to Travis. Sending it turns on alerts. Msg & data rates may apply. Reply STOP anytime."
+          : changes)
       )}
     </section>
   );

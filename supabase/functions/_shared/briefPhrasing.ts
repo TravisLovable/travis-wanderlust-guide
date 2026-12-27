@@ -10,7 +10,13 @@ import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 import type { Candidate } from "./briefInsights.ts";
 
 // Same model and key as the texting assistant ("use the existing AI setup").
-const MODEL = "claude-sonnet-4-6";
+// Fastest model that passes validate() (checked on live briefs; brief_logs.ai_valid).
+// Thinking off: a two-sentence rewrite needs none, and it would add seconds.
+const MODEL = Deno.env.get("BRIEF_MODEL") ?? "claude-sonnet-5-5";
+// No thinking: one short rewrite. Haiku takes "disabled"; Sonnet/Opus 5.5
+// reject it (400) and take "between_tools" for the same thing.
+// deno-lint-ignore no-explicit-any
+const NO_THINKING: any = /haiku/i.test(MODEL) ? { type: "disabled" } : { type: "between_tools" };
 export const AI_MAX_CHARS = 200;
 
 export type Profile = { firstName: string; homeCity?: string | null; passportCountry?: string | null };
@@ -32,9 +38,9 @@ You get one or two INSIGHTS that code has already chosen. Rewrite them into one 
 Rules:
 - Use only the facts in the INSIGHTS. Do not add any fact: no new numbers, dates, places, names, prices, reasons or advice.
 - You may connect insights causally when it follows from them ("you land on X, so Y").
-- You may mention the traveler's home city or passport country from PROFILE, only as context.
+- Do not mention the traveler's home city or passport country; the page already shows them. Keep it short.
 - Keep every date, number and name exactly as written in the INSIGHTS.
-- Never mention weather, temperature, visa status, exchange rates or time differences.
+- Never mention weather, temperature, exchange rates or time differences, or visa status unless an INSIGHT is about it.
 - No generic advice (pack, stay hydrated, have documents ready, check the forecast, enjoy).
 - No greeting (it is added separately), no exclamation marks, no emojis, no questions.
 - At most ${AI_MAX_CHARS} characters in total.
@@ -59,6 +65,31 @@ const HEDGE = /\b(usually|typically|normally|often|about|around|roughly|may|migh
 // Advice the insight doesn't give is an added claim ("so renew before this trip").
 const ADVICE = /\b(renew|book|bring|apply|pack|consider|make sure|you'?ll want|you should|should|remember|don'?t forget|plan (to|ahead)|try to|be sure)\b/gi;
 
+/** Verbs that only restate a requirement as an action ("requires proof of X" → "bring proof of X"). */
+const RESTATE = /^(bring|carry|pack|make sure|remember|don'?t forget|be sure)$/i;
+const REQUIRES = /\b(requires?|required|needs?|must (show|have|carry))\b/i;
+const STOP = new Set(["requires", "required", "require", "needs", "enter", "entry", "travelers", "traveler", "your", "their", "there", "before", "about", "which", "proof"]);
+
+/**
+ * An entry requirement stated as a fact ("Ghana requires proof of a yellow
+ * fever vaccine to enter.") may be phrased as the action it implies ("bring
+ * proof of your yellow fever vaccine"): allowed when the sentence with the
+ * verb names the same thing (two content words of that requirement), so
+ * "bring cash" or "pack sunscreen" still fail.
+ */
+function restatesRequirement(verb: string, text: string, picked: Candidate[]): boolean {
+  if (!RESTATE.test(verb)) return false;
+  // What the verb acts on: the next few words, up to a comma, colon or semicolon.
+  const f = fold(text), at = f.indexOf(fold(verb));
+  const object = at < 0 ? "" : f.slice(at + verb.length).split(/[,;:.]/)[0].split(/\s+/).slice(0, 8).join(" ");
+  const words = new Set(object.match(/[a-z]{4,}/g) ?? []);
+  return picked.some((p) => {
+    if (!REQUIRES.test(p.text)) return false;
+    const key = (fold(p.text).match(/[a-z]{4,}/g) ?? []).filter((w) => !STOP.has(w));
+    return key.filter((w) => words.has(w)).length >= 2;
+  });
+}
+
 const BANNED: [RegExp, string][] = [
   [/\b(visa|eta|evisa)\b/i, "visa status (tile)"],
   [/(\$\s?1\s?=|exchange rate|per (us )?dollar)/i, "exchange rate (tile)"],
@@ -82,14 +113,19 @@ export function validate(text: string, picked: Candidate[], profile: Profile): s
   const sentences = t.split(/(?<=[.])\s+/).filter(Boolean);
   if (sentences.length > 2) errors.push(`more than 2 sentences (${sentences.length})`);
 
-  for (const [re, why] of BANNED) if (re.test(t)) errors.push(`banned: ${why}`);
-
   const source = fold(picked.map((p) => p.text).join(" "));
+  // A tile topic is allowed when a picked insight is itself about it (a visa
+  // or ETA to apply for is now a "before you go" item, so the brief says it).
+  for (const [re, why] of BANNED) if (re.test(t) && !re.test(source)) errors.push(`banned: ${why}`);
+
   // Weather words are banned unless the picked insight itself is about them
   // (e.g. a monsoon insight that says heavy rain blocks roads).
   for (const w of t.match(WEATHER) ?? []) if (!source.includes(fold(w))) errors.push(`banned: weather (${w})`);
   if (HEDGE.test(source) && !HEDGE.test(t)) errors.push("dropped a hedge (usually/about/may) from the insight");
-  for (const a of t.match(ADVICE) ?? []) if (!source.includes(fold(a))) errors.push(`advice not in insights: ${a}`);
+  for (const a of t.match(ADVICE) ?? []) {
+    if (source.includes(fold(a)) || restatesRequirement(a, t, picked)) continue;
+    errors.push(`advice not in insights: ${a}`);
+  }
   const allowed = fold([profile.firstName, profile.homeCity ?? "", profile.passportCountry ?? "", "Travis"].join(" "));
   const known = (w: string) => source.includes(fold(w)) || allowed.includes(fold(w));
 
@@ -111,7 +147,8 @@ export function validate(text: string, picked: Candidate[], profile: Profile): s
       if (!known(lw) && !(ABBREV[w] && known(ABBREV[w]))) errors.push(`abbreviation not in insights: ${w}`);
       continue;
     }
-    if (COMMON.has(lw)) continue;
+    // A capitalised verb opening a sentence ("Bring proof…") is policed by the advice check.
+    if (COMMON.has(lw) || RESTATE.test(lw)) continue;
     if (!known(lw)) errors.push(`name not in insights: ${w}`);
   }
   return [...new Set(errors)];
@@ -137,7 +174,8 @@ export async function phrase(picked: Candidate[], template: string, profile: Pro
     const client = new Anthropic(); // reads ANTHROPIC_API_KEY
     const res = await client.messages.create({
       model: MODEL,
-      max_tokens: 200,
+      max_tokens: 160,
+      thinking: NO_THINKING,
       system: SYSTEM,
       messages: [{ role: "user", content: user }],
     });

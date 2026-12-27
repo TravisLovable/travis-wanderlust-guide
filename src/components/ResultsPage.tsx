@@ -1,21 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { SelectedPlace } from '@/types/place';
 import { InsightsProvider } from '@/contexts/InsightsContext';
-import { useTravisInsights } from '@/hooks/useTravisInsights';
-import { useVerifiedTripFacts } from '@/hooks/useVerifiedTripFacts';
+import { assembleFacts } from '@/hooks/useVerifiedTripFacts';
+import { useTrip, useTripArgs, type BriefPart } from '@/lib/tripFetch';
+import type { TravisInsights } from '@/types/insights';
 import { passportLabel } from '@/lib/origins';
 import { useDeparture } from '@/hooks/useDeparture';
-import { isHereNow, localToday } from '@/lib/hereNow';
+import { isHereNow } from '@/lib/hereNow';
 import { useTravelContext } from '@/contexts/TravelContext';
 import { HomeContext, homeCountryCode, useHomeTimeZone } from '@/lib/home';
 import { Topbar } from '@/components/travis/Topbar';
 import { ResultsHeader } from '@/components/travis/results/ResultsHeader';
 import { BriefBlock } from '@/components/travis/results/BriefBlock';
+import { SummaryGrid } from '@/components/travis/results/SummaryGrid';
 import { WatchTripBar, useTripMonitor } from '@/components/travis/results/WatchTripBar';
-import { TripSections } from '@/components/travis/results/TripSections';
+import { TripSections, type SectionKey } from '@/components/travis/results/TripSections';
 import { PassportExpiryPrompt } from '@/components/travis/PassportExpiryPrompt';
 import { toCountryCode } from '@/lib/countryCodes';
-import { loadCdc, yellowFeverRequiredFromUS } from '@/lib/cdcHealth';
 import { shareBrief } from '@/lib/shareBrief';
 
 interface ResultsPageProps {
@@ -27,6 +28,12 @@ interface ResultsPageProps {
   onBack: () => void;
   onNewSearch: (placeDetails: SelectedPlace | null, dates: { checkin: string; checkout: string }, skipTransition?: boolean) => void;
 }
+
+const EMPTY_INSIGHTS: TravisInsights = {
+  greeting: null, summary: null, weather: null, localTime: null, waterSafety: null, uvIndex: null, pharmacyIntel: null,
+  powerAdapter: null, currency: null, visa: null, healthEntry: null, transportation: null, localHolidays: null,
+  localEvents: null, culturalInsights: null, insiderAsides: null,
+};
 
 const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   const { passport, location } = useTravelContext();
@@ -42,7 +49,6 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
     () => ({ cc: here ? null : departure?.cc ?? homeCountryCode(departureCity), tz: homeTz }),
     [here, departure?.cc, departureCity, homeTz],
   );
-  const today = localToday();
   const [widgetKey, setWidgetKey] = useState(0);
 
   const destination = placeDetails?.formatted_address || placeDetails?.name || 'Unknown Destination';
@@ -61,55 +67,49 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   }, [passport]);
 
 
-  // The AI brief is grounded: it only receives (and may only restate) facts
-  // fetched from trusted sources. It fires once those facts are collected.
-  const { facts, ready: factsReady, ground } = useVerifiedTripFacts({
-    place: placeDetails,
-    checkin: dates.checkin,
-    checkout: dates.checkout,
-    passport,
-    homeCity: departureCity,
-    here,
-  });
+  // Everything comes from one request (lib/tripFetch), fetched during the
+  // transition screen, so the page renders fully populated at once. A piece
+  // that's still out (rare) shows its fallback and swaps in quietly.
+  const tripArgs = useTripArgs(placeDetails, dates.checkin, dates.checkout);
+  const { parts } = useTrip(tripArgs);
+  const factsReady = true;
+  const { facts, ground } = React.useMemo(
+    () =>
+      placeDetails
+        ? assembleFacts(parts, { place: placeDetails, checkin: dates.checkin, checkout: dates.checkout, passport, homeCC: home.cc, homeTz })
+        : { facts: null, ground: null },
+    [parts, placeDetails, dates.checkin, dates.checkout, passport, home.cc, homeTz],
+  );
 
-  const { insights, loading: insightsLoading, error: insightsError, checkedAt: briefCheckedAt } = useTravisInsights({
-    destination: {
-      city: destinationName,
-      country: countryName || '',
-      lat: placeDetails?.latitude || 0,
-      lng: placeDetails?.longitude || 0,
-      countryCode: placeDetails?.country_code?.toUpperCase() ?? null,
-      formattedAddress: placeDetails?.formatted_address ?? null,
-      // A country pick has no comma in its address ("Japan").
-      isCountry: !!placeDetails && !placeDetails.formatted_address.includes(','),
-    },
-    // Here now: from today on (what already happened, like the arrival, is out).
-    dates: { start: here && dates.checkin < today ? (today <= dates.checkout ? today : dates.checkout) : dates.checkin, end: dates.checkout },
-    widgetData: facts ?? {},
-    enabled: !!destinationName && factsReady,
-    here,
-    originCity: departure?.label ?? null,
-  });
+  // The brief and the status chip come from the same server list
+  // (beforeYouGo), so they can't disagree. The server sends its template
+  // wording first and the AI wording when it passes the validator; the brief
+  // shows whichever is newest. Not in yet (rare): the greeting alone, no chip.
+  const serverBrief = (parts.brief ?? null) as BriefPart | null;
+  const wantsBrief = !!tripArgs?.brief;
+  const firstName = tripArgs?.brief?.firstName ?? '';
+  const insights: TravisInsights | null = React.useMemo(() => {
+    if (serverBrief) return { ...EMPTY_INSIGHTS, greeting: serverBrief.greeting, summary: serverBrief.summary };
+    if (!wantsBrief) return null;
+    const h = new Date().getHours();
+    const tod = h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening';
+    return { ...EMPTY_INSIGHTS, greeting: firstName && !/^traveler$/i.test(firstName) ? `${tod}, ${firstName}.` : `${tod}.` };
+  }, [serverBrief, wantsBrief, firstName]);
+  const insightsLoading = false;
+  const insightsError = null;
+  // One dot per category with an item; the chip counts those categories.
+  const dots = React.useMemo(() => {
+    const out: Partial<Record<SectionKey, string>> = {};
+    for (const it of serverBrief?.beforeYouGo ?? []) if (!out[it.section as SectionKey]) out[it.section as SectionKey] = it.text;
+    return out;
+  }, [serverBrief]);
+  const badgeCount = serverBrief ? Object.keys(dots).length : null;
 
-  // "Checked X ago": when the brief on screen was written (a saved one shows
-  // its own time until the fresh one lands), else when the facts arrived.
-  const [factsAt, setFactsAt] = useState<number | null>(null);
+  // When the verified facts arrived ("Checked X min ago").
+  const [checkedAt, setCheckedAt] = useState<number | null>(null);
   useEffect(() => {
-    setFactsAt(factsReady ? Date.now() : null);
+    setCheckedAt(factsReady ? Date.now() : null);
   }, [factsReady, dates.checkin, dates.checkout, placeDetails?.latitude, placeDetails?.longitude]);
-  const checkedAt = briefCheckedAt ?? factsAt;
-
-  // CDC: is a yellow fever vaccine required to enter from the US?
-  const [yellowFever, setYellowFever] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    setYellowFever(false);
-    if (countryCode && passport && /^(us|united states)/i.test(passport))
-      loadCdc().then((d) => !cancelled && setYellowFever(yellowFeverRequiredFromUS(d.countries[countryCode])));
-    return () => {
-      cancelled = true;
-    };
-  }, [countryCode, passport]);
 
   // Share: a read-only link to the brief as shown now.
   const briefText = [insights?.greeting, insights?.summary].filter(Boolean).join('\n\n') || null;
@@ -134,9 +134,6 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
     if (r === 'copied') setTimeout(() => setShareState('idle'), 2500);
   };
 
-  // Verdict kicker counts the badged section icons, so it refers to dots on screen.
-  const [badgeCount, setBadgeCount] = useState<number | null>(null);
-
   return (
     <HomeContext.Provider value={home}>
     <InsightsProvider value={{ insights, loading: insightsLoading, error: insightsError }}>
@@ -147,13 +144,17 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
 
         <main
           key={widgetKey}
-          className="flex-1 min-h-0 w-full max-w-[560px] mx-auto px-5 flex flex-col justify-between overflow-y-auto rs-main"
+          className="flex-1 min-h-0 w-full max-w-[560px] mx-auto px-5 flex flex-col overflow-y-auto rs-main rs-fade"
           style={{
             paddingTop: 'calc(var(--sat) + var(--rs-top, 16px))',
             paddingBottom: 'calc(var(--sab) + var(--rs-bottom, 16px))',
-            rowGap: 'var(--rs-gap, 24px)',
           }}
         >
+          {/* Five sections (title, icons, brief, tiles, monitor) with equal
+              gaps between them: each gap takes an equal share of the spare
+              height, 16-48px. Past 48px the rest is split above and below
+              the whole stack; if it doesn't fit, gaps stay 16px and the page
+              scrolls. */}
           <ResultsHeader
             city={destinationName}
             country={countryName}
@@ -163,7 +164,6 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             onShare={briefText && !insightsLoading ? handleShare : undefined}
             shareState={shareState}
             here={here}
-            monitor={monitor}
             entryBadge={
               // No passport: entry wasn't checked, so no "Clear to go".
               factsReady && badgeCount !== null && !facts?.entryLocked
@@ -179,6 +179,8 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             }
           />
 
+          <span aria-hidden className="rs-gap" />
+          <div>
           <TripSections
             placeDetails={placeDetails}
             dates={dates}
@@ -186,19 +188,22 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             passport={passport}
             facts={factsReady ? facts : null}
             ground={factsReady ? ground : null}
-            yellowFeverRequired={yellowFever}
-            onBadgeCount={setBadgeCount}
+            dots={dots}
           />
-
+          </div>
+          <span aria-hidden className="rs-gap" />
           <BriefBlock
             insights={insights}
             loading={insightsLoading}
             factsReady={factsReady}
-            facts={factsReady ? facts : null}
             checkedAt={checkedAt}
+          />
+          <span aria-hidden className="rs-gap" />
+          <SummaryGrid
+            facts={factsReady ? facts : null}
             trip={{ lat: placeDetails?.latitude, lng: placeDetails?.longitude, checkin: dates.checkin, checkout: dates.checkout }}
           />
-
+          <span aria-hidden className="rs-gap" />
           <WatchTripBar monitor={monitor} dates={dates} here={here} />
         </main>
 

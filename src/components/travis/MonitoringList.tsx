@@ -73,7 +73,7 @@ const MOCK_ROWS: RowVM[] = [
 export function MonitoringList({ onPick }: MonitoringListProps) {
   const { isAuthenticated, loading: authLoading, openAuthModal } = useAuth();
   const { rows, loading, error, setStatus, remove } = useMonitoredTrips();
-  const { connected, link, openMessages, finishSetup } = useTexting();
+  const { connected, optedOut, link, openMessages, finishSetup } = useTexting();
   const sectionRef = React.useRef<HTMLElement>(null);
 
   // The LIVE chip links here (/#monitoring): open the list and bring it into view.
@@ -125,7 +125,18 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
               className="font-travis bg-transparent border-0 p-0 mt-2 cursor-pointer text-left"
               style={{ fontSize: 12, color: "var(--ink-3)" }}
             >
-              Finish setup: <span style={{ color: "var(--ink)", textDecoration: "underline", textUnderlineOffset: 3 }}>text Travis</span> to get alerts
+              {optedOut ? (
+                <>
+                  Texts are off:{" "}
+                  <span style={{ color: "var(--ink)", textDecoration: "underline", textUnderlineOffset: 3 }}>text START</span> to turn
+                  them back on
+                </>
+              ) : (
+                <>
+                  Finish setup: <span style={{ color: "var(--ink)", textDecoration: "underline", textUnderlineOffset: 3 }}>text Travis</span> to
+                  get alerts
+                </>
+              )}
             </button>
           )}
           {/* Explains the list until the first trip is monitored. */}

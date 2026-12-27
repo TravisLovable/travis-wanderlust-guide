@@ -1,6 +1,6 @@
 
 import { useState, useEffect } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { fetchRate } from '@/lib/tripFetch';
 import { getCurrencyFromPlace } from '@/utils/currencyMapping';
 
 
@@ -14,14 +14,6 @@ interface CurrencyData {
   symbol: string;
   name: string;
   lastUpdated: string;
-}
-
-interface ExchangeRateResponse {
-  result: string;
-  base_code: string;
-  target_code: string;
-  conversion_rate: number;
-  time_last_update_utc: string;
 }
 
 interface MultiCurrencyData {
@@ -53,39 +45,10 @@ export const useCurrencyExchange = (baseCurrency: string = 'USD', placeDetails?:
         setIsLoading(true);
         setError(null);
 
-        // Build API URL — key from env (VITE_EXCHANGERATE_KEY); never hardcode.
-        const apiKey = import.meta.env.VITE_EXCHANGERATE_KEY;
-        if (!apiKey) {
-          throw new Error('Exchange rate key not configured (set VITE_EXCHANGERATE_KEY)');
-        }
-        const apiUrl = `https://v6.exchangerate-api.com/v6/${apiKey}/pair/${baseCurrency}/${targetCurrency}`;
-        console.log('🌐 API URL:', apiUrl);
-
-        // Fetch exchange rate using Exchange Rate API
-        console.log('📡 Making API request...');
-        const response = await fetch(apiUrl);
-        console.log('📥 Response received:', {
-          status: response.status,
-          statusText: response.statusText,
-          ok: response.ok
-        });
-
-        if (!response.ok) {
-          const errorText = await response.text();
-          console.error('❌ HTTP Error Response:', errorText);
-          throw new Error(`Exchange Rate API error: ${response.status} - ${errorText}`);
-        }
-
-        console.log('📋 Parsing response JSON...');
-        const data: ExchangeRateResponse = await response.json();
-        console.log('📊 API Response Data:', data);
-
-        if (data.result !== 'success') {
-          console.error('❌ API returned non-success result:', data.result);
-          throw new Error(`Failed to fetch exchange rate: ${data.result}`);
-        }
-
-        console.log('✅ API call successful, updating state...');
+        // The rate comes from trip-facts (server-side key and cache).
+        const r = baseCurrency === targetCurrency ? { rate: 1, updated: null } : await fetchRate(baseCurrency, targetCurrency);
+        if (!r) throw new Error('Exchange rate unavailable');
+        const data = { conversion_rate: r.rate, time_last_update_utc: r.updated ?? new Date().toUTCString() };
 
         // Update single currency data
         const newCurrencyData = {
@@ -94,7 +57,6 @@ export const useCurrencyExchange = (baseCurrency: string = 'USD', placeDetails?:
           name: targetCurrencyInfo.name,
           lastUpdated: new Date(data.time_last_update_utc).toLocaleTimeString()
         };
-        console.log('💰 New currency data:', newCurrencyData);
         setCurrencyData(newCurrencyData);
 
         // Update multi-currency data
@@ -112,12 +74,6 @@ export const useCurrencyExchange = (baseCurrency: string = 'USD', placeDetails?:
 
       } catch (err) {
         console.error('💥 Error in currency exchange fetch:', err);
-        console.error('📋 Error details:', {
-          message: err instanceof Error ? err.message : 'Unknown error',
-          stack: err instanceof Error ? err.stack : 'No stack trace',
-          baseCurrency,
-          targetCurrency
-        });
 
         setError(err instanceof Error ? err.message : 'Failed to fetch exchange rates');
 

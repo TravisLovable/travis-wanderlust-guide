@@ -31,10 +31,29 @@ export function tripDates(start: string, end: string): string[] {
 
 const cache = new Map<string, Promise<TypicalDay[] | null>>();
 
+const keyFor = (lat: number, lng: number, dates: string[]) =>
+  `${lat.toFixed(3)},${lng.toFixed(3)}:${dates[0]}:${dates[dates.length - 1]}`;
+
+/** Seed the cache with averages the server already fetched (trip-facts). */
+const primed = new Map<string, TypicalDay[]>();
+export function primeTypical(lat: number, lng: number, dates: string[], days: TypicalDay[] | null) {
+  if (!days?.length || !dates.length) return;
+  const k = keyFor(lat, lng, dates);
+  primed.set(k, days);
+  cache.set(k, Promise.resolve(days));
+}
+
+/** Averages already in hand (primed), so the first render needs no placeholder. */
+function primedFor(lat: number | undefined, lng: number | undefined, checkin: string, checkout: string): TypicalDay[] | null {
+  if (lat == null || lng == null || !checkin) return null;
+  const d = primed.get(keyFor(lat, lng, tripDates(checkin, checkout || checkin)));
+  return d && d.some((x) => x.years > 0) ? d : null;
+}
+
 /** Per-date averages for the given dates over the last few complete years. Cached per place + dates. */
 export function pastYears(lat: number, lng: number, dates: string[]): Promise<TypicalDay[] | null> {
   if (!dates.length) return Promise.resolve([]);
-  const key = `${lat.toFixed(3)},${lng.toFixed(3)}:${dates[0]}:${dates[dates.length - 1]}`;
+  const key = keyFor(lat, lng, dates);
   let p = cache.get(key);
   if (!p) {
     p = fetchPastYears(lat, lng, dates).then((r) => {
@@ -95,10 +114,10 @@ async function fetchPastYears(lat: number, lng: number, dates: string[]): Promis
  * loading or not needed, "none" if the archive has nothing.
  */
 export function useTypicalWeather(lat: number | undefined, lng: number | undefined, checkin: string, checkout: string) {
-  const [typical, setTypical] = React.useState<TypicalDay[] | "none" | null>(null);
+  const [typical, setTypical] = React.useState<TypicalDay[] | "none" | null>(() => primedFor(lat, lng, checkin, checkout));
   const needed = !!checkin && startsBeyondForecast(checkin) && lat != null && lng != null;
   React.useEffect(() => {
-    setTypical(null);
+    setTypical(primedFor(lat, lng, checkin, checkout));
     if (!needed) return;
     let cancelled = false;
     pastYears(lat!, lng!, tripDates(checkin, checkout || checkin)).then((r) => {

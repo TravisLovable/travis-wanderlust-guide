@@ -3,9 +3,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Banknote, CalendarDays, Clock, CloudSun, Landmark, MapPin, Pill, PlaneLanding, Stamp, Syringe, X, type LucideIcon } from "lucide-react";
 import { SHOW_CARD } from "@/config/cardSources";
 import { toCountryCode } from "@/lib/countryCodes";
-import { useEvents } from "@/hooks/useEvents";
 import type { OnTheGround, VerifiedTripFacts } from "@/hooks/useVerifiedTripFacts";
-import type { TravisEvent } from "@/services/events";
 import type { SelectedPlace } from "@/types/place";
 import { SectionErrorBoundary } from "./SectionErrorBoundary";
 import { StatusPip, type StatusKind } from "../StatusPip";
@@ -32,10 +30,11 @@ type Props = {
   facts: VerifiedTripFacts | null;
   /** On the ground: plain-language civic items (null while loading or unavailable). */
   ground?: OnTheGround | null;
-  /** CDC: yellow fever vaccine required for entry from the US. */
-  yellowFeverRequired?: boolean;
-  /** Number of badged icons, reported whenever it changes (null while loading). */
-  onBadgeCount?: (n: number | null) => void;
+  /**
+   * Icons with a dot: the categories of the items the status chip counts
+   * (the server's beforeYouGo list), so dots and chip always match.
+   */
+  dots?: Partial<Record<SectionKey, string>>;
 };
 
 // Fixed order. `show: false` renders the icon disabled (no data source yet).
@@ -52,66 +51,12 @@ const SECTIONS: { key: SectionKey; label: string; title: string; Icon: LucideIco
   { key: "local", label: "Local", title: "Water, power & help", Icon: MapPin, show: true },
 ];
 
-/** Attendance at which an event visibly affects a visitor (same as the texting assistant). */
-const BIG_EVENT = 20_000;
-const WET = /rain|drizzle|shower|storm|thunder|snow|sleet|blizzard/i;
-
-/**
- * Which sections have something the traveler should act on. Data-driven and
- * deliberately simple; every rule reads verified facts or listed events.
- */
-export function sectionBadges(
-  f: VerifiedTripFacts | null,
-  events: TravisEvent[],
-  yellowFeverRequired = false,
-  ground: OnTheGround | null = null,
-): Partial<Record<SectionKey, string>> {
-  const out: Partial<Record<SectionKey, string>> = {};
-  if (f?.entry) {
-    // Travel Buddy colour "green" = no visa needed. Anything else (visa on
-    // arrival, eVisa, visa required) or an arrival form needs action.
-    if ((f.entry.status && f.entry.status !== "green") || f.entry.arrivalFormality) {
-      // Visa action first; otherwise the form(s) to file (entry or exit).
-      out.entry = (f.entry.status && f.entry.status !== "green" ? f.entry.statusLabel : null)
-        ?? (f.entry.arrivalFormality ? (/form|card/i.test(f.entry.arrivalFormality) ? f.entry.arrivalFormality : `${f.entry.arrivalFormality} form`) : null)
-        ?? "Entry needs action";
-    }
-  }
-  if (yellowFeverRequired) out.health = "Vaccine required to enter";
-  const wet = f?.weather?.tripDaysInForecast.filter((d) => WET.test(d.condition)).length ?? 0;
-  if (wet) out.weather = `Rain or snow on ${wet} day${wet === 1 ? "" : "s"}`;
-  const holidays = (f?.holidaysDuringTrip?.length ?? 0) + events.filter((e) => e.category === "holiday").length;
-  const big = events.filter((e) => (e.attendance ?? 0) >= BIG_EVENT).length;
-  if (holidays || big) out.events = holidays ? "Public holiday during your trip" : "Major event during your trip";
-  const civic = ground?.items.find((i) => i.dot);
-  if (civic) out.ground = civic.headline;
-  return out;
-}
-
-export function TripSections({ placeDetails, dates, destination, passport, facts, ground = null, yellowFeverRequired, onBadgeCount }: Props) {
+export function TripSections({ placeDetails, dates, destination, passport, facts, ground = null, dots = {} }: Props) {
   const [open, setOpen] = React.useState<SectionKey | null>(null);
   // Entry's status, shown as the overlay title's badge.
   const [entryKind, setEntryKind] = React.useState<StatusKind | null>(null);
 
-  const city = placeDetails?.name ?? destination.split(",")[0];
-  const countryCode = placeDetails?.country_code?.toUpperCase();
-  const { events } = useEvents(
-    dates.checkin && dates.checkout && (countryCode || city)
-      ? {
-          city,
-          countryCode,
-          latitude: placeDetails?.latitude,
-          longitude: placeDetails?.longitude,
-          startDate: dates.checkin,
-          endDate: dates.checkout,
-        }
-      : null,
-  );
-  const badges = sectionBadges(facts, events, yellowFeverRequired, ground);
-  const badgeCount = facts ? Object.keys(badges).length : null;
-  React.useEffect(() => {
-    onBadgeCount?.(badgeCount);
-  }, [badgeCount, onBadgeCount]);
+  const badges = dots;
   const current = SECTIONS.find((s) => s.show && s.key === open) ?? null;
 
   // Fade the edge(s) that have more icons beyond them, so the overflow reads

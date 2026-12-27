@@ -38,7 +38,7 @@ export function greetingFor(timeOfDay: string, firstName: string | null | undefi
 }
 
 export type Candidate = {
-  source: "ground" | "events" | "holidays" | "entry" | "exit" | "passport" | "airport" | "money";
+  source: "ground" | "events" | "holidays" | "entry" | "exit" | "passport" | "airport" | "money" | "health";
   tier: TierName;
   text: string;
   dates: string | null;
@@ -70,6 +70,8 @@ export type BriefInput = {
   here?: boolean;
   /** The trip's flights (countries resolved), so form windows can be dated. */
   legs?: PlanLeg[];
+  /** CDC: a yellow fever vaccine is required to enter (US travelers). */
+  yellowFever?: boolean;
 };
 
 /** Sources that are about getting there; skipped once the traveler is there. */
@@ -175,11 +177,20 @@ function entryCandidates(i: BriefInput, hasForms = false): Candidate[] {
   if (!e) return [];
   const out: Candidate[] = [];
   const country = countryName(i.place.country_code);
-  // The visa status and stay length are the Entry tile: logged, never picked.
+  // A visa-free status is the Entry tile: logged, never picked. A visa, eVisa,
+  // ETA or visa on arrival is something to do before (or on) arrival, so it
+  // is picked: the status chip counts the same list, and must agree.
   if (e.statusLabel) {
+    const action = !!e.status && e.status !== "green";
+    const label = String(e.statusLabel).replace(/\.$/, "");
     out.push(candidate({
-      source: "entry", tier: "entry", text: String(e.statusLabel), dates: null, source_name: "Travel Buddy",
-      scores: { specific: 2, non_obvious: 1, actionable: 1 }, shown_in_tile: true,
+      source: "entry", tier: "entry",
+      text: action
+        ? `Entry to ${country} on your passport: ${label}.${/arrival/i.test(label) ? "" : " Apply before you fly."}`
+        : label,
+      dates: null, source_name: "Travel Buddy",
+      scores: action ? { specific: 3, non_obvious: 2, actionable: 3 } : { specific: 2, non_obvious: 1, actionable: 1 },
+      shown_in_tile: !action,
     }));
   }
   const stay = Number(e.maxStayDays);
@@ -326,6 +337,16 @@ async function airportCandidates(i: BriefInput): Promise<Candidate[]> {
   })];
 }
 
+function healthCandidates(i: BriefInput): Candidate[] {
+  if (!i.yellowFever) return [];
+  return [candidate({
+    source: "health", tier: "entry",
+    text: `${countryName(i.place.country_code)} requires proof of a yellow fever vaccine to enter.`,
+    dates: null, source_name: "CDC",
+    scores: { specific: 3, non_obvious: 3, actionable: 3 }, shown_in_tile: false,
+  })];
+}
+
 function moneyCandidates(i: BriefInput): Candidate[] {
   const c = i.currency;
   if (!c?.code || !c?.perUSD) return [];
@@ -356,6 +377,7 @@ export async function buildBrief(db: Db, i: BriefInput) {
     settle(blankPageCandidates(db, i), "blank pages"),
     settle(airportCandidates(i), "airport"),
     settle(Promise.resolve(moneyCandidates(i)), "money"),
+    settle(Promise.resolve(healthCandidates(i)), "health"),
   ])).flat();
 
   all.sort((a, b) => b.total - a.total);
