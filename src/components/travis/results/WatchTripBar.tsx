@@ -54,8 +54,10 @@ export function lookupWatched(lat: number, lng: number, checkin: string, checkou
     .from("trips")
     .select("id, latitude, longitude, status")
     .in("status", ["watching", "paused"])
-    .lte("start_date", checkout)
-    .gte("end_date", checkin)
+    // A trip is destination + dates: the same place on other dates is a
+    // different trip (shows "Monitor this trip"; the other one is untouched).
+    .eq("start_date", checkin)
+    .eq("end_date", checkout)
     .then(({ data }: { data: { id: string; latitude: number; longitude: number; status: TripStatus }[] | null }) => {
       const t = (data ?? []).find((x) => km(x.latitude, x.longitude, lat, lng) < 25);
       e.value = t ? { tripId: t.id, status: t.status } : null;

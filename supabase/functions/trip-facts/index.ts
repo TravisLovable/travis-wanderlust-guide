@@ -173,7 +173,7 @@ Deno.serve(async (req) => {
 
   // Past-year averages, only for trips that start beyond the 7-day forecast.
   const typicalP = want("typical") && dated && daysBetween(new Date().toISOString().slice(0, 10), checkin!) > 7
-    ? source("typical", `clim:${V}:${p.lat.toFixed(3)},${p.lng.toFixed(3)}:${checkin}:${checkout}`, 7 * DAY,
+    ? source("typical", `clim:v2:${p.lat.toFixed(3)},${p.lng.toFixed(3)}:${checkin}:${checkout}`, 7 * DAY,
       () => pastYears(p.lat, p.lng, tripDates(checkin!, checkout!)))
     : Promise.resolve(null);
 
@@ -306,33 +306,41 @@ function tripDates(start: string, end: string): string[] {
   return out;
 }
 
+/** Per-date averages over the last 10 complete years (same as src/lib/climate.ts). */
+const YEARS = 10;
 async function pastYears(lat: number, lng: number, dates: string[]) {
   const start = dates[0];
   const end = dates[dates.length - 1];
   const span = Number(end.slice(0, 4)) - Number(start.slice(0, 4));
   const cutoff = addDays(new Date().toISOString().slice(0, 10), -6); // the archive lags ~5 days
+  // The last YEARS complete years for these dates, fetched as one range.
   const years: number[] = [];
-  for (let y = Number(start.slice(0, 4)) - 1; years.length < 3 && y > Number(start.slice(0, 4)) - 8; y--) {
+  for (let y = Number(start.slice(0, 4)) - 1; years.length < YEARS && y > Number(start.slice(0, 4)) - YEARS - 5; y--) {
     if (`${y + span}${end.slice(4)}` <= cutoff) years.push(y);
   }
-  const runs = await Promise.all(years.map(async (y) => {
-    const d = ((await getJson(
-      `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lng}` +
-        `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto` +
-        `&start_date=${y}${start.slice(4)}&end_date=${y + span}${end.slice(4)}`,
-      10000,
-    ).catch(() => null)) as Json | null)?.daily;
-    return d?.time?.length ? d as { time: string[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_sum: number[] } : null;
-  }));
-  const ok = runs.filter((r): r is NonNullable<typeof r> => !!r);
-  if (!ok.length) return null;
+  if (!years.length) return null;
+  const from = `${years[years.length - 1]}${start.slice(4)}`;
+  const to = `${years[0] + span}${end.slice(4)}`;
+  const d = ((await getJson(
+    `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lng}` +
+      `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto&start_date=${from}&end_date=${to}`,
+    12000,
+  ).catch(() => null)) as Json | null)?.daily;
+  if (!d?.time?.length) return null;
+  const at = new Map<string, number>(d.time.map((t: string, i: number) => [t, i]));
   return dates.map((date) => {
-    const mmdd = date.slice(5);
-    const rows = ok
-      .map((r) => r.time.findIndex((t) => t.slice(5) === mmdd))
-      .map((i, k) => (i >= 0 ? { hi: ok[k].temperature_2m_max[i], lo: ok[k].temperature_2m_min[i], p: ok[k].precipitation_sum[i] } : null))
+    const off = Number(date.slice(0, 4)) - Number(start.slice(0, 4));
+    const rows = years
+      .map((y) => at.get(`${y + off}${date.slice(4)}`))
+      .map((i) => (i == null ? null : { hi: d.temperature_2m_max[i], lo: d.temperature_2m_min[i], p: d.precipitation_sum[i] }))
       .filter((x): x is { hi: number; lo: number; p: number } => !!x && x.hi != null && x.lo != null);
     const avg = (xs: number[]) => xs.reduce((a, c) => a + c, 0) / (xs.length || 1);
-    return { date, high: avg(rows.map((r) => r.hi)), low: avg(rows.map((r) => r.lo)), wetYears: rows.filter((r) => (r.p ?? 0) >= 1).length, years: rows.length };
+    return {
+      date,
+      high: avg(rows.map((r) => r.hi)),
+      low: avg(rows.map((r) => r.lo)),
+      wetYears: rows.filter((r) => (r.p ?? 0) >= 1).length,
+      years: rows.length,
+    };
   });
 }
