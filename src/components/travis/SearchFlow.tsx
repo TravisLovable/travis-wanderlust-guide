@@ -16,8 +16,9 @@ import { ChevronLeftIcon } from "./IconSet";
  * to results. Where and from where are picked on Home (SearchCard).
  *
  * - Opens over the homepage (fade + slide up).
- * - Picking the return date goes straight to the results page. Tapping the
- *   depart date again (or "Same day") makes a one-day trip.
+ * - No auto-advance: once both dates are picked, the footer shows the range
+ *   ("Jan 7–15 · 8 nights") and one "Check trip" button that starts the
+ *   check. Tapping the depart date again (or "Same day") makes a one-day trip.
  * - The back arrow on the destination returns to Home with DESTINATION
  *   focused; close with the X, Escape, or a swipe down on the top bar.
  * - Sized to the visual viewport.
@@ -91,6 +92,14 @@ function useMediaDesktop() {
 }
 
 const calLabel = (d: CalDate) => `${MONTHS_SHORT[d.m]} ${d.d}`;
+
+/** "Jan 7–15 · 8 nights", "Jan 28 – Feb 3 · 6 nights", "Jan 7 · Same day". */
+function rangeSummary(a: CalDate, b: CalDate): string {
+  const nights = Math.round((Date.UTC(b.y, b.m, b.d) - Date.UTC(a.y, a.m, a.d)) / 86_400_000);
+  if (nights === 0) return `${calLabel(a)} · Same day`;
+  const range = a.y === b.y && a.m === b.m ? `${calLabel(a)}–${b.d}` : `${calLabel(a)} – ${calLabel(b)}`;
+  return `${range} · ${nights} ${nights === 1 ? "night" : "nights"}`;
+}
 
 export function SearchFlow({ open, onClose, onSearch, place, onBack }: Props) {
   const desktop = useMediaDesktop();
@@ -227,7 +236,7 @@ function DatesStep({
   const [depart, setDepart] = React.useState<CalDate | null>(null);
   const [ret, setRet] = React.useState<CalDate | null>(null);
   const [hoverDay, setHoverDay] = React.useState<CalDate | null>(null);
-  const done = React.useRef(false);
+  const [checking, setChecking] = React.useState(false);
 
   const months = React.useMemo(() => {
     const now = new Date();
@@ -237,22 +246,21 @@ function DatesStep({
     });
   }, []);
 
-  const finish = (a: CalDate, b: CalDate) => {
-    if (done.current) return;
-    done.current = true;
-    setRet(b);
-    // A beat to show the selected range, then straight to results.
-    window.setTimeout(() => onSearch(place, { checkin: toISO(a), checkout: toISO(b) }), 220);
-  };
-
+  // No auto-advance: both dates picked → summary + "Check trip".
+  // A third tap starts a new range; same date twice = a same-day trip.
   const pick = (d: CalDate) => {
-    if (done.current) return;
-    if (!depart || dateCmp(d, depart) < 0) {
+    if (checking) return;
+    if (!depart || ret || dateCmp(d, depart) < 0) {
       setDepart(d);
       setRet(null);
       return;
     }
-    finish(depart, d); // same date twice = same-day trip
+    setRet(d);
+  };
+  const check = () => {
+    if (!depart || !ret || checking) return;
+    setChecking(true);
+    onSearch(place, { checkin: toISO(depart), checkout: toISO(ret) });
   };
 
   const sub = place.formatted_address && place.formatted_address !== place.name ? place.formatted_address : "";
@@ -324,15 +332,30 @@ function DatesStep({
         </div>
       </div>
 
-      {/* Fixed-height footer: "Same day" once a depart date is picked. */}
+      {/* Footer: "Same day" once a depart date is picked; both picked → summary + Check trip. */}
       <div
-        className="shrink-0 px-4 flex items-center"
-        style={{ height: 68, paddingBottom: "var(--sab)", borderTop: "1px solid var(--hair)" }}
+        className="shrink-0 px-4 flex items-center gap-3"
+        style={{ minHeight: 68, paddingTop: 12, paddingBottom: "calc(12px + var(--sab))", borderTop: "1px solid var(--hair)" }}
       >
-        {depart && !ret ? (
+        {depart && ret ? (
+          <>
+            <span className="flex-1 min-w-0 truncate" style={{ fontSize: 15, fontWeight: 500, color: "var(--ink)" }}>
+              {rangeSummary(depart, ret)}
+            </span>
+            <button
+              type="button"
+              onClick={check}
+              disabled={checking}
+              className="shrink-0 cursor-pointer font-travis border-0"
+              style={{ height: 44, padding: "0 20px", borderRadius: 8, fontSize: 15, fontWeight: 600, background: "var(--ink)", color: "var(--bg)" }}
+            >
+              {checking ? "Checking…" : "Check trip"}
+            </button>
+          </>
+        ) : depart ? (
           <button
             type="button"
-            onClick={() => finish(depart, depart)}
+            onClick={() => setRet(depart)}
             className="w-full cursor-pointer font-travis border border-travis-hair-strong bg-transparent"
             style={{ height: 44, borderRadius: 8, fontSize: 15, color: "var(--ink)" }}
           >
@@ -340,7 +363,7 @@ function DatesStep({
           </button>
         ) : (
           <span className="w-full text-center" style={{ fontSize: 12.5, color: "var(--ink-4)" }}>
-            {ret ? "Loading your trip…" : "Tap a date twice for a same-day trip."}
+            Tap a date twice for a same-day trip.
           </span>
         )}
       </div>

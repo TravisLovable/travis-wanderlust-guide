@@ -29,6 +29,8 @@ function readCache(userId: string): Cached | null {
 export function useTexting() {
   const { user, userProfile, updateProfile } = useAuth();
   const connected = textsConnected(userProfile);
+  // After STOP, Travis ignores everything but START, so that's the text to send.
+  const optedOut = !!userProfile?.sms_opted_out_at;
   const [link, setLink] = useState<Cached | null>(() => (user ? readCache(user.id) : null));
 
   const refresh = useCallback(async () => {
@@ -93,8 +95,8 @@ export function useTexting() {
   /** Open Messages with the first text pre-filled. Call from the tap itself when `link` is ready. */
   const openMessages = useCallback((text: LinkText) => {
     armed.current = true;
-    window.location.href = smsHref(text.number, text.body);
-  }, []);
+    window.location.href = smsHref(text.number, optedOut ? "START" : text.body);
+  }, [optedOut]);
 
   /** Open Messages, fetching a link text first if none is ready yet. */
   const finishSetup = useCallback(async () => {
@@ -102,5 +104,5 @@ export function useTexting() {
     if (c) openMessages(c);
   }, [link, fetchLink, openMessages]);
 
-  return { connected, link, refresh, openMessages, finishSetup };
+  return { connected, optedOut, link, refresh, openMessages, finishSetup };
 }

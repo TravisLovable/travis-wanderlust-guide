@@ -1,61 +1,67 @@
 import * as React from 'react';
 import { BottomSheet } from './native/BottomSheet';
-import { TravelProgramsField } from './TravelProgramsField';
-import { cleanPrograms, PROGRAMS, type TravelPrograms } from '@/lib/travelPrograms';
+import { cleanPrograms, PROGRAMS, type ProgramKey, type TravelPrograms } from '@/lib/travelPrograms';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { useTravelContext } from '@/contexts/TravelContext';
 import { CityAutocomplete } from '@/onboarding/CityAutocomplete';
+import { COUNTRIES } from '@/onboarding/countries';
+import { toCountryCode } from '@/lib/countryCodes';
 import PrivacyModal from '@/components/PrivacyModal';
 import TermsModal from '@/components/TermsModal';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { RowChevron } from './IconSet';
-import { PassportPanel, passportFlag } from './PassportPicker';
+import { passportFlag } from './PassportPicker';
+import { PassportExpiryField } from './PassportExpiryField';
 import { SavedTick, useSavedFlash } from './SavedTick';
-import { formatExpiry } from '@/lib/passportExpiry';
 
 /**
- * Profile & settings: a list; each row opens its own screen and saves as you
- * go (no Save buttons). Account (name, email, phone: changes verify with a
- * code), Travel (home city, passport, travel programs), Subscription
- * (placeholder), Legal, then Delete account (red, last).
+ * Profile & settings, edited in place: every field sits on the page.
+ * - A Save button appears only once something changed; Done (or swipe down)
+ *   with unsaved changes saves them.
+ * - Email / phone: saving sends a code, and the code field appears inline
+ *   under that field; the change applies once the code checks out.
+ * - Then Legal and, last, Delete account (red).
  */
-type Screen = 'list' | 'name' | 'email' | 'phone' | 'home' | 'passport' | 'programs';
-
-const TITLES: Record<Screen, string> = {
-  list: 'Profile & settings',
-  name: 'Name',
-  email: 'Email',
-  phone: 'Phone',
-  home: 'Home city',
-  passport: 'Passport',
-  programs: 'Travel programs',
-};
-
 export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const [screen, setScreen] = React.useState<Screen>('list');
   const [legal, setLegal] = React.useState<null | 'privacy' | 'terms'>(null);
   const [showDelete, setShowDelete] = React.useState(false);
-  React.useEffect(() => {
-    if (open) setScreen('list');
-  }, [open]);
+  const form = useProfileForm(open);
+
+  // Done / swipe down: save first. Stay open only if a code was just sent.
+  const close = async (o: boolean) => {
+    if (o) return onOpenChange(true);
+    if (form.dirty) {
+      const r = await form.save();
+      if (!r.closeable) return;
+    }
+    onOpenChange(false);
+  };
 
   return (
     <>
       <BottomSheet
         open={open}
-        onOpenChange={onOpenChange}
-        title={TITLES[screen]}
-        onBack={screen === 'list' ? undefined : () => setScreen('list')}
-        backLabel="Profile"
+        onOpenChange={close}
+        title="Profile & settings"
+        footer={
+          form.dirty ? (
+            <button
+              type="button"
+              onClick={() => form.save()}
+              disabled={form.saving}
+              className="w-full font-travis cursor-pointer border-0"
+              style={{ height: 46, borderRadius: 10, fontSize: 15, fontWeight: 600, background: 'var(--ink)', color: 'var(--bg)' }}
+            >
+              {form.saving ? 'Saving…' : 'Save'}
+            </button>
+          ) : form.saved ? (
+            <div className="flex justify-center items-center" style={{ height: 46 }}>
+              <SavedTick show />
+            </div>
+          ) : undefined
+        }
       >
-        {screen === 'list' && <ProfileList go={setScreen} onLegal={setLegal} onDelete={() => setShowDelete(true)} />}
-        {screen === 'name' && <NameScreen />}
-        {screen === 'email' && <EmailScreen />}
-        {screen === 'phone' && <PhoneScreen />}
-        {screen === 'home' && <HomeCityScreen />}
-        {screen === 'passport' && <PassportPanel />}
-        {screen === 'programs' && <ProgramsScreen />}
+        <ProfileForm form={form} onLegal={setLegal} onDelete={() => setShowDelete(true)} />
       </BottomSheet>
       <PrivacyModal isOpen={legal === 'privacy'} onClose={() => setLegal(null)} />
       <TermsModal isOpen={legal === 'terms'} onClose={() => setLegal(null)} />
@@ -64,54 +70,314 @@ export function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChan
   );
 }
 
-/* --------------------------------- List ---------------------------------- */
+/* --------------------------------- State --------------------------------- */
 
-function ProfileList({
-  go,
+type Draft = {
+  name: string;
+  email: string;
+  phone: string; // national digits (+1)
+  home: string;
+  passport: string;
+  expires: string | null;
+  programs: TravelPrograms;
+};
+
+const phoneDigits = (v: unknown) => String(v ?? '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+function useProfileForm(open: boolean) {
+  const { user, userProfile, updateProfile } = useAuth();
+  const { saved, flash } = useSavedFlash();
+
+  const fromProfile = React.useCallback(
+    (): Draft => ({
+      name: (userProfile?.full_name as string | null) ?? '',
+      email: user?.email || (userProfile?.email as string | null) || '',
+      phone: phoneDigits(userProfile?.phone),
+      home: (userProfile?.home_city as string | null) ?? '',
+      passport:
+        (typeof userProfile?.passport_country === 'string' && userProfile.passport_country) ||
+        userProfile?.country_data?.name ||
+        '',
+      expires: (userProfile?.passport_expires as string | null) ?? null,
+      programs: cleanPrograms(userProfile?.travel_programs),
+    }),
+    [user, userProfile],
+  );
+
+  const [base, setBase] = React.useState<Draft>(fromProfile);
+  const [draft, setDraft] = React.useState<Draft>(fromProfile);
+  const [homePicked, setHomePicked] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  // A code was sent for this new email / phone; the field shows the code input.
+  const [emailSent, setEmailSent] = React.useState<string | null>(null);
+  const [phoneSent, setPhoneSent] = React.useState<string | null>(null);
+  const [emailError, setEmailError] = React.useState<string | null>(null);
+  const [phoneError, setPhoneError] = React.useState<string | null>(null);
+
+  // Fresh draft every time the sheet opens.
+  React.useEffect(() => {
+    if (!open) return;
+    const d = fromProfile();
+    setBase(d);
+    setDraft(d);
+    setHomePicked(false);
+    setEmailSent(null);
+    setPhoneSent(null);
+    setError(null);
+    setEmailError(null);
+    setPhoneError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
+
+  const homeChanged = draft.home.trim() !== base.home.trim();
+  const homeValid = !homeChanged || homePicked;
+  const emailNext = draft.email.trim().toLowerCase();
+  const emailChanged = emailNext !== base.email.trim().toLowerCase() && emailNext !== emailSent;
+  const phoneChanged = draft.phone !== base.phone && `+1${draft.phone}` !== phoneSent;
+
+  const plain: Record<string, unknown> = {};
+  const name = draft.name.trim().replace(/\s+/g, ' ');
+  if (name && name !== base.name) plain.full_name = name;
+  if (homeChanged && homePicked && draft.home.trim()) plain.home_city = draft.home.trim();
+  if (draft.passport && draft.passport !== base.passport) plain.passport_country = draft.passport;
+  if (draft.expires !== base.expires) plain.passport_expires = draft.expires;
+  if (!sameJson(cleanPrograms(draft.programs), base.programs)) plain.travel_programs = cleanPrograms(draft.programs);
+
+  const dirty = Object.keys(plain).length > 0 || (emailChanged && !!emailNext) || (phoneChanged && !!draft.phone);
+
+  const sendEmailCode = async (): Promise<boolean> => {
+    if (!EMAIL_RE.test(emailNext)) {
+      setEmailError('Enter a full email address.');
+      return false;
+    }
+    const { error: e } = await supabase.auth.updateUser({ email: emailNext });
+    if (e) {
+      setEmailError(/already/i.test(e.message) ? 'That email is on another account.' : "Couldn't send a code. Try again.");
+      return false;
+    }
+    setEmailError(null);
+    setEmailSent(emailNext);
+    return true;
+  };
+  const sendPhoneCode = async (): Promise<boolean> => {
+    if (draft.phone.length !== 10) {
+      setPhoneError('Enter a 10-digit US or Canada number.');
+      return false;
+    }
+    // One profile per number (texting matches on it).
+    const { data: inUse } = await supabase.rpc('phone_in_use' as never, { p_country_code: '+1', p_phone: draft.phone } as never);
+    if (inUse === true) {
+      setPhoneError('That number is on another Travis account.');
+      return false;
+    }
+    const e164 = `+1${draft.phone}`;
+    const { error: e } = await supabase.auth.updateUser({ phone: e164 });
+    if (e) {
+      setPhoneError(/already/i.test(e.message) ? 'That number is on another Travis account.' : "Couldn't send a code. Try again.");
+      return false;
+    }
+    setPhoneError(null);
+    setPhoneSent(e164);
+    return true;
+  };
+
+  /** Save what changed. `closeable` is false when a code was just sent (enter it first). */
+  const save = async (): Promise<{ closeable: boolean }> => {
+    if (!user || saving) return { closeable: !saving };
+    setSaving(true);
+    setError(null);
+    let ok = true;
+    let codeSent = false;
+    if (Object.keys(plain).length) {
+      const { data, error: e } = await supabase.from('users').update(plain).eq('auth_id', user.id).select().single();
+      if (e || !data) {
+        ok = false;
+        setError("Couldn't save. Try again.");
+      } else {
+        updateProfile(data);
+        setBase((b) => ({
+          ...b,
+          name: (data.full_name as string | null) ?? b.name,
+          home: (data.home_city as string | null) ?? b.home,
+          passport: (data.passport_country as string | null) ?? b.passport,
+          expires: (data.passport_expires as string | null) ?? null,
+          programs: cleanPrograms(data.travel_programs),
+        }));
+        setHomePicked(false);
+      }
+    }
+    if (emailChanged && emailNext) {
+      if (await sendEmailCode()) codeSent = true;
+      else ok = false;
+    }
+    if (phoneChanged && draft.phone) {
+      if (await sendPhoneCode()) codeSent = true;
+      else ok = false;
+    }
+    setSaving(false);
+    if (ok && !codeSent) flash();
+    return { closeable: ok && !codeSent };
+  };
+
+  const verifyEmail = async (code: string) => {
+    if (!emailSent || !user) return;
+    const { error: e } = await supabase.auth.verifyOtp({ email: emailSent, token: code, type: 'email_change' });
+    if (e) return setEmailError("That code didn't work. Check it, or send a new one.");
+    const { data } = await supabase.from('users').update({ email: emailSent }).eq('auth_id', user.id).select().single();
+    if (data) updateProfile(data);
+    setBase((b) => ({ ...b, email: emailSent }));
+    setEmailSent(null);
+    setEmailError(null);
+    flash();
+  };
+  const verifyPhone = async (code: string) => {
+    if (!phoneSent || !user) return;
+    const { error: e } = await supabase.auth.verifyOtp({ phone: phoneSent, token: code, type: 'phone_change' });
+    if (e) return setPhoneError("That code didn't work. Check it, or send a new one.");
+    // The database copies the verified number onto the profile; read it back.
+    const { data } = await supabase.from('users').select('*').eq('auth_id', user.id).single();
+    if (data) updateProfile(data);
+    setBase((b) => ({ ...b, phone: phoneDigits(phoneSent) }));
+    setPhoneSent(null);
+    setPhoneError(null);
+    flash();
+  };
+
+  return {
+    draft,
+    set,
+    dirty,
+    saving,
+    saved,
+    error,
+    save,
+    homeValid,
+    setHomePicked,
+    email: { sent: emailSent, error: emailError, verify: verifyEmail, resend: sendEmailCode },
+    phone: { sent: phoneSent, error: phoneError, verify: verifyPhone, resend: sendPhoneCode },
+  };
+}
+
+type Form = ReturnType<typeof useProfileForm>;
+
+/* ---------------------------------- Page --------------------------------- */
+
+function ProfileForm({
+  form,
   onLegal,
   onDelete,
 }: {
-  go: (s: Screen) => void;
+  form: Form;
   onLegal: (l: 'privacy' | 'terms') => void;
   onDelete: () => void;
 }) {
-  const { user, userProfile } = useAuth();
-  const { passport } = useTravelContext();
-  const email = user?.email || (userProfile?.email as string | null) || null;
-  const phone = formatPhone(userProfile?.phone_country_code, userProfile?.phone) ?? formatPhone('+', user?.phone);
-  const programs = cleanPrograms(userProfile?.travel_programs);
-  const programCount = Object.keys(programs).length;
-  const expires = (userProfile?.passport_expires as string | null) ?? null;
-
+  const { draft, set } = form;
   return (
     <div className="font-travis" style={{ paddingBottom: 4 }}>
+      {form.error && <Note warn>{form.error}</Note>}
+
       <Section label="Account">
-        <Row label="Name" value={(userProfile?.full_name as string | null) || 'Add'} muted={!userProfile?.full_name} onClick={() => go('name')} />
-        <Row label="Email" value={email ?? 'Add'} muted={!email} onClick={() => go('email')} />
-        <Row label="Phone" value={phone ?? 'Add'} muted={!phone} onClick={() => go('phone')} />
+        <Field label="Name">
+          <input
+            value={draft.name}
+            onChange={(e) => set('name', e.target.value)}
+            autoComplete="name"
+            autoCapitalize="words"
+            placeholder="Your name"
+            style={inputStyle}
+            className="font-travis"
+          />
+        </Field>
+        <Field label="Email">
+          <input
+            type="email"
+            value={draft.email}
+            onChange={(e) => set('email', e.target.value)}
+            autoComplete="email"
+            autoCapitalize="none"
+            inputMode="email"
+            placeholder="you@example.com"
+            style={inputStyle}
+            className="font-travis"
+          />
+          {form.email.sent ? (
+            <CodeField to={form.email.sent} error={form.email.error} onVerify={form.email.verify} onResend={form.email.resend} />
+          ) : (
+            form.email.error && <Note warn>{form.email.error}</Note>
+          )}
+        </Field>
+        <Field label="Phone">
+          <div className="flex items-center gap-2">
+            <span className="font-travis" style={{ fontSize: 16, color: 'var(--ink-3)' }}>+1</span>
+            <input
+              type="tel"
+              value={formatNational(draft.phone)}
+              onChange={(e) => set('phone', e.target.value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').slice(0, 10))}
+              autoComplete="tel-national"
+              inputMode="tel"
+              placeholder="(555) 123-4567"
+              style={inputStyle}
+              className="font-travis"
+            />
+          </div>
+          {form.phone.sent ? (
+            <CodeField
+              to={`+1 ${formatNational(form.phone.sent.slice(2))}`}
+              error={form.phone.error}
+              onVerify={form.phone.verify}
+              onResend={form.phone.resend}
+            />
+          ) : (
+            form.phone.error && <Note warn>{form.phone.error}</Note>
+          )}
+        </Field>
       </Section>
+
       <Section label="Travel">
-        <Row label="Home city" value={(userProfile?.home_city as string | null) || 'Add'} muted={!userProfile?.home_city} onClick={() => go('home')} />
-        <Row
-          label="Passport"
-          value={passport ? `${passportFlag(passport)} ${passport}${expires ? ` · ${formatExpiry(expires)}` : ''}` : 'Add'}
-          muted={!passport}
-          onClick={() => go('passport')}
-        />
-        <Row
-          label="Travel programs"
-          value={programCount ? (programCount === 1 ? PROGRAMS.find((p) => p.key in programs)?.label ?? '1' : `${programCount} programs`) : 'None'}
-          muted={!programCount}
-          onClick={() => go('programs')}
-        />
+        <Field label="Home city">
+          <CityAutocomplete
+            id="profile-home-city"
+            value={draft.home}
+            onChange={(v) => set('home', v)}
+            onSelectedChange={form.setHomePicked}
+            placeholder="City"
+          />
+          {!form.homeValid && <Note>Pick a city from the list to save it.</Note>}
+        </Field>
+        <Field label="Passport">
+          <CountryField
+            value={draft.passport}
+            onChange={(v) => {
+              // A saved expiry belonged to the old passport.
+              if (toCountryCode(v) !== toCountryCode(draft.passport)) set('expires', null);
+              set('passport', v);
+            }}
+          />
+          <div style={{ marginTop: 10 }}>
+            <PassportExpiryField
+              key={draft.passport /* fresh month/year when the country changes */}
+              id="profile-passport-expiry"
+              value={draft.expires}
+              onChange={(v) => set('expires', v)}
+              onlyComplete
+            />
+          </div>
+        </Field>
+        <Field label="Travel programs" last>
+          <ProgramChips value={draft.programs} onChange={(v) => set('programs', v)} />
+        </Field>
       </Section>
-      <Section label="Subscription">
-        <Row label="Subscription" value="Coming soon" muted />
-      </Section>
+
       <Section label="Legal">
-        <Row label="Privacy Policy" onClick={() => onLegal('privacy')} />
-        <Row label="Terms of Service" onClick={() => onLegal('terms')} />
+        <LinkRow label="Privacy Policy" onClick={() => onLegal('privacy')} />
+        <LinkRow label="Terms of Service" onClick={() => onLegal('terms')} />
       </Section>
+
       <div style={{ marginTop: 14, borderTop: '1px solid var(--hair)', paddingTop: 4 }}>
         <button
           type="button"
@@ -126,6 +392,18 @@ function ProfileList({
   );
 }
 
+/* ---------------------------------- Bits --------------------------------- */
+
+const inputStyle: React.CSSProperties = {
+  width: '100%',
+  background: 'transparent',
+  color: 'var(--ink)',
+  border: 0,
+  padding: 0,
+  fontSize: 16, // < 16px makes iOS zoom
+  outline: 'none',
+};
+
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <section style={{ marginTop: 14 }}>
@@ -137,403 +415,213 @@ function Section({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-function Row({ label, value, muted, onClick }: { label: string; value?: string; muted?: boolean; onClick?: () => void }) {
+function Field({ label, children, last }: { label: string; children: React.ReactNode; last?: boolean }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={!onClick}
-      className="w-full flex items-center justify-between gap-3 font-travis border-0 bg-transparent text-left enabled:cursor-pointer enabled:hover:bg-white/[0.03] [&:not(:last-child)]:border-b"
-      style={{ padding: '13px 12px', fontSize: 15, color: 'var(--ink)', borderColor: 'var(--hair)' }}
-    >
-      <span className="shrink-0">{label}</span>
-      <span className="flex items-center gap-1.5 min-w-0">
-        {value && (
-          <span className="truncate" style={{ color: muted ? 'var(--ink-4)' : 'var(--ink-3)', fontSize: 14 }}>
-            {value}
-          </span>
-        )}
-        {onClick && <RowChevron />}
-      </span>
-    </button>
-  );
-}
-
-/* -------------------------------- Screens -------------------------------- */
-
-const fieldStyle: React.CSSProperties = {
-  width: '100%',
-  background: 'var(--bg-inset)',
-  color: 'var(--ink)',
-  border: '1px solid var(--hair-strong)',
-  borderRadius: 8,
-  padding: '12px 14px',
-  fontSize: 16, // < 16px makes iOS zoom
-  outline: 'none',
-};
-
-function ScreenLabel({ text, saved }: { text: string; saved?: boolean }) {
-  return (
-    <div className="flex items-center justify-between" style={{ margin: '8px 0 8px' }}>
-      <span className="font-travis-mono uppercase" style={{ fontSize: 10, letterSpacing: '0.14em', color: 'var(--ink-3)' }}>
-        {text}
-      </span>
-      <SavedTick show={!!saved} />
-    </div>
-  );
-}
-
-function Note({ children, warn }: { children: React.ReactNode; warn?: boolean }) {
-  return (
-    <div className="font-travis" style={{ fontSize: 12.5, color: warn ? 'var(--signal-warn)' : 'var(--ink-3)', marginTop: 8, lineHeight: 1.45 }}>
+    <div style={{ padding: '10px 12px', borderBottom: last ? undefined : '1px solid var(--hair)' }}>
+      <div className="font-travis-mono uppercase" style={{ fontSize: 9.5, letterSpacing: '0.12em', color: 'var(--ink-3)', marginBottom: 6 }}>
+        {label}
+      </div>
       {children}
     </div>
   );
 }
 
-/** Save one or more users columns; returns the new row (and puts it in the profile). */
-function useSaveProfile() {
-  const { user, updateProfile } = useAuth();
-  return React.useCallback(
-    async (patch: Record<string, unknown>) => {
-      if (!user) throw new Error('Not signed in');
-      const { data, error } = await supabase.from('users').update(patch).eq('auth_id', user.id).select().single();
-      if (error || !data) throw error ?? new Error('Not saved');
-      updateProfile(data);
-      return data;
-    },
-    [user, updateProfile],
+function LinkRow({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full flex items-center justify-between font-travis border-0 bg-transparent text-left cursor-pointer hover:bg-white/[0.03] [&:not(:last-child)]:border-b"
+      style={{ padding: '13px 12px', fontSize: 15, color: 'var(--ink)', borderColor: 'var(--hair)' }}
+    >
+      {label}
+      <RowChevron />
+    </button>
   );
 }
 
-function NameScreen() {
-  const { userProfile } = useAuth();
-  const save = useSaveProfile();
-  const { saved, flash } = useSavedFlash();
-  const [failed, setFailed] = React.useState(false);
-  const initial = (userProfile?.full_name as string | null) ?? '';
-  const [name, setName] = React.useState(initial);
-  const last = React.useRef(initial);
-
-  // Save a beat after typing stops, and on leaving the field.
-  const commit = React.useCallback(async (v: string) => {
-    const clean = v.trim().replace(/\s+/g, ' ');
-    if (!clean || clean === last.current) return;
-    try {
-      await save({ full_name: clean });
-      last.current = clean;
-      setFailed(false);
-      flash();
-    } catch {
-      setFailed(true);
-    }
-  }, [save, flash]);
-  React.useEffect(() => {
-    const t = window.setTimeout(() => commit(name), 900);
-    return () => window.clearTimeout(t);
-  }, [name, commit]);
-  // Closing the screen mid-typing still saves.
-  const latest = React.useRef(name);
-  latest.current = name;
-  React.useEffect(() => () => void commit(latest.current), [commit]);
-
+function Note({ children, warn }: { children: React.ReactNode; warn?: boolean }) {
   return (
-    <div className="font-travis">
-      <ScreenLabel text="Full name" saved={saved} />
-      <input
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onBlur={() => commit(name)}
-        autoComplete="name"
-        autoCapitalize="words"
-        enterKeyHint="done"
-        style={fieldStyle}
-        className="font-travis"
-      />
-      {failed && <Note warn>Couldn't save. Try again.</Note>}
+    <div className="font-travis" style={{ fontSize: 12.5, color: warn ? 'var(--signal-warn)' : 'var(--ink-3)', marginTop: 6, lineHeight: 1.45 }}>
+      {children}
     </div>
   );
 }
 
-function HomeCityScreen() {
-  const { userProfile } = useAuth();
-  const save = useSaveProfile();
-  const { saved, flash } = useSavedFlash();
-  const [failed, setFailed] = React.useState(false);
-  const [city, setCity] = React.useState((userProfile?.home_city as string | null) ?? '');
-  // Only a city picked from the list (a real place) is saved. The pick is
-  // reported first; the formatted name lands in `city` after the details lookup.
-  const picked = React.useRef(false);
-  React.useEffect(() => {
-    if (!picked.current || !city.trim()) return;
-    picked.current = false;
-    save({ home_city: city.trim() })
-      .then(() => {
-        setFailed(false);
-        flash();
-      })
-      .catch(() => setFailed(true));
-  }, [city, save, flash]);
-
-  return (
-    <div className="font-travis">
-      <ScreenLabel text="Where you live" saved={saved} />
-      <CityAutocomplete
-        id="profile-home-city"
-        value={city}
-        onChange={setCity}
-        onSelectedChange={(p) => {
-          picked.current = p;
-        }}
-        placeholder="City"
-      />
-      {failed && <Note warn>Couldn't save. Try again.</Note>}
-    </div>
-  );
-}
-
-function ProgramsScreen() {
-  const { userProfile } = useAuth();
-  const save = useSaveProfile();
-  const { saved, flash } = useSavedFlash();
-  const [failed, setFailed] = React.useState(false);
-  const [programs, setPrograms] = React.useState<TravelPrograms>(() => cleanPrograms(userProfile?.travel_programs));
-  const first = React.useRef(true);
-  // Unsaved change, saved right away if the screen closes before the debounce.
-  const pending = React.useRef<TravelPrograms | null>(null);
-
-  React.useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    pending.current = programs;
-    const t = window.setTimeout(async () => {
-      pending.current = null;
-      try {
-        await save({ travel_programs: cleanPrograms(programs) });
-        setFailed(false);
-        flash();
-      } catch {
-        setFailed(true);
-      }
-    }, 500);
-    return () => window.clearTimeout(t);
-  }, [programs, save, flash]);
-  React.useEffect(
-    () => () => {
-      if (pending.current) save({ travel_programs: cleanPrograms(pending.current) }).catch(() => {});
-    },
-    [save],
-  );
-
-  return (
-    <div className="font-travis">
-      <ScreenLabel text="Programs you have" saved={saved} />
-      <TravelProgramsField value={programs} onChange={setPrograms} />
-      {failed && <Note warn>Couldn't save. Try again.</Note>}
-    </div>
-  );
-}
-
-/* ------------------------- Email / phone (verified) ----------------------- */
-
-function CodeStep({
+/** Code input, inline under the email / phone field. Checks itself at 6 digits. */
+function CodeField({
   to,
-  busy,
   error,
   onVerify,
   onResend,
 }: {
   to: string;
-  busy: boolean;
   error: string | null;
-  onVerify: (code: string) => void;
-  onResend: () => void;
+  onVerify: (code: string) => Promise<void>;
+  onResend: () => Promise<boolean>;
 }) {
   const [code, setCode] = React.useState('');
-  return (
-    <div className="font-travis">
-      <ScreenLabel text="Code" />
-      <input
-        value={code}
-        onChange={(e) => {
-          const v = e.target.value.replace(/\D/g, '').slice(0, 6);
-          setCode(v);
-          if (v.length === 6) onVerify(v);
-        }}
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        maxLength={6}
-        placeholder="6-digit code"
-        autoFocus
-        disabled={busy}
-        style={{ ...fieldStyle, letterSpacing: '0.2em' }}
-        className="font-travis"
-      />
-      <Note warn={!!error}>{error ?? `Sent to ${to}.`}</Note>
-      <button
-        type="button"
-        onClick={onResend}
-        className="bg-transparent border-0 p-0 cursor-pointer font-travis"
-        style={{ fontSize: 13, color: 'var(--ink)', textDecoration: 'underline', textUnderlineOffset: 3, marginTop: 12 }}
-      >
-        Send a new code
-      </button>
-    </div>
-  );
-}
-
-function SendButton({ disabled, busy, onClick }: { disabled: boolean; busy: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled || busy}
-      className="w-full font-travis cursor-pointer"
-      style={{
-        marginTop: 12,
-        padding: '12px 14px',
-        fontSize: 15,
-        borderRadius: 8,
-        border: '1px solid var(--hair-strong)',
-        background: disabled ? 'transparent' : 'var(--ink)',
-        color: disabled ? 'var(--ink-4)' : 'var(--bg)',
-      }}
-    >
-      {busy ? 'Sending…' : 'Send code'}
-    </button>
-  );
-}
-
-function EmailScreen() {
-  const { user, userProfile } = useAuth();
-  const save = useSaveProfile();
-  const { saved, flash } = useSavedFlash();
-  const current = user?.email || (userProfile?.email as string | null) || '';
-  const [email, setEmail] = React.useState(current);
-  const [sentTo, setSentTo] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  const next = email.trim().toLowerCase();
-  const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next) && next !== current.toLowerCase();
-
-  const send = async () => {
-    setBusy(true);
-    setError(null);
-    const { error: e } = await supabase.auth.updateUser({ email: next });
-    setBusy(false);
-    if (e) return setError(/already/i.test(e.message) ? 'That email is on another account.' : "Couldn't send a code. Try again.");
-    setSentTo(next);
-  };
-  const verify = async (code: string) => {
-    if (!sentTo) return;
-    setBusy(true);
-    setError(null);
-    const { error: e } = await supabase.auth.verifyOtp({ email: sentTo, token: code, type: 'email_change' });
-    if (e) {
-      setBusy(false);
-      return setError("That code didn't work. Check it, or send a new one.");
-    }
-    await save({ email: sentTo }).catch(() => {});
-    setBusy(false);
-    setSentTo(null);
-    flash();
-  };
-
-  if (sentTo) return <CodeStep to={sentTo} busy={busy} error={error} onVerify={verify} onResend={send} />;
   return (
-    <div className="font-travis">
-      <ScreenLabel text="Email" saved={saved} />
-      <input
-        type="email"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        autoComplete="email"
-        autoCapitalize="none"
-        inputMode="email"
-        placeholder="you@example.com"
-        style={fieldStyle}
-        className="font-travis"
-      />
-      {error && <Note warn>{error}</Note>}
-      {valid && <SendButton disabled={!valid} busy={busy} onClick={send} />}
-    </div>
-  );
-}
-
-function PhoneScreen() {
-  const { user, userProfile, updateProfile } = useAuth();
-  const { saved, flash } = useSavedFlash();
-  const currentDigits = String(userProfile?.phone ?? '').replace(/\D/g, '');
-  const [phone, setPhone] = React.useState(currentDigits);
-  const [sentTo, setSentTo] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  const digits = phone.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
-  const valid = digits.length === 10 && digits !== currentDigits;
-  const e164 = `+1${digits}`;
-
-  const send = async () => {
-    setBusy(true);
-    setError(null);
-    // One profile per number (texting matches on it).
-    const { data: inUse } = await supabase.rpc('phone_in_use' as never, { p_country_code: '+1', p_phone: digits } as never);
-    if (inUse === true) {
-      setBusy(false);
-      return setError('That number is on another Travis account.');
-    }
-    const { error: e } = await supabase.auth.updateUser({ phone: e164 });
-    setBusy(false);
-    if (e) return setError(/already/i.test(e.message) ? 'That number is on another Travis account.' : "Couldn't send a code. Try again.");
-    setSentTo(e164);
-  };
-  const verify = async (code: string) => {
-    if (!sentTo || !user) return;
-    setBusy(true);
-    setError(null);
-    const { error: e } = await supabase.auth.verifyOtp({ phone: sentTo, token: code, type: 'phone_change' });
-    if (e) {
-      setBusy(false);
-      return setError("That code didn't work. Check it, or send a new one.");
-    }
-    // The database copies the verified number onto the profile; read it back.
-    const { data } = await supabase.from('users').select('*').eq('auth_id', user.id).single();
-    if (data) updateProfile(data);
-    setBusy(false);
-    setSentTo(null);
-    flash();
-  };
-
-  if (sentTo) return <CodeStep to={formatPhone('+', sentTo) ?? sentTo} busy={busy} error={error} onVerify={verify} onResend={send} />;
-  return (
-    <div className="font-travis">
-      <ScreenLabel text="Mobile number" saved={saved} />
-      <div className="flex items-center gap-2">
-        <span style={{ ...fieldStyle, width: 'auto', color: 'var(--ink-3)' }}>+1</span>
+    <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed var(--hair)' }}>
+      <div className="font-travis" style={{ fontSize: 12.5, color: 'var(--ink-3)', marginBottom: 6 }}>
+        Enter the code sent to {to}
+      </div>
+      <div className="flex items-center gap-3">
         <input
-          type="tel"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value.replace(/[^\d\s()-]/g, ''))}
-          autoComplete="tel-national"
-          inputMode="tel"
-          placeholder="5551234567"
-          style={fieldStyle}
+          value={code}
+          onChange={async (e) => {
+            const v = e.target.value.replace(/\D/g, '').slice(0, 6);
+            setCode(v);
+            if (v.length === 6) {
+              setBusy(true);
+              await onVerify(v);
+              setBusy(false);
+            }
+          }}
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={6}
+          placeholder="6-digit code"
+          autoFocus
+          disabled={busy}
+          className="font-travis"
+          style={{
+            ...inputStyle,
+            width: 150,
+            letterSpacing: '0.2em',
+            border: '1px solid var(--hair-strong)',
+            borderRadius: 8,
+            padding: '8px 10px',
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => {
+            setCode('');
+            void onResend();
+          }}
+          className="bg-transparent border-0 p-0 cursor-pointer font-travis"
+          style={{ fontSize: 13, color: 'var(--ink-2)', textDecoration: 'underline', textUnderlineOffset: 3 }}
+        >
+          Send a new code
+        </button>
+      </div>
+      {error && <Note warn>{error}</Note>}
+    </div>
+  );
+}
+
+/** Passport country: type to filter; a short list opens under the field. */
+function CountryField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [q, setQ] = React.useState<string | null>(null); // null = not searching
+  const query = (q ?? '').trim().toLowerCase();
+  const items = q === null ? [] : COUNTRIES.filter((c) => !query || c.name.toLowerCase().includes(query)).slice(0, 40);
+  const selected = toCountryCode(value);
+  return (
+    <div>
+      <div className="flex items-center gap-2">
+        <span aria-hidden style={{ fontSize: 17, lineHeight: 1 }}>
+          {value ? passportFlag(value) : '🌐'}
+        </span>
+        <input
+          value={q ?? value}
+          onFocus={() => setQ('')}
+          onBlur={() => window.setTimeout(() => setQ(null), 150)}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={value || 'Country'}
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-label="Passport country"
+          style={inputStyle}
           className="font-travis"
         />
       </div>
-      <Note>US and Canada numbers.</Note>
-      {error && <Note warn>{error}</Note>}
-      {valid && <SendButton disabled={!valid} busy={busy} onClick={send} />}
+      {q !== null && (
+        <ul
+          className="m-0 p-0 list-none overflow-y-auto overscroll-contain"
+          style={{ maxHeight: 176, marginTop: 8, border: '1px solid var(--hair-strong)', borderRadius: 8, background: 'var(--bg-raised)' }}
+          onPointerDown={(e) => e.preventDefault()}
+        >
+          {items.map((c) => {
+            const on = toCountryCode(c.name) === selected;
+            return (
+              <li key={c.name}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange(c.name);
+                    setQ(null);
+                    (document.activeElement as HTMLElement | null)?.blur();
+                  }}
+                  className="w-full flex items-center gap-2 text-left font-travis border-0 bg-transparent cursor-pointer hover:bg-white/[0.04]"
+                  style={{ padding: '10px 12px', fontSize: 15, color: 'var(--ink)' }}
+                >
+                  <span aria-hidden>{passportFlag(c.name)}</span>
+                  <span className="flex-1 truncate">{c.name}</span>
+                  {on && <span style={{ color: 'var(--ink-2)' }}>✓</span>}
+                </button>
+              </li>
+            );
+          })}
+          {!items.length && (
+            <li className="font-travis" style={{ padding: '10px 12px', fontSize: 13, color: 'var(--ink-4)' }}>
+              No match
+            </li>
+          )}
+        </ul>
+      )}
     </div>
   );
 }
 
-/** "+1 (555) 123-4567" from a country code and digits (or full E.164 digits with cc "+"). */
-function formatPhone(cc: unknown, phone: unknown): string | null {
-  const d = String(phone ?? '').replace(/\D/g, '');
-  if (!d) return null;
-  const national = cc === '+' ? (d.length === 11 && d.startsWith('1') ? d.slice(1) : null) : String(cc ?? '') === '+1' ? d : null;
-  if (national && national.length === 10) return `+1 (${national.slice(0, 3)}) ${national.slice(3, 6)}-${national.slice(6)}`;
-  return cc && cc !== '+' ? `${cc} ${d}` : `+${d}`;
+/** Travel programs as compact toggle chips. A program already on keeps its saved expiry. */
+function ProgramChips({ value, onChange }: { value: TravelPrograms; onChange: (v: TravelPrograms) => void }) {
+  const toggle = (k: ProgramKey) => {
+    const next = { ...value };
+    if (next[k]) delete next[k];
+    else next[k] = { expires: null };
+    onChange(next);
+  };
+  return (
+    <div className="flex flex-wrap" style={{ gap: 8 }}>
+      {PROGRAMS.map((p) => {
+        const on = !!value[p.key];
+        return (
+          <button
+            key={p.key}
+            type="button"
+            role="checkbox"
+            aria-checked={on}
+            onClick={() => toggle(p.key)}
+            className="inline-flex items-center gap-1.5 font-travis cursor-pointer"
+            style={{
+              height: 32,
+              padding: '0 12px',
+              borderRadius: 999,
+              fontSize: 13.5,
+              border: `1px solid ${on ? 'var(--ink-2)' : 'var(--hair-strong)'}`,
+              background: on ? 'var(--ink)' : 'transparent',
+              color: on ? 'var(--bg)' : 'var(--ink-2)',
+            }}
+          >
+            {on && (
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden>
+                <path d="M5 12.5l4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+            {p.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** "(555) 123-4567" while typing. */
+function formatNational(d: string): string {
+  if (d.length <= 3) return d;
+  if (d.length <= 6) return `(${d.slice(0, 3)}) ${d.slice(3)}`;
+  return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6, 10)}`;
 }

@@ -20,6 +20,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { ProfileSheet } from "./ProfileSheet";
 import { PassportPicker, passportFlag } from "./PassportPicker";
+import { BottomSheet } from "./native/BottomSheet";
 import { useTravelContext } from "@/contexts/TravelContext";
 
 type UserMenuProps = {
@@ -48,6 +49,7 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
   const { user, userProfile, isAuthenticated, signOut, openAuthModal } = useAuth();
   const [open, setOpen] = React.useState(false);
   const [showProfile, setShowProfile] = React.useState(false);
+  const [showSubscription, setShowSubscription] = React.useState(false);
   const [showPassport, setShowPassport] = React.useState(false);
   const { passport } = useTravelContext();
 
@@ -166,7 +168,7 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
 
         <div style={{ height: 1, background: "var(--hair)" }} />
 
-        {/* Actions: Passport ›, Profile & settings ›, Sign out. Legal and delete live in Profile & settings. */}
+        {/* Actions: Passport ›, Profile & settings ›, Subscription ›, Sign out. Legal and delete live in Profile & settings. */}
         <div style={{ padding: 6 }}>
           {/* Passport first: entry rules on every trip are checked for it. */}
           <button
@@ -200,6 +202,18 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
           </button>
           <button
             type="button"
+            onClick={() => {
+              setOpen(false);
+              setShowSubscription(true);
+            }}
+            className={cn(rowClass, "flex items-center justify-between gap-3")}
+            style={{ padding: "10px 10px", fontSize: 13, color: "var(--ink-2)" }}
+          >
+            <span>Subscription</span>
+            <RowChevron />
+          </button>
+          <button
+            type="button"
             onClick={handleSignOut}
             className={rowClass}
             style={{ padding: "10px 10px", fontSize: 13, color: "var(--ink-2)" }}
@@ -212,6 +226,13 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
 
       <ProfileSheet open={showProfile} onOpenChange={setShowProfile} />
       <PassportPicker open={showPassport} onOpenChange={setShowPassport} />
+      {/* Placeholder until billing ships. */}
+      <BottomSheet open={showSubscription} onOpenChange={setShowSubscription} title="Subscription">
+        <div className="font-travis text-center" style={{ padding: "28px 8px 20px" }}>
+          <div style={{ fontSize: 16, fontWeight: 500, color: "var(--ink)" }}>Coming soon</div>
+          <div style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 6 }}>Plans and billing will live here.</div>
+        </div>
+      </BottomSheet>
     </>
   );
 }

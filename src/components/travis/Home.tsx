@@ -13,12 +13,11 @@ export type HomeProps = {
 };
 
 export function Home({ onSearch }: HomeProps) {
-  // FROM and DESTINATION are picked right here (SearchCard, suggestions in
-  // place); a destination then opens the date step (SearchFlow) → results.
+  // FROM and DESTINATION are picked right here (SearchCard, suggestions
+  // under the tapped row; the page never scrolls); a destination then opens the date step (SearchFlow) → results.
   const [flowOpen, setFlowOpen] = React.useState(false);
   const [flowPlace, setFlowPlace] = React.useState<SelectedPlace | null>(null);
   const card = React.useRef<SearchCardHandle>(null);
-  const cardWrap = React.useRef<HTMLDivElement>(null);
 
   // Always open at the top (headline + destination box in view). The one
   // exception is the LIVE chip's link to the monitored list (/#monitoring).
@@ -26,22 +25,6 @@ export function Home({ onSearch }: HomeProps) {
   React.useLayoutEffect(() => {
     if ("scrollRestoration" in history) history.scrollRestoration = "manual";
     if (window.location.hash !== "#monitoring" && mainRef.current) mainRef.current.scrollTop = 0;
-  }, []);
-
-  // A row got focus: glide the card up near the top so its suggestions show
-  // below it (again once the keyboard has resized the view). Put away: back to top.
-  const onActiveChange = React.useCallback((field: "from" | "to" | null) => {
-    const main = mainRef.current;
-    const el = cardWrap.current;
-    if (!main || !el) return;
-    const go = () => {
-      const top = field
-        ? main.scrollTop + el.getBoundingClientRect().top - main.getBoundingClientRect().top - 12
-        : 0;
-      main.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
-    };
-    requestAnimationFrame(go);
-    if (field) window.setTimeout(go, 350);
   }, []);
 
   const pickDestination = (p: SelectedPlace) => {
@@ -75,7 +58,7 @@ export function Home({ onSearch }: HomeProps) {
         className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 md:px-8 pt-[clamp(16px,4dvh,40px)] md:pt-16"
         style={{ touchAction: "pan-y", overscrollBehaviorX: "none" }}
       >
-        <div className="travis-rise max-w-[1180px] mx-auto w-full">
+        <div className="travis-rise relative z-20 max-w-[1180px] mx-auto w-full">
           <h1
             className="font-travis-display uppercase"
             style={{
@@ -95,9 +78,7 @@ export function Home({ onSearch }: HomeProps) {
           </h1>
 
           {/* Search card: FROM over DESTINATION; suggestions open in place, under it. */}
-          <div ref={cardWrap} className="scroll-mt-3">
-            <SearchCard ref={card} onPicked={pickDestination} onSearch={onSearch} onActiveChange={onActiveChange} />
-          </div>
+          <SearchCard ref={card} onPicked={pickDestination} onSearch={onSearch} />
 
           <p
             className="font-travis"
@@ -109,7 +90,7 @@ export function Home({ onSearch }: HomeProps) {
               lineHeight: 1.5,
             }}
           >
-            Travis watches your trip and texts you the moment something changes.
+            Travis watches everything that matters to your trip and texts you the moment something changes.
           </p>
         </div>
 
@@ -138,9 +119,9 @@ export function Home({ onSearch }: HomeProps) {
         onClose={() => setFlowOpen(false)}
         place={flowPlace}
         onBack={() => {
-          // Back to Home to change the destination: focus it inside this tap.
+          // Back to Home to change the destination: its suggestions, keyboard closed.
           setFlowOpen(false);
-          card.current?.focusDestination();
+          card.current?.openDestination();
         }}
         onSearch={(p, dates) => {
           setFlowOpen(false);
