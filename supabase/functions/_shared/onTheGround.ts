@@ -428,6 +428,17 @@ function sectionFor(ruleType: string): GroundItem["section"] {
   return "ground";
 }
 
+/** English place-search names → the local names sources use. */
+const REGION_ALIASES: Record<string, string> = {
+  "north santander": "Norte de Santander",
+  "san andres and providencia": "San Andrés",
+  "bay islands": "Islas de la Bahía",
+  "mexico city": "Ciudad de México",
+  "state of mexico": "Estado de México",
+  "lower california": "Baja California",
+  "new leon": "Nuevo León",
+};
+
 const fill = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m);
 
 export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGround> {
@@ -438,7 +449,10 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
     throw new Error("country_code (ISO alpha-2), start_date and end_date (YYYY-MM-DD) are required");
   }
   const country = countryName(cc);
-  const places = (input.places ?? []).filter((p) => typeof p === "string" && fold(p) !== fold(country)).slice(0, 6);
+  const given = (input.places ?? []).filter((p) => typeof p === "string" && fold(p) !== fold(country)).slice(0, 6);
+  // Place searches can return English region names ("North Santander") where
+  // sources use the local one ("Norte de Santander"): match both.
+  const places = [...given, ...given.map((p) => REGION_ALIASES[fold(p)]).filter((p): p is string => !!p)];
 
   await refreshAdvisoriesIfStale(db).catch(() => false);
 
