@@ -1,6 +1,6 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Banknote, CalendarDays, Clock, CloudSun, Landmark, MapPin, Pill, PlaneLanding, Stamp, Syringe, X, type LucideIcon } from "lucide-react";
+import { Banknote, CalendarDays, Car, Clock, CloudSun, HeartPulse, MapPin, Pill, Radar, Stamp, X, type LucideIcon } from "lucide-react";
 import { SHOW_CARD } from "@/config/cardSources";
 import { toCountryCode } from "@/lib/countryCodes";
 import type { OnTheGround, VerifiedTripFacts } from "@/hooks/useVerifiedTripFacts";
@@ -10,7 +10,7 @@ import { StatusPip, type StatusKind } from "../StatusPip";
 import { EntryCard } from "./EntryCard";
 import { HealthCard } from "./HealthCard";
 import { TimeCard } from "./TimeCard";
-import { TransitCard } from "./TransitCard";
+import { TransportCard } from "./TransportCard";
 import { CurrencyCard } from "./CurrencyCard";
 import { EventsCard } from "./EventsCard";
 import { GroundCard } from "./GroundCard";
@@ -37,14 +37,16 @@ type Props = {
   dots?: Partial<Record<SectionKey, string>>;
 };
 
-// Fixed order. `show: false` renders the icon disabled (no data source yet).
+// Fixed order (the row scrolls; the partial icon at the edge shows there's
+// more). `show: false` renders the icon disabled (no data source yet). Every
+// icon is drawn at the same size and stroke weight (see the row below).
 const SECTIONS: { key: SectionKey; label: string; title: string; Icon: LucideIcon; show: boolean }[] = [
   { key: "entry", label: "Entry", title: "Entry", Icon: Stamp, show: true },
-  { key: "health", label: "Health", title: "Health", Icon: Syringe, show: SHOW_CARD.health },
-  { key: "weather", label: "Weather", title: "Weather", Icon: CloudSun, show: true },
+  { key: "ground", label: "Ground", title: "On the ground", Icon: Radar, show: true },
+  { key: "transfer", label: "Transport", title: "Transport", Icon: Car, show: SHOW_CARD.transit },
+  { key: "health", label: "Health", title: "Health", Icon: HeartPulse, show: SHOW_CARD.health },
   { key: "events", label: "Events", title: "Holidays & events", Icon: CalendarDays, show: true },
-  { key: "ground", label: "Ground", title: "On the ground", Icon: Landmark, show: true },
-  { key: "transfer", label: "Transfer", title: "Airport transfer", Icon: PlaneLanding, show: SHOW_CARD.transit },
+  { key: "weather", label: "Weather", title: "Weather", Icon: CloudSun, show: true },
   { key: "money", label: "Money", title: "Money", Icon: Banknote, show: true },
   { key: "time", label: "Time", title: "Time", Icon: Clock, show: true },
   { key: "pharmacy", label: "Pharmacy", title: "Pharmacy", Icon: Pill, show: SHOW_CARD.pharmacy },
@@ -179,13 +181,13 @@ function SectionBody({
     case "pharmacy":
       return <PharmacyIntelCard placeDetails={placeDetails} />;
     case "weather":
-      return <WeatherPanel lat={placeDetails?.latitude} lng={placeDetails?.longitude} dates={dates} />;
+      return <WeatherPanel lat={placeDetails?.latitude} lng={placeDetails?.longitude} dates={dates} seasons={(ground?.items ?? []).filter((i) => i.section === "weather")} />;
     case "events":
-      return <EventsCard placeDetails={placeDetails} dates={dates} destination={destination} />;
+      return <EventsCard placeDetails={placeDetails} dates={dates} destination={destination} seasons={(ground?.items ?? []).filter((i) => i.section === "events")} />;
     case "ground":
       return <GroundCard ground={ground ?? null} />;
     case "transfer":
-      return <TransitCard placeDetails={placeDetails} />;
+      return <TransportCard placeDetails={placeDetails} />;
     case "money":
       return <CurrencyCard placeDetails={placeDetails} />;
     case "time":

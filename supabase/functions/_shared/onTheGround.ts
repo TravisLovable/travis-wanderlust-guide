@@ -25,6 +25,14 @@ const US_STATE_DEPT = "US State Department";
 
 export type GroundItem = {
   kind: "civic_rule" | "safety";
+  /**
+   * Which results-page card it belongs to. Ground is political, city and
+   * government matters only (elections, protests, strikes, government
+   * actions, advisories, curfews, civic rules, closures). Festival and
+   * holiday seasons (cherry blossom, Golden Week) go to Events; weather
+   * seasons (monsoon, hurricane season) to Weather. Texts and alerts use all.
+   */
+  section: "ground" | "events" | "weather";
   /** Plain headline, e.g. "No alcohol sales on election weekend". */
   headline: string;
   /** One short clause (~12 words) for the brief and texts, e.g.
@@ -393,6 +401,7 @@ async function levelWhenWatchStarted(db: Db, advisoryId: string, since: string):
 // ------------------------------------------------------------------- main
 
 type RuleRow = {
+  rule_type: string;
   id: string;
   trigger: string;
   window_start_md: string | null;
@@ -412,6 +421,24 @@ type RuleRow = {
   source_url: string;
 };
 
+/** Seasonal rule types → card. Festival/holiday seasons are Events; weather seasons are Weather. */
+function sectionFor(ruleType: string): GroundItem["section"] {
+  if (ruleType === "seasonal_crowds") return "events";
+  if (ruleType === "seasonal_disruption" || ruleType === "seasonal_weather") return "weather";
+  return "ground";
+}
+
+/** English place-search names → the local names sources use. */
+const REGION_ALIASES: Record<string, string> = {
+  "north santander": "Norte de Santander",
+  "san andres and providencia": "San Andrés",
+  "bay islands": "Islas de la Bahía",
+  "mexico city": "Ciudad de México",
+  "state of mexico": "Estado de México",
+  "lower california": "Baja California",
+  "new leon": "Nuevo León",
+};
+
 const fill = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m);
 
 export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGround> {
@@ -422,7 +449,10 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
     throw new Error("country_code (ISO alpha-2), start_date and end_date (YYYY-MM-DD) are required");
   }
   const country = countryName(cc);
-  const places = (input.places ?? []).filter((p) => typeof p === "string" && fold(p) !== fold(country)).slice(0, 6);
+  const given = (input.places ?? []).filter((p) => typeof p === "string" && fold(p) !== fold(country)).slice(0, 6);
+  // Place searches can return English region names ("North Santander") where
+  // sources use the local one ("Norte de Santander"): match both.
+  const places = [...given, ...given.map((p) => REGION_ALIASES[fold(p)]).filter((p): p is string => !!p)];
 
   await refreshAdvisoriesIfStale(db).catch(() => false);
 
@@ -461,6 +491,7 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
     const v = { country, window: range, dates: range };
     items.push({
       kind: "civic_rule",
+      section: sectionFor(r.rule_type),
       headline: fill(r.headline, v),
       short: fill(r.short_clause, v),
       when: w.typical ? `Usually ${range}` : range,
@@ -487,6 +518,7 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
         : "";
       items.push({
         kind: "civic_rule",
+        section: "ground",
         headline: fill(r.headline, v),
         short: fill(r.short_clause, v),
         when: w.label,
@@ -514,7 +546,7 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
 
     if (advisory.level === 4) {
       items.push({
-        kind: "safety", ...ongoing,
+        kind: "safety", section: "ground", ...ongoing,
         headline: `The US government says not to travel to ${country}`,
         short: `US government says not to travel to ${country}`,
         body: `The US State Department tells Americans not to travel anywhere in ${country}.`,
@@ -526,7 +558,7 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
       for (const h of areaWarnings(advisory.summary_html ?? "", places)) {
         const r = h.reason ? `The US State Department points to ${h.reason}.` : why;
         items.push({
-          kind: "safety", ...ongoing,
+          kind: "safety", section: "ground", ...ongoing,
           short: h.tier === "do_not"
             ? `US government says not to travel to ${h.place}`
             : `US government says to think twice about ${h.place}`,
@@ -548,7 +580,7 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
 
     if (changedFrom != null && changedFrom !== advisory.level) {
       items.push({
-        kind: "safety", ...ongoing,
+        kind: "safety", section: "ground", ...ongoing,
         headline: `US safety guidance for ${country} ${advisory.level > changedFrom ? "got stricter" : "eased"}`,
         short: `US safety guidance for ${country} ${advisory.level > changedFrom ? "got stricter" : "eased"} since you started watching`,
         body: `Since you started watching this trip, the US State Department changed its advice for ${country} from "${

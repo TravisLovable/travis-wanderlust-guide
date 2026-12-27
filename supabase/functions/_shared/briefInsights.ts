@@ -38,7 +38,7 @@ export function greetingFor(timeOfDay: string, firstName: string | null | undefi
 }
 
 export type Candidate = {
-  source: "ground" | "events" | "holidays" | "entry" | "exit" | "passport" | "airport" | "money" | "health";
+  source: "ground" | "events" | "holidays" | "entry" | "exit" | "passport" | "airport" | "money" | "health" | "weather";
   tier: TierName;
   text: string;
   dates: string | null;
@@ -109,9 +109,11 @@ async function groundCandidates(db: Db, i: BriefInput): Promise<Candidate[]> {
   if (!i.place.country_code) return [];
   const places = i.place.formatted_address.split(",").slice(0, -1).map((s) => s.trim()).filter(Boolean);
   const g = await onTheGround(db, { country_code: i.place.country_code, start_date: i.start, end_date: i.end, places });
+  // Each item goes to its own card's dot: Ground (civic), Events (festival
+  // seasons) or Weather (weather seasons).
   return g.items.map((it) =>
     candidate({
-      source: "ground",
+      source: it.section === "events" ? "events" : it.section === "weather" ? "weather" : "ground",
       tier: "disruption",
       text: `Heads up: ${it.short}.`,
       dates: it.start_date ? `${it.start_date}..${it.end_date}` : null,

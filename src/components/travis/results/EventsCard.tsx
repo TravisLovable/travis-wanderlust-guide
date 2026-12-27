@@ -5,11 +5,14 @@ import { fetchCalendarificHolidays } from "@/services/events/providers/calendari
 import { useEvents } from "@/hooks/useEvents";
 import type { TravisEvent } from "@/services/events";
 import type { SelectedPlace } from "@/types/place";
+import type { GroundItem } from "@/hooks/useVerifiedTripFacts";
 
 type EventsCardProps = {
   placeDetails: SelectedPlace | null;
   dates: { checkin: string; checkout: string };
   destination: string;
+  /** Festival and holiday seasons for these dates (curated, e.g. cherry blossom season). */
+  seasons?: GroundItem[];
 };
 
 // The card renders every event the service returns (already relevance-filtered
@@ -30,7 +33,7 @@ const MAX_BODY_HEIGHT = 360;
  * fabrication: when no provider returns anything we show an honest empty state
  * rather than inventing events.
  */
-export function EventsCard({ placeDetails, dates, destination }: EventsCardProps) {
+export function EventsCard({ placeDetails, dates, destination, seasons = [] }: EventsCardProps) {
   const city = asString(placeDetails?.name) ?? asString(destination) ?? "";
   const countryCode = placeDetails?.country_code?.trim().toUpperCase();
 
@@ -91,7 +94,16 @@ export function EventsCard({ placeDetails, dates, destination }: EventsCardProps
           </div>
         )}
 
-        {!isLoading && rows.length === 0 && (
+        {seasons.map((s, i) => (
+          <div key={`season-${i}`} style={{ padding: "14px 20px", borderBottom: "1px solid var(--hair)" }}>
+            <div className="font-travis" style={{ fontSize: 12, color: "var(--ink-3)" }}>{s.when}</div>
+            <div className="font-travis" style={{ fontSize: 13.5, fontWeight: 500, color: "var(--ink)", marginTop: 2 }}>{s.headline}</div>
+            <div className="font-travis" style={{ fontSize: 13, color: "var(--ink-2)", marginTop: 4, lineHeight: 1.45 }}>{s.body}</div>
+            {s.what_to_do && <div className="font-travis" style={{ fontSize: 13, color: "var(--ink)", marginTop: 4 }}>{s.what_to_do}</div>}
+          </div>
+        ))}
+
+        {!isLoading && rows.length === 0 && seasons.length === 0 && (
           <div
             className="font-travis"
             style={{ padding: "16px 20px", color: "var(--ink-4)", fontSize: 13 }}
