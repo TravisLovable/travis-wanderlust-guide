@@ -128,7 +128,8 @@ export async function collectState(db: Db, trip: Trip, who: Traveler): Promise<A
   if (gr) {
     s.ground = {};
     for (const it of gr.items) {
-      if (!it.dot) continue;
+      // Seasonal rules are on the cards and in the brief, never a text.
+      if (!it.dot || it.seasonal) continue;
       s.ground[`${it.headline}:${it.start_date ?? ""}`] = {
         headline: it.headline,
         short: it.short,

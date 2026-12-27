@@ -44,6 +44,11 @@ export type GroundItem = {
   end_date: string | null;
   /** Show a dot on the icon: it affects the trip dates. */
   dot: boolean;
+  /**
+   * A recurring seasonal rule (storm season, monsoon, festival crowds). Shown on
+   * cards and in the brief only, never as a text: alerts are for changes.
+   */
+  seasonal?: boolean;
 };
 
 export type OnTheGround = {
@@ -464,6 +469,7 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
       headline: fill(r.headline, v),
       short: fill(r.short_clause, v),
       when: w.typical ? `Usually ${range}` : range,
+      seasonal: true,
       body: r.body ? fill(r.body, v) : fill(r.effect, v),
       why: r.why ? fill(r.why, v) : null,
       what_to_do: r.what_to_do ? fill(r.what_to_do, v) : null,
