@@ -7,6 +7,8 @@ import type { Parts } from '@/lib/tripFetch';
 /** One plain-language item from the on-the-ground Edge Function. */
 export type GroundItem = {
   kind: 'civic_rule' | 'safety';
+  /** Card it belongs to: Ground (civic), Events (festival seasons) or Weather (weather seasons). */
+  section?: 'ground' | 'events' | 'weather';
   headline: string;
   /** One short clause for the brief, e.g. "no alcohol sales election weekend (May 30–Jun 1)". */
   short: string;
@@ -22,7 +24,8 @@ export type GroundItem = {
   dot: boolean;
 };
 
-export type OnTheGround = { items: GroundItem[] };
+/** checked_at: when the sources were read (ISO). */
+export type OnTheGround = { items: GroundItem[]; checked_at?: string | null };
 
 /**
  * Collects the facts the AI brief is allowed to talk about — every value here

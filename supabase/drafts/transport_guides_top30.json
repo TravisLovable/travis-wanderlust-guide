@@ -1,0 +1,1039 @@
+{
+ "_note": "DRAFT for approval. needs_check lists what to confirm before inserting. Not inserted.",
+ "guides": [
+  {
+   "country_code": "CO",
+   "city": "Barranquilla",
+   "places": [
+    "Soledad"
+   ],
+   "ride_apps": [
+    "Uber",
+    "DiDi",
+    "inDrive"
+   ],
+   "airport_code": "BAQ",
+   "airport_name": "Ernesto Cortissoz Airport",
+   "airport_rules": [
+    "Ride-app pickups are outside the taxi area, not at the arrivals door.",
+    "Take taxis from the official line at the exit and agree the fare before you get in."
+   ],
+   "main_option": "Official taxi from the taxi line",
+   "main_option_detail": null,
+   "typical_minutes_min": 25,
+   "typical_minutes_max": 40,
+   "typical_cost": "About COP 30,000–45,000 to El Prado/north (agree first)",
+   "sources": [
+    {
+     "name": "Colombia Move",
+     "url": "https://colombiamove.com/en/airport-transfers/barranquilla"
+    },
+    {
+     "name": "Uber",
+     "url": "https://www.uber.com/global/en/r/airports/baq/"
+    }
+   ],
+   "needs_check": [
+    "Fare: sources disagree (one transfer firm quotes COP 126,000, likely a private-car rate). Confirm a current official-taxi range."
+   ]
+  },
+  {
+   "country_code": "JP",
+   "city": "Tokyo",
+   "places": [
+    "Tokyo-to",
+    "Shinjuku",
+    "Shibuya",
+    "Minato"
+   ],
+   "ride_apps": [
+    "GO",
+    "Uber (licensed taxis)",
+    "S.RIDE",
+    "DiDi"
+   ],
+   "airport_code": "HND / NRT",
+   "airport_name": "Haneda and Narita",
+   "airport_rules": [
+    "Uber, GO and DiDi book licensed taxis; there are no private-car rideshares.",
+    "Both airports have fixed-fare taxis to central Tokyo zones; ask for the flat fare at the taxi stand."
+   ],
+   "main_option": "Haneda: Keikyu line or Tokyo Monorail",
+   "main_option_detail": "Narita: Narita Express (about 60 min, ¥3,070) or Keisei Skyliner (about 41 min to Ueno, ¥2,580)",
+   "typical_minutes_min": 15,
+   "typical_minutes_max": 30,
+   "typical_cost": "¥330–520 from Haneda",
+   "sources": [
+    {
+     "name": "Tokyo International Air Terminal (Haneda)",
+     "url": "https://tokyo-haneda.com/en/access/train"
+    },
+    {
+     "name": "Wego travel guide",
+     "url": "https://blog.wego.com/tokyo-airport-transfer/"
+    }
+   ],
+   "needs_check": []
+  },
+  {
+   "country_code": "CO",
+   "city": "Bogotá",
+   "places": [
+    "Bogota",
+    "Bogotá D.C."
+   ],
+   "ride_apps": [
+    "Uber",
+    "DiDi",
+    "Cabify",
+    "inDrive"
+   ],
+   "airport_code": "BOG",
+   "airport_name": "El Dorado Airport",
+   "airport_rules": [
+    "Official taxis (Taxi Imperial) are assigned by staff between doors 8 and 10.",
+    "Ride apps use designated pickup zones shown in the app."
+   ],
+   "main_option": "Official metered taxi",
+   "main_option_detail": "TransMilenio bus K86/M86 is the budget option (TuLlave card needed)",
+   "typical_minutes_min": 30,
+   "typical_minutes_max": 50,
+   "typical_cost": "About COP 30,000–55,000 to the center",
+   "sources": [
+    {
+     "name": "El Dorado Airport",
+     "url": "https://eldorado.aero/en/servicios/taxis"
+    },
+    {
+     "name": "Bogotá city government",
+     "url": "https://bogota.gov.co/mi-ciudad/movilidad/transmilenio-servicios-desde-y-hacia-el-aeropuerto-el-dorado-bogota"
+    }
+   ],
+   "needs_check": [
+    "Taxi fare range from travel guides; confirm."
+   ]
+  },
+  {
+   "country_code": "CO",
+   "city": "Medellín",
+   "places": [
+    "Medellin",
+    "Rionegro",
+    "El Poblado"
+   ],
+   "ride_apps": [
+    "Uber",
+    "DiDi",
+    "inDrive",
+    "Cabify"
+   ],
+   "airport_code": "MDE",
+   "airport_name": "José María Córdova Airport (Rionegro)",
+   "airport_rules": [
+    "The airport is about 35 km from the city, over the mountain.",
+    "Official white airport taxis include the tunnel toll."
+   ],
+   "main_option": "Official airport taxi",
+   "main_option_detail": "Airport bus to San Diego (about COP 16,000–20,000) is the budget option",
+   "typical_minutes_min": 40,
+   "typical_minutes_max": 60,
+   "typical_cost": "About COP 90,000–110,000",
+   "sources": [
+    {
+     "name": "Medellín Guru",
+     "url": "https://medellinguru.com/?p=139"
+    },
+    {
+     "name": "Frommer's",
+     "url": "https://www.frommers.com/destinations/medellin/planning-a-trip/getting-there"
+    }
+   ],
+   "needs_check": [
+    "Fares vary by source (COP 65,000–110,000); confirm current official rate."
+   ]
+  },
+  {
+   "country_code": "CO",
+   "city": "Cartagena",
+   "places": [
+    "Cartagena de Indias"
+   ],
+   "ride_apps": [
+    "Uber",
+    "DiDi",
+    "inDrive"
+   ],
+   "airport_code": "CTG",
+   "airport_name": "Rafael Núñez Airport",
+   "airport_rules": [
+    "Official taxis charge fixed zone fares; the kiosk outside customs prints yours.",
+    "Request a ride app only when you're near the exit; drivers circle rather than wait."
+   ],
+   "main_option": "Official taxi, fixed zone fare",
+   "main_option_detail": null,
+   "typical_minutes_min": 10,
+   "typical_minutes_max": 20,
+   "typical_cost": "About COP 20,000–25,000 to the Old City",
+   "sources": [
+    {
+     "name": "Lonely Planet",
+     "url": "https://www.lonelyplanet.com/articles/getting-around-cartagena"
+    },
+    {
+     "name": "Cartagena Explorer",
+     "url": "https://www.cartagenaexplorer.com/cartagena-airport-taxi-guide/"
+    }
+   ],
+   "needs_check": [
+    "Zone fare changes yearly; confirm 2027 rate."
+   ]
+  },
+  {
+   "country_code": "MX",
+   "city": "Cancún",
+   "places": [
+    "Cancun",
+    "Quintana Roo",
+    "Zona Hotelera"
+   ],
+   "ride_apps": [
+    "Uber",
+    "DiDi",
+    "inDrive"
+   ],
+   "airport_code": "CUN",
+   "airport_name": "Cancún Airport",
+   "airport_rules": [
+    "Ride-app pickups at the terminal are disputed by local taxi unions; Uber's airport option books licensed airport taxis.",
+    "ADO buses go to downtown Cancún, not the Hotel Zone (a newer route ends at Plaza La Fiesta)."
+   ],
+   "main_option": "ADO bus to downtown",
+   "main_option_detail": "Official airport taxi to the Hotel Zone: about US$45–65",
+   "typical_minutes_min": 30,
+   "typical_minutes_max": 45,
+   "typical_cost": "About MXN 110–145",
+   "sources": [
+    {
+     "name": "Mexico News Daily",
+     "url": "https://mexiconewsdaily.com/travel/cancun-airport-hotel-bus-service/"
+    },
+    {
+     "name": "Uber",
+     "url": "https://www.uber.com/global/en/r/airports/cun/taxi"
+    }
+   ],
+   "needs_check": [
+    "Uber pickup status changes often; re-check before approval."
+   ]
+  },
+  {
+   "country_code": "MX",
+   "city": "Mexico City",
+   "places": [
+    "Ciudad de México",
+    "CDMX",
+    "Ciudad de Mexico"
+   ],
+   "ride_apps": [
+    "Uber",
+    "DiDi",
+    "Cabify",
+    "inDrive"
+   ],
+   "airport_code": "MEX",
+   "airport_name": "Benito Juárez Airport",
+   "airport_rules": [
+    "Buy official taxi tickets at the authorized booths inside the terminal, then go to the taxi line.",
+    "Ride apps don't pick up at the curb; meet your driver at the app's pickup point (Terminal 1 near Puerta 7/8)."
+   ],
+   "main_option": "Authorized airport taxi (prepaid)",
+   "main_option_detail": "Metrobús Line 4 is the budget option (about MXN 30, special airport fare)",
+   "typical_minutes_min": 25,
+   "typical_minutes_max": 45,
+   "typical_cost": "About MXN 250–350 to Roma/Condesa",
+   "sources": [
+    {
+     "name": "Uber",
+     "url": "https://www.uber.com/global/en/r/airports/mex/pickup"
+    },
+    {
+     "name": "Saily travel guide",
+     "url": "https://saily.com/blog/mexico-city-airport-transportation/"
+    }
+   ],
+   "needs_check": [
+    "Confirm 2027 taxi zone fares."
+   ]
+  },
+  {
+   "country_code": "PE",
+   "city": "Lima",
+   "places": [
+    "Miraflores",
+    "Barranco",
+    "Callao"
+   ],
+   "ride_apps": [
+    "Uber",
+    "DiDi",
+    "Cabify",
+    "inDrive"
+   ],
+   "airport_code": "LIM",
+   "airport_name": "Jorge Chávez Airport",
+   "airport_rules": [
+    "Book official taxis at the counters inside arrivals; avoid drivers who approach you.",
+    "Ride-app pickup rules changed with the new terminal; check the app's pickup point."
+   ],
+   "main_option": "Airport Express Lima bus to Miraflores",
+   "main_option_detail": "Official taxi: about PEN 60–70",
+   "typical_minutes_min": 45,
+   "typical_minutes_max": 90,
+   "typical_cost": "About PEN 15–20",
+   "sources": [
+    {
+     "name": "Lima Airport",
+     "url": "https://www.lima-airport.com/en/pasajeros/transporte/buses"
+    },
+    {
+     "name": "New Peruvian",
+     "url": "https://newperuvian.com/lima-airport-to-miraflores-taxi-bus-shuttle-uber/"
+    }
+   ],
+   "needs_check": [
+    "New terminal (2025) changed pickup points; confirm current rules."
+   ]
+  },
+  {
+   "country_code": "CR",
+   "city": "San José",
+   "places": [
+    "San Jose",
+    "Alajuela"
+   ],
+   "ride_apps": [
+    "Uber",
+    "DiDi",
+    "inDrive"
+   ],
+   "airport_code": "SJO",
+   "airport_name": "Juan Santamaría Airport",
+   "airport_rules": [
+    "Only orange airport taxis may pick up at the terminal; their stand is just outside arrivals.",
+    "Regular ride-app drivers can't use the curb; you may have to walk out to meet them."
+   ],
+   "main_option": "Official orange airport taxi",
+   "main_option_detail": "Metered at the airport tariff set by the regulator (ARESEP)",
+   "typical_minutes_min": 30,
+   "typical_minutes_max": 45,
+   "typical_cost": "About US$25–35 to central San José",
+   "sources": [
+    {
+     "name": "Tico Times",
+     "url": "https://ticotimes.net/2026/06/18/costa-rica-airport-travelers-now-have-a-new-uber-taxi-option"
+    },
+    {
+     "name": "Uber",
+     "url": "https://www.uber.com/global/en/r/airports/sjo/"
+    }
+   ],
+   "needs_check": [
+    "Uber-orange-taxi pilot status unclear; confirm."
+   ]
+  },
+  {
+   "country_code": "AR",
+   "city": "Buenos Aires",
+   "places": [
+    "CABA",
+    "Ciudad Autónoma de Buenos Aires"
+   ],
+   "ride_apps": [
+    "Uber",
+    "Cabify",
+    "DiDi"
+   ],
+   "airport_code": "EZE",
+   "airport_name": "Ezeiza Airport",
+   "airport_rules": [
+    "Taxi Ezeiza is the official prepaid taxi: pay at the counter, fixed fare.",
+    "Ride-app pickup spots move; follow the app's pickup point."
+   ],
+   "main_option": "Tienda León bus to the center",
+   "main_option_detail": "Taxi Ezeiza (prepaid): about ARS 25,000–35,000",
+   "typical_minutes_min": 60,
+   "typical_minutes_max": 75,
+   "typical_cost": "About ARS 16,500",
+   "sources": [
+    {
+     "name": "Tienda León via The Traveler",
+     "url": "https://www.thetraveler.org/ezeiza-airport-tienda-leon-guide-shuttles-tickets-transfers/"
+    },
+    {
+     "name": "Welcome Pickups",
+     "url": "https://www.welcomepickups.com/buenos-aires/airport-transfer-to-city/"
+    }
+   ],
+   "needs_check": [
+    "Peso prices change fast; refresh monthly."
+   ]
+  },
+  {
+   "country_code": "BR",
+   "city": "Rio de Janeiro",
+   "places": [
+    "Rio",
+    "Copacabana",
+    "Ipanema"
+   ],
+   "ride_apps": [
+    "Uber",
+    "99"
+   ],
+   "airport_code": "GIG",
+   "airport_name": "Galeão Airport",
+   "airport_rules": [
+    "Use the official radio-taxi counters; avoid offers in the arrivals hall.",
+    "No direct train or metro to the beaches."
+   ],
+   "main_option": "Uber or 99 to Copacabana",
+   "main_option_detail": null,
+   "typical_minutes_min": 30,
+   "typical_minutes_max": 50,
+   "typical_cost": "About BRL 70–120",
+   "sources": [
+    {
+     "name": "Uber",
+     "url": "https://www.uber.com/airports/gig/"
+    },
+    {
+     "name": "AirConnect",
+     "url": "https://airconnect.live/en/airports/rio-de-janeiro-airport-taxi-vs-uber"
+    }
+   ],
+   "needs_check": []
+  },
+  {
+   "country_code": "CA",
+   "city": "Toronto",
+   "places": [],
+   "ride_apps": [
+    "Uber",
+    "Lyft"
+   ],
+   "airport_code": "YYZ",
+   "airport_name": "Toronto Pearson",
+   "airport_rules": [
+    "Ride-app pickup is at the assigned curb zone (Terminal 1 doors P–S; Terminal 3 per the app).",
+    "Airport fee is added to ride-app fares."
+   ],
+   "main_option": "UP Express train to Union Station",
+   "main_option_detail": "Runs every 15 minutes, about 5 am to 1 am",
+   "typical_minutes_min": 25,
+   "typical_minutes_max": 30,
+   "typical_cost": "C$12.35 (C$9.25 with PRESTO)",
+   "sources": [
+    {
+     "name": "UP Express",
+     "url": "https://www.upexpress.com/en/ways-to-pay/up-express-fares"
+    },
+    {
+     "name": "Toronto Pearson",
+     "url": "https://www.torontopearson.com/en/transportation-and-parking/ride-sharing"
+    }
+   ],
+   "needs_check": []
+  },
+  {
+   "country_code": "GB",
+   "city": "London",
+   "places": [
+    "Greater London"
+   ],
+   "ride_apps": [
+    "Uber",
+    "Bolt",
+    "FREENOW"
+   ],
+   "airport_code": "LHR",
+   "airport_name": "Heathrow",
+   "airport_rules": [
+    "Black cabs queue outside each terminal; ride apps use the short-stay car parks."
+   ],
+   "main_option": "Elizabeth line to central London",
+   "main_option_detail": "Heathrow Express to Paddington: 15 min, about £25",
+   "typical_minutes_min": 30,
+   "typical_minutes_max": 40,
+   "typical_cost": "About £13",
+   "sources": [
+    {
+     "name": "Transport for London",
+     "url": "https://tfl.gov.uk/modes/elizabeth-line/"
+    },
+    {
+     "name": "Heathrow",
+     "url": "https://www.heathrow.com/transport-and-directions"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; verify fares."
+   ]
+  },
+  {
+   "country_code": "FR",
+   "city": "Paris",
+   "places": [],
+   "ride_apps": [
+    "Uber",
+    "Bolt",
+    "G7",
+    "Heetch"
+   ],
+   "airport_code": "CDG",
+   "airport_name": "Charles de Gaulle",
+   "airport_rules": [
+    "Official taxis charge a flat fare to Paris: Right Bank and Left Bank rates differ.",
+    "Ignore drivers offering rides inside the terminal."
+   ],
+   "main_option": "RER B train to central Paris",
+   "main_option_detail": "Flat taxi fare about €56 (Right Bank) / €65 (Left Bank)",
+   "typical_minutes_min": 35,
+   "typical_minutes_max": 50,
+   "typical_cost": "About €13",
+   "sources": [
+    {
+     "name": "RATP",
+     "url": "https://www.ratp.fr/en/titres-et-tarifs/airport-tickets"
+    },
+    {
+     "name": "Paris Aéroport",
+     "url": "https://www.parisaeroport.fr/en/passengers/access/paris-charles-de-gaulle"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; verify fares."
+   ]
+  },
+  {
+   "country_code": "IT",
+   "city": "Rome",
+   "places": [
+    "Roma"
+   ],
+   "ride_apps": [
+    "FREENOW",
+    "itTaxi",
+    "Uber (taxi and Black only)"
+   ],
+   "airport_code": "FCO",
+   "airport_name": "Fiumicino",
+   "airport_rules": [
+    "Official white taxis have a fixed fare to the center inside the Aurelian Walls.",
+    "Uber only books licensed taxis or private cars; no UberX."
+   ],
+   "main_option": "Leonardo Express to Termini",
+   "main_option_detail": "Fixed taxi fare about €55",
+   "typical_minutes_min": 32,
+   "typical_minutes_max": 32,
+   "typical_cost": "About €14",
+   "sources": [
+    {
+     "name": "Trenitalia",
+     "url": "https://www.trenitalia.com/en/services/fiumicino_airport.html"
+    },
+    {
+     "name": "Aeroporti di Roma",
+     "url": "https://www.adr.it/web/aeroporti-di-roma-en/pax-fco-taxi"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; verify fares."
+   ]
+  },
+  {
+   "country_code": "ES",
+   "city": "Barcelona",
+   "places": [],
+   "ride_apps": [
+    "Uber (taxis)",
+    "Cabify",
+    "FREENOW",
+    "Bolt"
+   ],
+   "airport_code": "BCN",
+   "airport_name": "Barcelona–El Prat",
+   "airport_rules": [
+    "Taxis are metered, with an airport supplement."
+   ],
+   "main_option": "Aerobús to Plaça de Catalunya",
+   "main_option_detail": "Every 5–10 minutes",
+   "typical_minutes_min": 35,
+   "typical_minutes_max": 35,
+   "typical_cost": "About €7",
+   "sources": [
+    {
+     "name": "Aerobús",
+     "url": "https://www.aerobusbcn.com/en"
+    },
+    {
+     "name": "Aena",
+     "url": "https://www.aena.es/en/josep-tarradellas-barcelona-el-prat.html"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; verify fares."
+   ]
+  },
+  {
+   "country_code": "ES",
+   "city": "Madrid",
+   "places": [],
+   "ride_apps": [
+    "Uber",
+    "Cabify",
+    "Bolt",
+    "FREENOW"
+   ],
+   "airport_code": "MAD",
+   "airport_name": "Madrid–Barajas",
+   "airport_rules": [
+    "Taxis charge a flat fare to anywhere inside the M-30 ring."
+   ],
+   "main_option": "Flat-fare taxi to the center",
+   "main_option_detail": "Express bus to Atocha: about €5",
+   "typical_minutes_min": 25,
+   "typical_minutes_max": 40,
+   "typical_cost": "About €33",
+   "sources": [
+    {
+     "name": "Madrid city council",
+     "url": "https://www.madrid.es/"
+    },
+    {
+     "name": "Aena",
+     "url": "https://www.aena.es/en/adolfo-suarez-madrid-barajas.html"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; verify fares."
+   ]
+  },
+  {
+   "country_code": "PT",
+   "city": "Lisbon",
+   "places": [
+    "Lisboa"
+   ],
+   "ride_apps": [
+    "Uber",
+    "Bolt",
+    "FREENOW"
+   ],
+   "airport_code": "LIS",
+   "airport_name": "Humberto Delgado Airport",
+   "airport_rules": [
+    "Ride apps pick up at the departures level car park, not arrivals."
+   ],
+   "main_option": "Metro red line to the center",
+   "main_option_detail": null,
+   "typical_minutes_min": 25,
+   "typical_minutes_max": 35,
+   "typical_cost": "About €2",
+   "sources": [
+    {
+     "name": "Metropolitano de Lisboa",
+     "url": "https://www.metrolisboa.pt/en/"
+    },
+    {
+     "name": "ANA Aeroportos",
+     "url": "https://www.aeroportolisboa.pt/en/lis/access-parking/transports"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; verify fares."
+   ]
+  },
+  {
+   "country_code": "NL",
+   "city": "Amsterdam",
+   "places": [],
+   "ride_apps": [
+    "Uber",
+    "Bolt"
+   ],
+   "airport_code": "AMS",
+   "airport_name": "Schiphol",
+   "airport_rules": [
+    "Ride-app pickup is at the designated zone at P1, not the taxi stand."
+   ],
+   "main_option": "Train to Amsterdam Centraal",
+   "main_option_detail": "Every few minutes",
+   "typical_minutes_min": 15,
+   "typical_minutes_max": 20,
+   "typical_cost": "About €6",
+   "sources": [
+    {
+     "name": "NS",
+     "url": "https://www.ns.nl/en/travel-information/schiphol"
+    },
+    {
+     "name": "Schiphol",
+     "url": "https://www.schiphol.nl/en/to-and-from-schiphol/"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; verify fares."
+   ]
+  },
+  {
+   "country_code": "IE",
+   "city": "Dublin",
+   "places": [
+    "Baile Átha Cliath"
+   ],
+   "ride_apps": [
+    "FREENOW",
+    "Uber (taxis)",
+    "Bolt"
+   ],
+   "airport_code": "DUB",
+   "airport_name": "Dublin Airport",
+   "airport_rules": [
+    "Uber in Ireland books licensed taxis only."
+   ],
+   "main_option": "Dublin Express or Aircoach bus",
+   "main_option_detail": "Taxi to the center: about €30–40",
+   "typical_minutes_min": 30,
+   "typical_minutes_max": 45,
+   "typical_cost": "About €8–10",
+   "sources": [
+    {
+     "name": "Dublin Airport",
+     "url": "https://www.dublinairport.com/to-and-from-the-airport"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; verify fares."
+   ]
+  },
+  {
+   "country_code": "KR",
+   "city": "Seoul",
+   "places": [
+    "Seoul-si"
+   ],
+   "ride_apps": [
+    "Kakao T",
+    "Uber (UT)"
+   ],
+   "airport_code": "ICN",
+   "airport_name": "Incheon",
+   "airport_rules": [
+    "International taxis with English-speaking drivers have their own stand."
+   ],
+   "main_option": "AREX express train to Seoul Station",
+   "main_option_detail": null,
+   "typical_minutes_min": 45,
+   "typical_minutes_max": 55,
+   "typical_cost": "About ₩11,000",
+   "sources": [
+    {
+     "name": "AREX",
+     "url": "https://www.arex.or.kr/main.do?lang=en"
+    },
+    {
+     "name": "Incheon Airport",
+     "url": "https://www.airport.kr/ap/en/tpt/pblcTpt.do"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; verify fares."
+   ]
+  },
+  {
+   "country_code": "TH",
+   "city": "Bangkok",
+   "places": [
+    "Krung Thep"
+   ],
+   "ride_apps": [
+    "Grab",
+    "Bolt",
+    "inDrive"
+   ],
+   "airport_code": "BKK",
+   "airport_name": "Suvarnabhumi",
+   "airport_rules": [
+    "Take metered taxis from the official queue on level 1; a THB 50 airport surcharge plus tolls is added.",
+    "Ride-app pickup is at the level 4 or level 1 meeting points shown in the app."
+   ],
+   "main_option": "Airport Rail Link to Phaya Thai",
+   "main_option_detail": null,
+   "typical_minutes_min": 26,
+   "typical_minutes_max": 30,
+   "typical_cost": "About THB 45",
+   "sources": [
+    {
+     "name": "Airports of Thailand",
+     "url": "https://suvarnabhumi.airportthai.co.th/"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; verify fares."
+   ]
+  },
+  {
+   "country_code": "SG",
+   "city": "Singapore",
+   "places": [],
+   "ride_apps": [
+    "Grab",
+    "Gojek",
+    "TADA",
+    "CDG Zig"
+   ],
+   "airport_code": "SIN",
+   "airport_name": "Changi",
+   "airport_rules": [
+    "Taxis and ride apps use the marked pickup points at each terminal."
+   ],
+   "main_option": "MRT to the city",
+   "main_option_detail": "Taxi: about S$25–40 plus airport surcharge",
+   "typical_minutes_min": 30,
+   "typical_minutes_max": 45,
+   "typical_cost": "About S$2",
+   "sources": [
+    {
+     "name": "Changi Airport",
+     "url": "https://www.changiairport.com/en/at-changi/transport.html"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; verify fares."
+   ]
+  },
+  {
+   "country_code": "AE",
+   "city": "Dubai",
+   "places": [],
+   "ride_apps": [
+    "Careem",
+    "Uber"
+   ],
+   "airport_code": "DXB",
+   "airport_name": "Dubai International",
+   "airport_rules": [
+    "Airport taxis start with a higher flag fare; pink-roof taxis are for women and families."
+   ],
+   "main_option": "Metro red line to the center",
+   "main_option_detail": "Taxi: about AED 50–80",
+   "typical_minutes_min": 20,
+   "typical_minutes_max": 30,
+   "typical_cost": "About AED 8",
+   "sources": [
+    {
+     "name": "RTA Dubai",
+     "url": "https://www.rta.ae/"
+    },
+    {
+     "name": "Dubai Airports",
+     "url": "https://www.dubaiairports.ae/before-you-fly/to-and-from-the-airport"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; verify fares."
+   ]
+  },
+  {
+   "country_code": "TR",
+   "city": "Istanbul",
+   "places": [],
+   "ride_apps": [
+    "BiTaksi",
+    "Uber (taxis)"
+   ],
+   "airport_code": "IST",
+   "airport_name": "Istanbul Airport",
+   "airport_rules": [
+    "Take yellow or turquoise taxis from the official rank; agree they'll use the meter."
+   ],
+   "main_option": "Havaist bus to Taksim",
+   "main_option_detail": null,
+   "typical_minutes_min": 60,
+   "typical_minutes_max": 90,
+   "typical_cost": "About TRY 200–250",
+   "sources": [
+    {
+     "name": "Havaist",
+     "url": "https://hava.ist/en"
+    },
+    {
+     "name": "Istanbul Airport",
+     "url": "https://www.istairport.com/en/transportation"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; lira prices change fast."
+   ]
+  },
+  {
+   "country_code": "GR",
+   "city": "Athens",
+   "places": [
+    "Athina"
+   ],
+   "ride_apps": [
+    "FREENOW",
+    "Uber (taxis)"
+   ],
+   "airport_code": "ATH",
+   "airport_name": "Athens International",
+   "airport_rules": [
+    "Taxis charge a flat fare to the center, higher at night."
+   ],
+   "main_option": "Metro line 3 to Syntagma",
+   "main_option_detail": "Flat taxi fare about €40 day / €55 night",
+   "typical_minutes_min": 40,
+   "typical_minutes_max": 40,
+   "typical_cost": "About €9",
+   "sources": [
+    {
+     "name": "Athens International Airport",
+     "url": "https://www.aia.gr/traveler/transportation/"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; verify fares."
+   ]
+  },
+  {
+   "country_code": "IS",
+   "city": "Reykjavík",
+   "places": [
+    "Reykjavik"
+   ],
+   "ride_apps": [
+    "Hopp"
+   ],
+   "airport_code": "KEF",
+   "airport_name": "Keflavík",
+   "airport_rules": [
+    "There's no Uber or Lyft in Iceland.",
+    "Taxis to Reykjavík are expensive (often ISK 20,000+)."
+   ],
+   "main_option": "Flybus to the BSÍ terminal",
+   "main_option_detail": null,
+   "typical_minutes_min": 45,
+   "typical_minutes_max": 45,
+   "typical_cost": "About ISK 4,000",
+   "sources": [
+    {
+     "name": "Isavia",
+     "url": "https://www.isavia.is/en/keflavik-airport/to-and-from"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; verify fares."
+   ]
+  },
+  {
+   "country_code": "DO",
+   "city": "Punta Cana",
+   "places": [
+    "Bávaro",
+    "Bavaro"
+   ],
+   "ride_apps": [
+    "Uber",
+    "inDrive"
+   ],
+   "airport_code": "PUJ",
+   "airport_name": "Punta Cana Airport",
+   "airport_rules": [
+    "Ride-app drivers can't use the arrivals curb; taxis use set zone fares."
+   ],
+   "main_option": "Airport taxi, fixed zone fare",
+   "main_option_detail": null,
+   "typical_minutes_min": 20,
+   "typical_minutes_max": 30,
+   "typical_cost": "About US$30–40 to Bávaro",
+   "sources": [
+    {
+     "name": "Punta Cana Airport",
+     "url": "https://www.puntacanainternationalairport.com/"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; verify fares."
+   ]
+  },
+  {
+   "country_code": "PR",
+   "city": "San Juan",
+   "places": [
+    "Condado",
+    "Old San Juan",
+    "Isla Verde"
+   ],
+   "ride_apps": [
+    "Uber"
+   ],
+   "airport_code": "SJU",
+   "airport_name": "Luis Muñoz Marín Airport",
+   "airport_rules": [
+    "Tourism taxis (white with logo) charge set zone fares from the airport.",
+    "Uber pickup is at the designated ride-app zone."
+   ],
+   "main_option": "Tourism taxi, fixed zone fare",
+   "main_option_detail": null,
+   "typical_minutes_min": 15,
+   "typical_minutes_max": 25,
+   "typical_cost": "About US$20–30 to Condado/Old San Juan",
+   "sources": [
+    {
+     "name": "Puerto Rico Tourism Company",
+     "url": "https://www.prtourism.com/"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; verify fares."
+   ]
+  },
+  {
+   "country_code": "ID",
+   "city": "Bali",
+   "places": [
+    "Denpasar",
+    "Seminyak",
+    "Kuta",
+    "Ubud",
+    "Canggu"
+   ],
+   "ride_apps": [
+    "Grab",
+    "Gojek",
+    "Maxim"
+   ],
+   "airport_code": "DPS",
+   "airport_name": "Ngurah Rai Airport",
+   "airport_rules": [
+    "Ride-app pickups use the designated zone at the parking area; drivers can't come to the curb.",
+    "Official airport taxi counter sells fixed fares by area."
+   ],
+   "main_option": "Official airport taxi, fixed fare",
+   "main_option_detail": "Ubud is 60–90 min",
+   "typical_minutes_min": 30,
+   "typical_minutes_max": 60,
+   "typical_cost": "About IDR 200,000–300,000 to Seminyak",
+   "sources": [
+    {
+     "name": "Angkasa Pura (Ngurah Rai)",
+     "url": "https://bali-airport.com/"
+    }
+   ],
+   "needs_check": [
+    "From knowledge; verify fares."
+   ]
+  }
+ ]
+}

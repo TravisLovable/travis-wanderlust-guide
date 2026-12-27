@@ -39,7 +39,7 @@ const cors = {
 /** Brief item source → results-page category (icon row). */
 const SECTION: Record<string, string> = {
   entry: "entry", exit: "entry", passport: "entry", health: "health",
-  holidays: "events", events: "events", ground: "ground", airport: "transfer", money: "money",
+  holidays: "events", events: "events", ground: "ground", airport: "transfer", money: "money", weather: "weather",
 };
 
 /** Bump to drop every cached entry of one source after a shape change. */
@@ -165,8 +165,12 @@ Deno.serve(async (req) => {
   const groundP = want("ground") && dated && cc
     ? (async () => {
       const since = uid ? await watchedSince(db, uid, p.lat, p.lng, checkin!, checkout!).catch(() => null) : null;
-      return source("ground", `ground:${V}:${await hashKey([cc, checkin, checkout, places, since])}`, DAY,
-        () => callFn("on-the-ground", { country_code: cc, start_date: checkin, end_date: checkout, places, watched_since: since }, `Bearer ${ANON}`),
+      // checked_at: when the sources were read (the card shows "Checked 3 hr ago").
+      return source("ground", `ground:v2:${await hashKey([cc, checkin, checkout, places, since])}`, DAY,
+        async () => {
+          const g = await callFn("on-the-ground", { country_code: cc, start_date: checkin, end_date: checkout, places, watched_since: since }, `Bearer ${ANON}`);
+          return g && Array.isArray((g as Json).items) ? { ...(g as Json), checked_at: new Date().toISOString() } : g;
+        },
         (v) => !!v && Array.isArray((v as Json).items));
     })()
     : Promise.resolve(null);

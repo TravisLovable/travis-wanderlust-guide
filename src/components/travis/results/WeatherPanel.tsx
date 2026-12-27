@@ -3,6 +3,7 @@ import { Droplets } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useTempUnit, type TempUnit } from "@/lib/tempUnit";
 import { SunBar } from "./SunBar";
+import type { GroundItem } from "@/hooks/useVerifiedTripFacts";
 import { FORECAST_HORIZON_DAYS, daysBetween, pastYears, todayLocal, tripDates, utc, type TypicalDay } from "@/lib/climate";
 
 type ForecastDay = { date: string; high: number; low: number; condition: string; icon?: string };
@@ -154,10 +155,13 @@ export function WeatherPanel({
   lat,
   lng,
   dates,
+  seasons = [],
 }: {
   lat?: number;
   lng?: number;
   dates: { checkin: string; checkout: string };
+  /** Curated weather seasons for these dates (monsoon, hurricane season), approved like every seasonal rule. */
+  seasons?: GroundItem[];
 }) {
   const homeUnit = useTempUnit();
   const [picked, setPicked] = React.useState<TempUnit | null>(null);
@@ -253,14 +257,19 @@ export function WeatherPanel({
           {subline}
         </div>
       )}
-      {pattern && (
+      {seasons.map((x, i) => (
+        <p key={`season-${i}`} className="font-travis" style={{ margin: "12px 0 0", fontSize: 14, lineHeight: 1.4, color: "var(--ink)" }}>
+          {x.body}
+        </p>
+      ))}
+      {pattern && !seasons.length && (
         <p className="font-travis" style={{ margin: "12px 0 0", fontSize: 14, lineHeight: 1.4, color: "var(--ink)" }}>
           {pattern}
         </p>
       )}
       {!near && (
         <p className="font-travis" style={{ margin: "12px 0 0", fontSize: 12, color: "var(--ink-3)" }}>
-          Daily forecast appears 14 days before your trip.
+          Daily forecast appears about 2 weeks before your trip.
         </p>
       )}
 
