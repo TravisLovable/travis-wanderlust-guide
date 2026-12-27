@@ -1,10 +1,17 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { format } from "date-fns";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { useTravelContext } from "@/contexts/TravelContext";
+import { entryVerdict, type VisaFacts } from "@/lib/entryVerdict";
+import { toCountryCode } from "@/lib/countryCodes";
+import { LockedEntry, PassportChangeLine } from "@/components/travis/EntryPassport";
 
 type Shared = {
   destination_name: string;
   country_name: string | null;
+  country_code: string | null;
   start_date: string;
   end_date: string;
   brief_text: string;
@@ -63,6 +70,7 @@ export default function SharedBrief() {
                 <div className="font-travis" style={{ fontSize: 15, color: "rgba(255,255,255,0.55)" }}>{data.country_name}</div>
               )}
             </header>
+            {data.country_code && <SharedEntryTile countryCode={data.country_code} countryName={data.country_name} />}
             <section>
               {data.brief_text.split(/\n\n+/).filter((p, i) => !(i === 0 && GREETING.test(p.trim()))).map((para, i) => (
                 <p key={i} className="font-travis" style={{ fontSize: 17, lineHeight: 1.45, color: "rgba(255,255,255,0.86)", margin: "0 0 12px" }}>
@@ -86,5 +94,52 @@ export default function SharedBrief() {
         </button>
       </main>
     </div>
+  );
+}
+
+/**
+ * Entry for whoever is reading: their own passport when signed in, else the
+ * locked tile (sign in to check). The brief above was written for the sender.
+ */
+function SharedEntryTile({ countryCode, countryName }: { countryCode: string; countryName: string | null }) {
+  const { loading: authLoading } = useAuth();
+  const { passport } = useTravelContext();
+  const [visa, setVisa] = useState<VisaFacts | null | undefined>(undefined);
+  const domestic = !!passport && toCountryCode(passport) === countryCode.toUpperCase();
+
+  useEffect(() => {
+    if (!passport || domestic) return;
+    let cancelled = false;
+    setVisa(undefined);
+    supabase.functions
+      .invoke("visa-requirements", { body: { destinationCountryCode: countryCode, destination: countryName ?? countryCode, userNationality: passport } })
+      .then(({ data, error }) => !cancelled && setVisa(error ? null : data?.data ?? null))
+      .catch(() => !cancelled && setVisa(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [passport, domestic, countryCode, countryName]);
+
+  const v = passport ? entryVerdict(domestic ? { status: "green", statusLabel: "Domestic trip" } : visa) : null;
+  const loading = authLoading || (!!passport && !domestic && visa === undefined);
+  return (
+    <section style={{ border: "1px solid var(--hair)", borderRadius: 4, background: "var(--bg-inset)", padding: "12px 14px" }}>
+      <div className="font-travis-mono uppercase" style={{ fontSize: 9, letterSpacing: "0.16em", color: "var(--ink-3)", marginBottom: 5 }}>
+        Entry
+      </div>
+      {loading ? (
+        <span aria-hidden className="travis-sweep" style={{ display: "block", height: 14, background: "var(--bg)", borderRadius: 3 }} />
+      ) : !passport || !v ? (
+        <LockedEntry />
+      ) : (
+        <>
+          <div className="font-travis" style={{ fontSize: 17, fontWeight: 500, lineHeight: 1.2, color: v.actionNeeded ? "var(--signal-warn)" : "var(--signal-ok)" }}>
+            {v.headline}
+          </div>
+          {v.sub && <div className="font-travis" style={{ fontSize: 11.5, color: "var(--ink-3)", marginTop: 3 }}>{v.sub}</div>}
+          <PassportChangeLine style={{ marginTop: 3 }} />
+        </>
+      )}
+    </section>
   );
 }

@@ -3,17 +3,8 @@ import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
 import { LiveChip } from "./LiveChip";
 import { UserMenu } from "./UserMenu";
-import { ChevronDownIcon } from "./IconSet";
-
-type SystemContext = {
-  clockLocal?: string;
-  passport?: string;
-  home?: string;
-};
 
 type TopbarProps = {
-  context?: SystemContext;
-  onContextClick?: () => void;
   trailing?: React.ReactNode;
   className?: string;
 };
@@ -23,8 +14,6 @@ type TopbarProps = {
  * the mobile shell uses IOSNavBar instead.
  */
 export function Topbar({
-  context,
-  onContextClick,
   trailing,
   className,
 }: TopbarProps) {
@@ -47,34 +36,6 @@ export function Topbar({
       <Logo />
 
       <div className="flex items-center gap-4">
-        {context && (
-          <button
-            type="button"
-            onClick={onContextClick}
-            className="inline-flex items-center gap-2 bg-transparent border-0 cursor-pointer font-travis-mono uppercase"
-            style={{
-              fontSize: 10,
-              letterSpacing: "0.12em",
-              color: "var(--ink-3)",
-              padding: "6px 8px",
-            }}
-          >
-            {context.clockLocal && <span>{context.clockLocal}</span>}
-            {context.passport && (
-              <>
-                <span style={{ color: "var(--ink-4)" }}>·</span>
-                <span>{context.passport}</span>
-              </>
-            )}
-            {context.home && (
-              <>
-                <span style={{ color: "var(--ink-4)" }}>·</span>
-                <span>{context.home}</span>
-              </>
-            )}
-            <ChevronDownIcon width={10} height={10} />
-          </button>
-        )}
         <LiveChip />
         {trailing}
         {/* Self-gates: renders only when useAuth() reports an authenticated user.

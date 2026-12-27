@@ -40,6 +40,8 @@ export type OnTheGround = { items: GroundItem[] };
  */
 export type VerifiedTripFacts = {
   _grounded: true;
+  /** No passport (signed out): entry rules weren't checked; the Entry tile asks to sign in. */
+  entryLocked?: boolean;
   entry:
     | {
         status: string | null;
@@ -140,7 +142,8 @@ type Args = {
   place: SelectedPlace | null;
   checkin: string;
   checkout: string;
-  passport: string;
+  /** null = no passport (signed out): entry rules aren't checked. */
+  passport: string | null;
   /** Profile home city: the comparison point for time, plugs and currency. */
   homeCity?: string | null;
   /** Traveler is at the destination now: compare against where the phone is. */
@@ -169,11 +172,13 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport, homeC
 
     (async () => {
       const [visaRes, weatherRes, astroRes, waterRes, holidays, fx, groundRes] = await Promise.all([
-        settle(
-          supabase.functions.invoke('visa-requirements', {
-            body: { destinationCountryCode: cc ?? undefined, destination, userNationality: passport || 'US' },
-          }),
-        ),
+        passport
+          ? settle(
+              supabase.functions.invoke('visa-requirements', {
+                body: { destinationCountryCode: cc ?? undefined, destination, userNationality: passport },
+              }),
+            )
+          : Promise.resolve(null),
         settle(
           supabase.functions.invoke('get-weather-low-tier', {
             body: { days: 7, latitude: lat, longitude: lng, location: place.name },
@@ -221,7 +226,7 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport, homeC
       const formNames = [...(sections?.goingIn?.forms ?? []), ...(sections?.leaving?.forms ?? [])]
         .map((f: { rule?: { name?: string } }) => f.rule?.name)
         .filter((n: string | undefined, i: number, a: (string | undefined)[]): n is string => !!n && a.indexOf(n) === i);
-      const domestic = !!cc && toCountryCode(passport || 'US') === cc;
+      const domestic = !!cc && !!passport && toCountryCode(passport) === cc;
       const entry = domestic
         ? { status: 'green', statusLabel: 'Domestic trip', maxStayDays: null, passportValidity: null, arrivalFormality: null, source: null }
         : v
@@ -285,13 +290,14 @@ export function useVerifiedTripFacts({ place, checkin, checkout, passport, homeC
 
       const p = cc ? POWER[cc] : undefined;
       // Home plugs from the home city's country; else assume US for US passports.
-      const homePower = homeCC ? POWER[homeCC] : passport === 'United States' || passport === 'US' || !passport ? POWER.US : undefined;
+      const homePower = homeCC ? POWER[homeCC] : passport === 'United States' || passport === 'US' ? POWER.US : undefined;
       const power = p
         ? { plugTypes: p.plugTypes, voltage: p.voltage, homePlugTypes: homePower?.plugTypes ?? null, homeVoltage: homePower?.voltage ?? null }
         : null;
 
       setFacts({
         _grounded: true,
+        ...(passport ? {} : { entryLocked: true }),
         entry,
         weather,
         time,

@@ -48,7 +48,8 @@ interface AuthContextValue {
   needsOnboarding: boolean;
   isAuthModalOpen: boolean;
   isDevBypassEnabled: boolean;
-  openAuthModal: () => void;
+  /** Open sign-in; `{ phone: true }` starts on the phone-number step. */
+  openAuthModal: (opts?: { phone?: boolean }) => void;
   closeAuthModal: () => void;
   signOut: () => Promise<void>;
   signInAsDevUser: () => void;
@@ -63,6 +64,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [userProfile, setUserProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authStartPhone, setAuthStartPhone] = useState(false);
   const [profileLoaded, setProfileLoaded] = useState(false);
 
   useEffect(() => {
@@ -146,7 +148,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     needsOnboarding: !!user && profileLoaded && (!userProfile || !userProfile.onboarding_completed),
     isAuthModalOpen,
     isDevBypassEnabled: !!isDevBypassEnabled,
-    openAuthModal: () => setIsAuthModalOpen(true),
+    openAuthModal: (opts) => {
+      setAuthStartPhone(!!opts?.phone);
+      setIsAuthModalOpen(true);
+    },
     closeAuthModal: () => setIsAuthModalOpen(false),
     signOut,
     signInAsDevUser,
@@ -158,6 +163,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       {children}
       <AuthModal
         isOpen={isAuthModalOpen}
+        startOnPhone={authStartPhone}
         onClose={() => setIsAuthModalOpen(false)}
       />
     </AuthContext.Provider>

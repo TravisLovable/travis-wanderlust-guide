@@ -1,4 +1,5 @@
 import * as React from "react";
+import { LockedEntry, PassportChangeLine } from "../EntryPassport";
 import { supabase } from "@/integrations/supabase/client";
 import type { StatusKind } from "../StatusPip";
 import { BottomSheet } from "../native/BottomSheet";
@@ -11,10 +12,11 @@ import { PassportExpiryEditor } from "../PassportExpiryField";
 
 type EntryCardProps = {
   placeDetails: SelectedPlace | null;
-  passport?: string;
+  passport?: string | null;
   dates?: { checkin: string; checkout: string };
   /** Status for the overlay's title badge (the overlay owns the title). */
-  onKind?: (kind: StatusKind) => void;
+  /** null = no badge (locked: no passport to check). */
+  onKind?: (kind: StatusKind | null) => void;
 };
 
 /** Layer 1 — synthesized headline from the visa_requirements cache. */
@@ -97,7 +99,8 @@ export function EntryCard({ placeDetails, passport, dates, onKind }: EntryCardPr
   const [loading, setLoading] = React.useState(false);
 
   React.useEffect(() => {
-    if (!placeDetails) {
+    // No passport (signed out): nothing to check; the card shows the locked state.
+    if (!placeDetails || !passport) {
       setResp(null);
       setLoading(false);
       return;
@@ -109,7 +112,7 @@ export function EntryCard({ placeDetails, passport, dates, onKind }: EntryCardPr
       ? placeDetails.country_code.toUpperCase()
       : undefined;
     const destination = placeDetails.formatted_address || placeDetails.name;
-    const userNationality = passport || "US";
+    const userNationality = passport;
 
     (async () => {
       try {
@@ -147,13 +150,13 @@ export function EntryCard({ placeDetails, passport, dates, onKind }: EntryCardPr
   // Headline answers "do I need a visa?" in plain words; details stay ≤3 rows.
   const domestic =
     !!placeDetails?.country_code &&
-    toCountryCode(passport || "US") === placeDetails.country_code.toUpperCase();
+    !!passport && toCountryCode(passport) === placeDetails.country_code.toUpperCase();
   const verdict = entryVerdict(domestic ? { status: "green", statusLabel: "Domestic trip" } : visa);
   const applyLink = verdict.actionNeeded ? visa?.evisaLink ?? null : null;
 
   const country = placeDetails?.formatted_address?.split(",").pop()?.trim() || "This country";
   const kind: StatusKind = loading ? "note" : verdict.kind;
-  React.useEffect(() => onKind?.(kind), [kind, onKind]);
+  React.useEffect(() => onKind?.(passport ? kind : null), [kind, passport, onKind]);
 
   const sections = !domestic && !loading ? resp?.entry ?? null : null;
   const bp = sections?.goingIn.blankPages ?? null;
@@ -165,6 +168,14 @@ export function EntryCard({ placeDetails, passport, dates, onKind }: EntryCardPr
     kind === "cleared" ? "var(--ink)" : kind === "favorable" ? "var(--signal-ok)"
       : kind === "note" || kind === "attention" ? "var(--signal-warn)" : "var(--signal-stop)";
 
+  if (!passport) {
+    return (
+      <div style={{ ...PAD, padding: "6px 6px 10px" }}>
+        <LockedEntry size="card" />
+      </div>
+    );
+  }
+
   return (
     <div style={PAD}>
       {/* ENTRY: visa line, passport line, entry forms. The overlay shows the title + badge. */}
@@ -175,6 +186,7 @@ export function EntryCard({ placeDetails, passport, dates, onKind }: EntryCardPr
         </div>
         {!loading && verdict.sub && !stayInline ? <div style={{ color: "var(--ink-3)", fontSize: 12.5, marginTop: 4 }}>{verdict.sub}</div> : null}
         {applyLink ? <div style={{ marginTop: 8 }}><ExtLink href={applyLink}>Apply online ↗</ExtLink></div> : null}
+        <PassportChangeLine style={{ fontSize: 12.5, marginTop: 6 }} />
       </div>
       {!domestic && !loading ? (
         <PassportLine
@@ -199,11 +211,11 @@ const PAD: React.CSSProperties = { padding: "0 6px", fontSize: 13, lineHeight: 1
  * customs ("usually runs" + program lane), then anything on the ground at the
  * arrival city. Every line comes from data; nothing to say → section hidden.
  */
-function ComingHome({ sections, passport }: { sections: EntrySections; passport?: string }) {
+function ComingHome({ sections, passport }: { sections: EntrySections; passport?: string | null }) {
   const exit = sections.leaving.forms;
   const ch = sections.comingHome;
   // Going home on your own country's passport: no generic re-entry rule.
-  const ownCountry = !!ch && toCountryCode(passport || "US") === ch.home_country;
+  const ownCountry = !!ch && !!passport && toCountryCode(passport) === ch.home_country;
   const reentry = ownCountry ? null : ch?.reentry ?? null;
   const ground = ch?.ground?.lines ?? [];
   if (!exit.length && !reentry && !ch?.customs && !ground.length) return null;
@@ -263,7 +275,7 @@ function PassportLine({ rule: ruleText, start, end, passport, blankPages }: {
   rule: string | null;
   start: string | null;
   end: string | null;
-  passport?: string;
+  passport?: string | null;
   blankPages: string | null;
 }) {
   const { user, userProfile, updateProfile } = useAuth();

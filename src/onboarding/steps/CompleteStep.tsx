@@ -9,6 +9,7 @@
 import { formatPhone } from '@/lib/phone';
 import { useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { takeReturnTo } from '@/lib/returnTo';
 import { useOnboarding } from '@/onboarding/OnboardingProvider';
 import { useToast } from '@/hooks/use-toast';
 import { airlineName } from '@/onboarding/airlines';
@@ -50,7 +51,8 @@ export default function CompleteStep() {
     setBusy(true);
     const res = await complete();
     if (res.ok) {
-      navigate('/', { replace: true });
+      // Back to the results or shared brief they signed in from, if any.
+      navigate(takeReturnTo() ?? '/', { replace: true });
     } else {
       toast({ title: 'Could not finish onboarding', description: res.error, variant: 'destructive' });
       setBusy(false);

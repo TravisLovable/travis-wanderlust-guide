@@ -28,7 +28,7 @@ type Props = {
   placeDetails: SelectedPlace | null;
   dates: { checkin: string; checkout: string };
   destination: string;
-  passport: string;
+  passport: string | null;
   facts: VerifiedTripFacts | null;
   /** On the ground: plain-language civic items (null while loading or unavailable). */
   ground?: OnTheGround | null;
@@ -211,10 +211,10 @@ function SectionBody({
   passport,
   ground,
   onEntryKind,
-}: { k: SectionKey; onEntryKind?: (k: StatusKind) => void } & Omit<Props, "facts">) {
+}: { k: SectionKey; onEntryKind?: (k: StatusKind | null) => void } & Omit<Props, "facts">) {
   const domestic =
     !!placeDetails?.country_code &&
-    toCountryCode(passport || "US") === placeDetails.country_code.toUpperCase();
+    !!passport && toCountryCode(passport) === placeDetails.country_code.toUpperCase();
   const framed = (children: React.ReactNode) => (
     <div
       className="overflow-hidden"

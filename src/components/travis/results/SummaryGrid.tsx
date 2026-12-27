@@ -2,6 +2,7 @@ import type { VerifiedTripFacts } from "@/hooks/useVerifiedTripFacts";
 import { entryVerdict } from "@/lib/entryVerdict";
 import { useTempUnit, type TempUnit } from "@/lib/tempUnit";
 import { startsBeyondForecast, useTypicalWeather, type TypicalDay } from "@/lib/climate";
+import { LockedEntry, PassportChangeLine } from "../EntryPassport";
 
 /** Where and when, for the past-year averages on trips beyond the forecast. */
 export type GridTrip = { lat?: number; lng?: number; checkin: string; checkout: string };
@@ -54,7 +55,9 @@ export function SummaryGrid({ facts, trip }: { facts: VerifiedTripFacts | null; 
           >
             {c.k}
           </div>
-          {!facts || !c.a ? (
+          {c.locked ? (
+            <LockedEntry />
+          ) : !facts || !c.a ? (
             SKELETON_LINE
           ) : (
             <>
@@ -78,6 +81,7 @@ export function SummaryGrid({ facts, trip }: { facts: VerifiedTripFacts | null; 
                   {c.d}
                 </div>
               )}
+              {c.k === "Entry" && <PassportChangeLine style={{ marginTop: 3 }} />}
             </>
           )}
         </div>
@@ -87,7 +91,7 @@ export function SummaryGrid({ facts, trip }: { facts: VerifiedTripFacts | null; 
 }
 
 type Tone = "ok" | "warn" | "plain";
-type Cell = { k: string; a: string; d: string; tone: Tone };
+type Cell = { k: string; a: string; d: string; tone: Tone; /** Entry with no passport: sign in to check. */ locked?: boolean };
 const TONE: Record<Tone, string> = {
   ok: "var(--signal-ok)",
   warn: "var(--signal-warn)",
@@ -138,8 +142,12 @@ function fillerCells(f: VerifiedTripFacts, unit: TempUnit): Cell[] {
 function factCells(f: VerifiedTripFacts, unit: TempUnit, typical: Typical): Cell[] {
   const out: Cell[] = [];
 
-  const v = entryVerdict(f.entry);
-  out.push({ k: "Entry", a: v.headline, d: v.sub, tone: v.actionNeeded ? "warn" : "ok" });
+  if (f.entryLocked) {
+    out.push({ k: "Entry", a: "locked", d: "", tone: "plain", locked: true });
+  } else {
+    const v = entryVerdict(f.entry);
+    out.push({ k: "Entry", a: v.headline, d: v.sub, tone: v.actionNeeded ? "warn" : "ok" });
+  }
 
   if (typical) {
     // Beyond the forecast: past-year averages for the trip dates (skeleton while loading).

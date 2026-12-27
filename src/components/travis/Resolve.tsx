@@ -49,7 +49,7 @@ export function Resolve({
   originLatLng,
   checkin,
   checkout,
-  passport = "US",
+  passport,
   onDone,
 }: ResolveProps) {
   const isDesktop = useMediaQuery("(min-width: 768px)");
@@ -100,12 +100,10 @@ export function Resolve({
       className="min-h-screen w-full font-travis"
       style={{ background: "var(--bg)", color: "var(--ink)" }}
     >
-      <Topbar
-        context={{ clockLocal: localClock(), passport, home: originCode }}
-      />
+      <Topbar />
 
       {/* Mobile header — same persistent row as the homepage. */}
-      <MobileHeader passport={passport} origin={originCode} />
+      <MobileHeader />
 
       <div
         className="max-w-[1180px] mx-auto w-full grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-20 px-5 md:px-6 pt-4 md:pt-[60px] pb-4 md:pb-[60px]"
@@ -154,7 +152,7 @@ export function Resolve({
               marginBottom: 12,
             }}
           >
-            {dateRange} · {passport} passport
+            {passport ? `${dateRange} · ${passport} passport` : dateRange}
           </div>
 
           <div style={{ marginBottom: 12 }}>
@@ -249,7 +247,7 @@ export function Resolve({
               className="font-travis"
               style={{ fontSize: 12, color: "var(--ink-2)", lineHeight: 1.55 }}
             >
-              Checking entry rules for your {passport} passport, CDC health guidance and the
+              Checking {passport ? `entry rules for your ${passport} passport, ` : ""}CDC health guidance and the
               forecast for {city} from{" "}
               <span className="font-travis-mono" style={{ color: "var(--ink)" }}>
                 {formatShortDate(checkin)}
@@ -366,12 +364,4 @@ function formatShortDate(iso: string): string {
   const d = new Date(iso + "T00:00:00");
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-function localClock(): string {
-  const now = new Date();
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone.split("/").pop() ?? "";
-  const hh = String(now.getHours()).padStart(2, "0");
-  const mm = String(now.getMinutes()).padStart(2, "0");
-  return tz ? `${hh}:${mm} ${tz}` : `${hh}:${mm}`;
 }

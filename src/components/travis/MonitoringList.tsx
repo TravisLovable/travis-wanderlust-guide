@@ -147,7 +147,7 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
                 <RowList rows={MOCK_ROWS} />
                 <EmptyState
                   label="Sign in to track destinations"
-                  cta={{ label: "Get started", onClick: openAuthModal }}
+                  cta={{ label: "Get started", onClick: () => openAuthModal() }}
                 />
               </>
             ) : error ? (

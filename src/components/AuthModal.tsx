@@ -12,6 +12,8 @@ import TermsModal from '@/components/TermsModal';
 
 interface AuthModalProps {
   isOpen: boolean;
+  /** Open on the phone-number step instead of the email/phone choice. */
+  startOnPhone?: boolean;
   onClose: () => void;
 }
 
@@ -38,7 +40,7 @@ type Channel = 'email' | 'phone';
 //
 // A phone sign-in additionally lets IdentityStep pre-fill its (required) phone
 // field from the verified number on the auth user — see IdentityStep.tsx.
-const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
+const AuthModal = ({ isOpen, onClose, startOnPhone = false }: AuthModalProps) => {
   const [step, setStep] = useState<Step>('choice');
   // Which channel drove the current 'code' screen — picks the verifyOtp type,
   // the resend call, and the "use a different …" copy.
@@ -60,6 +62,14 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
   const phoneValid = phone.length === 10;
   const phoneE164 = `${PHONE_COUNTRY}${phone}`;
   const codeDestination = channel === 'phone' ? `${PHONE_COUNTRY} ${phone}` : email;
+
+  // "Sign in to check" (Entry) goes straight to phone sign-in.
+  useEffect(() => {
+    if (isOpen && startOnPhone) {
+      setChannel('phone');
+      setStep('phone');
+    }
+  }, [isOpen, startOnPhone]);
 
   // Resend cooldown tick.
   useEffect(() => {

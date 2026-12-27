@@ -14,7 +14,7 @@ type MustKnowSectionProps = {
   placeDetails: SelectedPlace | null;
   dates: { checkin: string; checkout: string };
   destination: string;
-  passport: string;
+  passport: string | null;
   /** Kept for API stability — passed by ResultsPage but no longer rendered
    *  here (the section's per-row insight text is folded into card sub lines
    *  / footnotes where it has a home in the design's structure). */
@@ -42,7 +42,7 @@ export function MustKnowSection({
 }: MustKnowSectionProps) {
   const domestic =
     !!placeDetails?.country_code &&
-    toCountryCode(passport || "US") === placeDetails.country_code.toUpperCase();
+    !!passport && toCountryCode(passport) === placeDetails.country_code.toUpperCase();
   return (
     <>
       <SectionHeader

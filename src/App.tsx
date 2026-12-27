@@ -25,7 +25,15 @@ const App = () => (
         <TravelProvider>
           <Routes>
             <Route path="/onboarding" element={<Onboarding />} />
-            <Route path="/share/:id" element={<SharedBrief />} />
+            {/* Viewers who sign up from a shared brief finish onboarding, then come back to it. */}
+            <Route
+              path="/share/:id"
+              element={
+                <RequireOnboarding>
+                  <SharedBrief />
+                </RequireOnboarding>
+              }
+            />
             <Route
               path="/"
               element={

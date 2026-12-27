@@ -22,6 +22,8 @@ import PrivacyModal from "@/components/PrivacyModal";
 import TermsModal from "@/components/TermsModal";
 import { DeleteAccountDialog } from "./DeleteAccountDialog";
 import { ProfileSheet } from "./ProfileSheet";
+import { PassportPicker, passportFlag } from "./PassportPicker";
+import { useTravelContext } from "@/contexts/TravelContext";
 
 type UserMenuProps = {
   /** Opens a profile/settings surface. Destination wired by the parent. */
@@ -51,6 +53,8 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
   const [legal, setLegal] = React.useState<null | "privacy" | "terms">(null);
   const [showDelete, setShowDelete] = React.useState(false);
   const [showProfile, setShowProfile] = React.useState(false);
+  const [showPassport, setShowPassport] = React.useState(false);
+  const { passport } = useTravelContext();
 
   // Signed out: the account slot becomes the way in. Without this the only
   // sign-in entry point is MonitoringList's CTA, which sits below the fold.
@@ -58,7 +62,7 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
     return (
       <button
         type="button"
-        onClick={openAuthModal}
+        onClick={() => openAuthModal()}
         className={cn(
           "inline-flex items-center bg-transparent cursor-pointer font-travis",
           className,
@@ -169,6 +173,22 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
 
         {/* Actions */}
         <div style={{ padding: 6 }}>
+          {/* Passport first: entry rules on every trip are checked for it. */}
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              setShowPassport(true);
+            }}
+            className={cn(rowClass, "flex items-center justify-between gap-3")}
+            style={{ padding: "10px 10px", fontSize: 13, color: "var(--ink-2)" }}
+          >
+            <span>Passport</span>
+            <span className="inline-flex items-center gap-1.5 min-w-0" style={{ color: passport ? "var(--ink)" : "var(--ink-3)" }}>
+              {passport && <span aria-hidden style={{ fontSize: 14, lineHeight: 1 }}>{passportFlag(passport)}</span>}
+              <span className="truncate">{passport ?? "Add"}</span>
+            </span>
+          </button>
           {/* Only rendered once a destination is wired — a dead row reads as broken. */}
           {(
             <button
@@ -236,6 +256,7 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
       <TermsModal isOpen={legal === "terms"} onClose={() => setLegal(null)} />
       <DeleteAccountDialog isOpen={showDelete} onClose={() => setShowDelete(false)} />
       <ProfileSheet open={showProfile} onOpenChange={setShowProfile} />
+      <PassportPicker open={showPassport} onOpenChange={setShowPassport} />
     </>
   );
 }
