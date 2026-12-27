@@ -67,7 +67,7 @@ export function GuideView({ guide: g }: { guide: TransportGuide }) {
   return (
     <SubcardFrame
       label={`${g.airport_code} → ${g.city}`}
-      footnote={`Source: ${g.sources.map((s) => s.name).join(", ")} · checked ${monthYear(g.last_verified)}`}
+      footnote={`Source: ${g.sources.map((s) => s.name).join(", ")}${g.last_verified ? ` · checked ${monthYear(g.last_verified)}` : ""}`}
     >
       <div style={{ padding: "14px 20px", borderBottom: "1px solid var(--hair)" }}>
         <div className="font-travis" style={label}>Airport to city</div>
