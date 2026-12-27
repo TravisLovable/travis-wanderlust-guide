@@ -1,10 +1,10 @@
 // Token-native account menu for the authenticated nav.
 //
-// Mirrors the LiveChip idiom (the sibling in Topbar's `trailing` slot): a
+// The header's only control besides the wordmark: a
 // reskinned shadcn Popover — bg-travis-bg-raised / hairline border / mono
 // micro-labels — NOT the legacy DropdownMenu. When useAuth() reports no
-// authenticated user this collapses to a "Sign in" button that opens the auth
-// modal, so the account slot is an affordance in both states. State, sign-out,
+// authenticated user this collapses to a "Sign in" button that opens the sign-in
+// sheet, so the account slot is an affordance in both states. State, sign-out,
 // and the modal all come straight from useAuth; this component owns no auth
 // logic of its own.
 //

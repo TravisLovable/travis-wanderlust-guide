@@ -1,7 +1,6 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
-import { LiveChip } from "./LiveChip";
 import { UserMenu } from "./UserMenu";
 
 type TopbarProps = {
@@ -36,10 +35,9 @@ export function Topbar({
       <Logo />
 
       <div className="flex items-center gap-4">
-        <LiveChip />
         {trailing}
-        {/* Self-gates: renders only when useAuth() reports an authenticated user.
-            Lives in Topbar so it appears on every page that uses the bar (/, /search). */}
+        {/* Avatar menu when signed in, "Sign in" otherwise. Lives in Topbar so it
+            appears on every page that uses the bar (/, /search). */}
         <UserMenu />
       </div>
     </header>

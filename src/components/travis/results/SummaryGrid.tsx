@@ -30,7 +30,7 @@ export function SummaryGrid({ facts, trip }: { facts: VerifiedTripFacts | null; 
       : null;
   const cells: Cell[] = !facts
     ? ["Entry", "Weather", "Currency", "Time"].map((k) => ({ k, a: "", d: "", tone: "plain" }))
-    : fillGrid(facts, unit, typical);
+    : fillGrid(facts, unit, typical, trip);
 
   return (
     <div
@@ -98,6 +98,18 @@ const TONE: Record<Tone, string> = {
   plain: "var(--ink)",
 };
 
+/**
+ * "Rain on 4 of 4 days" read as the whole trip on a 14-night stay. When the
+ * forecast covers only part of the trip, say so: "of the next 4 forecast days".
+ */
+export function forecastLine(n: number, wet: number, snow: number, checkin?: string, checkout?: string): string {
+  const tripDays = checkin && checkout ? Math.round((Date.parse(checkout) - Date.parse(checkin)) / 86_400_000) + 1 : n;
+  const of = n < tripDays ? `of the next ${n} forecast day${n === 1 ? "" : "s"}` : `of ${n} day${n === 1 ? "" : "s"}`;
+  if (snow) return `Snow on ${snow} ${of}`;
+  if (wet) return `Rain on ${wet} ${of}`;
+  return n < tripDays ? `Dry for the next ${n} forecast day${n === 1 ? "" : "s"}` : "Dry";
+}
+
 const shortDate = (iso: string) =>
   new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
@@ -106,8 +118,8 @@ const shortDate = (iso: string) =>
  * the next most relevant ones in place of any that have nothing to show
  * (e.g. Time with no difference, Weather with no forecast days left).
  */
-export function fillGrid(f: VerifiedTripFacts, unit: TempUnit, typical: Typical = null): Cell[] {
-  const out = factCells(f, unit, typical);
+export function fillGrid(f: VerifiedTripFacts, unit: TempUnit, typical: Typical = null, trip?: GridTrip): Cell[] {
+  const out = factCells(f, unit, typical, trip);
   for (const c of fillerCells(f, unit)) {
     if (out.length >= 4) break;
     if (!out.some((x) => x.k === c.k)) out.push(c);
@@ -139,7 +151,7 @@ function fillerCells(f: VerifiedTripFacts, unit: TempUnit): Cell[] {
 }
 
 /** Verified facts → at most ~7 one-glance cells, most decision-relevant first. */
-function factCells(f: VerifiedTripFacts, unit: TempUnit, typical: Typical): Cell[] {
+function factCells(f: VerifiedTripFacts, unit: TempUnit, typical: Typical, trip?: GridTrip): Cell[] {
   const out: Cell[] = [];
 
   if (f.entryLocked) {
@@ -174,7 +186,7 @@ function factCells(f: VerifiedTripFacts, unit: TempUnit, typical: Typical): Cell
       out.push({
         k: "Weather",
         a: range.replace(/^-/, "−"),
-        d: snow ? `Snow on ${snow} of ${days.length} days` : wet ? `Rain on ${wet} of ${days.length} days` : "Dry",
+        d: forecastLine(days.length, wet, snow, trip?.checkin, trip?.checkout),
         tone: "plain",
       });
     } else if (f.weather.tripStartsBeyondForecast) {

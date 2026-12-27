@@ -1,7 +1,6 @@
 import * as React from "react";
 import { Logo } from "./Logo";
 import { UserMenu } from "./UserMenu";
-import { LiveChip } from "./LiveChip";
 
 /**
  * Mobile-only persistent header (<768px); desktop uses the sticky Topbar.
@@ -20,7 +19,6 @@ export function MobileHeader() {
     >
       <Logo />
       <div className="flex items-center gap-2.5">
-        <LiveChip />
         <UserMenu />
       </div>
     </header>

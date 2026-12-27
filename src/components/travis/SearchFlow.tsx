@@ -1,4 +1,5 @@
 import * as React from "react";
+import { usePrefetchTrip } from "@/lib/tripFetch";
 import { AnimatePresence, motion, useDragControls, type PanInfo } from "framer-motion";
 import type { SelectedPlace } from "@/hooks/useGooglePlaces";
 import {
@@ -237,6 +238,8 @@ function DatesStep({
   const [ret, setRet] = React.useState<CalDate | null>(null);
   const [hoverDay, setHoverDay] = React.useState<CalDate | null>(null);
   const [checking, setChecking] = React.useState(false);
+  // Dates picked: start the whole request (brief included) before "Check trip".
+  usePrefetchTrip(place, depart && ret ? toISO(depart) : null, depart && ret ? toISO(ret) : null);
 
   const months = React.useMemo(() => {
     const now = new Date();

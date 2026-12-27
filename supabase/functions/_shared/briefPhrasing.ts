@@ -10,7 +10,9 @@ import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 import type { Candidate } from "./briefInsights.ts";
 
 // Same model and key as the texting assistant ("use the existing AI setup").
-const MODEL = "claude-sonnet-4-6";
+// Fastest model that passes validate() (checked on live briefs; brief_logs.ai_valid).
+// Thinking off: a two-sentence rewrite needs none, and it would add seconds.
+const MODEL = Deno.env.get("BRIEF_MODEL") ?? "claude-haiku-5-5";
 export const AI_MAX_CHARS = 200;
 
 export type Profile = { firstName: string; homeCity?: string | null; passportCountry?: string | null };
@@ -32,9 +34,9 @@ You get one or two INSIGHTS that code has already chosen. Rewrite them into one 
 Rules:
 - Use only the facts in the INSIGHTS. Do not add any fact: no new numbers, dates, places, names, prices, reasons or advice.
 - You may connect insights causally when it follows from them ("you land on X, so Y").
-- You may mention the traveler's home city or passport country from PROFILE, only as context.
+- Do not mention the traveler's home city or passport country; the page already shows them. Keep it short.
 - Keep every date, number and name exactly as written in the INSIGHTS.
-- Never mention weather, temperature, visa status, exchange rates or time differences.
+- Never mention weather, temperature, exchange rates or time differences, or visa status unless an INSIGHT is about it.
 - No generic advice (pack, stay hydrated, have documents ready, check the forecast, enjoy).
 - No greeting (it is added separately), no exclamation marks, no emojis, no questions.
 - At most ${AI_MAX_CHARS} characters in total.
@@ -82,9 +84,11 @@ export function validate(text: string, picked: Candidate[], profile: Profile): s
   const sentences = t.split(/(?<=[.])\s+/).filter(Boolean);
   if (sentences.length > 2) errors.push(`more than 2 sentences (${sentences.length})`);
 
-  for (const [re, why] of BANNED) if (re.test(t)) errors.push(`banned: ${why}`);
-
   const source = fold(picked.map((p) => p.text).join(" "));
+  // A tile topic is allowed when a picked insight is itself about it (a visa
+  // or ETA to apply for is now a "before you go" item, so the brief says it).
+  for (const [re, why] of BANNED) if (re.test(t) && !re.test(source)) errors.push(`banned: ${why}`);
+
   // Weather words are banned unless the picked insight itself is about them
   // (e.g. a monsoon insight that says heavy rain blocks roads).
   for (const w of t.match(WEATHER) ?? []) if (!source.includes(fold(w))) errors.push(`banned: weather (${w})`);
@@ -137,7 +141,8 @@ export async function phrase(picked: Candidate[], template: string, profile: Pro
     const client = new Anthropic(); // reads ANTHROPIC_API_KEY
     const res = await client.messages.create({
       model: MODEL,
-      max_tokens: 200,
+      max_tokens: 160,
+      thinking: { type: "disabled" },
       system: SYSTEM,
       messages: [{ role: "user", content: user }],
     });

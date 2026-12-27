@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { SelectedPlace } from '@/types/place';
 import { InsightsProvider } from '@/contexts/InsightsContext';
-import { useTravisInsights } from '@/hooks/useTravisInsights';
-import { useVerifiedTripFacts } from '@/hooks/useVerifiedTripFacts';
+import { assembleFacts } from '@/hooks/useVerifiedTripFacts';
+import { useTrip, useTripArgs, type BriefPart } from '@/lib/tripFetch';
+import type { TravisInsights } from '@/types/insights';
 import { passportLabel } from '@/lib/origins';
 import { useDeparture } from '@/hooks/useDeparture';
-import { isHereNow, localToday } from '@/lib/hereNow';
+import { isHereNow } from '@/lib/hereNow';
 import { useTravelContext } from '@/contexts/TravelContext';
 import { HomeContext, homeCountryCode, useHomeTimeZone } from '@/lib/home';
 import { Topbar } from '@/components/travis/Topbar';
@@ -28,6 +29,12 @@ interface ResultsPageProps {
   onNewSearch: (placeDetails: SelectedPlace | null, dates: { checkin: string; checkout: string }, skipTransition?: boolean) => void;
 }
 
+const EMPTY_INSIGHTS: TravisInsights = {
+  greeting: null, summary: null, weather: null, localTime: null, waterSafety: null, uvIndex: null, pharmacyIntel: null,
+  powerAdapter: null, currency: null, visa: null, healthEntry: null, transportation: null, localHolidays: null,
+  localEvents: null, culturalInsights: null, insiderAsides: null,
+};
+
 const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   const { passport, location } = useTravelContext();
   // "I'm here now": dates include today, or the device is at the destination.
@@ -42,7 +49,6 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
     () => ({ cc: here ? null : departure?.cc ?? homeCountryCode(departureCity), tz: homeTz }),
     [here, departure?.cc, departureCity, homeTz],
   );
-  const today = localToday();
   const [widgetKey, setWidgetKey] = useState(0);
 
   const destination = placeDetails?.formatted_address || placeDetails?.name || 'Unknown Destination';
@@ -61,35 +67,34 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   }, [passport]);
 
 
-  // The AI brief is grounded: it only receives (and may only restate) facts
-  // fetched from trusted sources. It fires once those facts are collected.
-  const { facts, ready: factsReady, ground } = useVerifiedTripFacts({
-    place: placeDetails,
-    checkin: dates.checkin,
-    checkout: dates.checkout,
-    passport,
-    homeCity: departureCity,
-    here,
-  });
+  // Everything comes from one request (lib/tripFetch), usually already in
+  // flight from Home. The page renders in one go when it's all in, or at the
+  // 1.5 s cap with what's there; late parts swap in quietly.
+  const tripArgs = useTripArgs(placeDetails, dates.checkin, dates.checkout);
+  const { parts, done, show } = useTrip(tripArgs);
+  const factsReady = show;
+  const { facts, ground } = React.useMemo(
+    () =>
+      placeDetails
+        ? assembleFacts(parts, { place: placeDetails, checkin: dates.checkin, checkout: dates.checkout, passport, homeCC: home.cc, homeTz })
+        : { facts: null, ground: null },
+    [parts, placeDetails, dates.checkin, dates.checkout, passport, home.cc, homeTz],
+  );
 
-  const { insights, loading: insightsLoading, error: insightsError } = useTravisInsights({
-    destination: {
-      city: destinationName,
-      country: countryName || '',
-      lat: placeDetails?.latitude || 0,
-      lng: placeDetails?.longitude || 0,
-      countryCode: placeDetails?.country_code?.toUpperCase() ?? null,
-      formattedAddress: placeDetails?.formatted_address ?? null,
-      // A country pick has no comma in its address ("Japan").
-      isCountry: !!placeDetails && !placeDetails.formatted_address.includes(','),
-    },
-    // Here now: from today on (what already happened, like the arrival, is out).
-    dates: { start: here && dates.checkin < today ? (today <= dates.checkout ? today : dates.checkout) : dates.checkin, end: dates.checkout },
-    widgetData: facts ?? {},
-    enabled: !!destinationName && factsReady,
-    here,
-    originCity: departure?.label ?? null,
-  });
+  // The brief and the status chip come from the same server list
+  // (beforeYouGo), so they can't disagree. The server sends its template
+  // wording first and the AI wording when it passes the validator; the brief
+  // shows whichever is newest.
+  const serverBrief = (parts.brief ?? null) as BriefPart | null;
+  const wantsBrief = !!tripArgs?.brief;
+  const insights: TravisInsights | null = React.useMemo(
+    () => (serverBrief ? { ...EMPTY_INSIGHTS, greeting: serverBrief.greeting, summary: serverBrief.summary } : null),
+    [serverBrief],
+  );
+  // Past the cap without a brief at all (the request failed): stop the skeleton.
+  const insightsLoading = wantsBrief && !insights && !done;
+  const insightsError = null;
+  const badgeCount = serverBrief ? serverBrief.beforeYouGo.length : null;
 
   // When the verified facts arrived ("Checked X min ago").
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
@@ -131,9 +136,6 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
     setShareState(r === 'copied' ? 'copied' : 'idle');
     if (r === 'copied') setTimeout(() => setShareState('idle'), 2500);
   };
-
-  // Verdict kicker counts the badged section icons, so it refers to dots on screen.
-  const [badgeCount, setBadgeCount] = useState<number | null>(null);
 
   return (
     <HomeContext.Provider value={home}>
@@ -185,7 +187,6 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             facts={factsReady ? facts : null}
             ground={factsReady ? ground : null}
             yellowFeverRequired={yellowFever}
-            onBadgeCount={setBadgeCount}
           />
 
           <BriefBlock

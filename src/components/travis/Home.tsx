@@ -5,6 +5,7 @@ import { addRecentSearch } from "@/lib/recentSearches";
 import { Topbar } from "./Topbar";
 import { MobileHeader } from "./MobileHeader";
 import { SearchFlow } from "./SearchFlow";
+import { usePrefetchTrip } from "@/lib/tripFetch";
 import { SearchCard, type SearchCardHandle } from "./SearchCard";
 import { MonitoringList } from "./MonitoringList";
 
@@ -17,6 +18,8 @@ export function Home({ onSearch }: HomeProps) {
   // under the tapped row; the page never scrolls); a destination then opens the date step (SearchFlow) → results.
   const [flowOpen, setFlowOpen] = React.useState(false);
   const [flowPlace, setFlowPlace] = React.useState<SelectedPlace | null>(null);
+  // Destination picked: warm every source that doesn't need dates.
+  usePrefetchTrip(flowPlace, null, null);
   const card = React.useRef<SearchCardHandle>(null);
 
   // 1% of the screen height without the keyboard: re-measured on resize only
