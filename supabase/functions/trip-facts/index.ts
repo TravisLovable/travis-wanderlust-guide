@@ -134,8 +134,8 @@ Deno.serve(async (req) => {
       (v) => !!v && !(v as Json).error)
     : Promise.resolve(null);
 
-  const weatherP = !want("weather") ? Promise.resolve(null) : source("weather", `wx:${V}:${r2(p.lat)},${r2(p.lng)}`, 3 * HOUR,
-    () => callFn("get-weather-low-tier", { days: 7, latitude: p.lat, longitude: p.lng, location: name }, `Bearer ${ANON}`),
+  const weatherP = !want("weather") ? Promise.resolve(null) : source("weather", `wx:v2:${r2(p.lat)},${r2(p.lng)}`, 3 * HOUR,
+    () => callFn("get-weather-low-tier", { days: 14, latitude: p.lat, longitude: p.lng, location: name }, `Bearer ${ANON}`),
     (v) => !!v && !(v as Json).error);
 
   const astroP = !want("astronomy") ? Promise.resolve(null) : source("astronomy", `astro:${V}:${r2(p.lat)},${r2(p.lng)}:${new Date().toISOString().slice(0, 10)}`, 3 * HOUR,
@@ -171,9 +171,10 @@ Deno.serve(async (req) => {
     })()
     : Promise.resolve(null);
 
-  // Past-year averages, only for trips that start beyond the 7-day forecast.
-  const typicalP = want("typical") && dated && daysBetween(new Date().toISOString().slice(0, 10), checkin!) > 7
-    ? source("typical", `clim:v2:${p.lat.toFixed(3)},${p.lng.toFixed(3)}:${checkin}:${checkout}`, 7 * DAY,
+  // Past-year averages, only for trips that start beyond the forecast
+  // (WeatherAPI: 14 days counting today, so trips starting in 13+1 days on).
+  const typicalP = want("typical") && dated && daysBetween(new Date().toISOString().slice(0, 10), checkin!) > 13
+    ? source("typical", `clim:v3:${p.lat.toFixed(3)},${p.lng.toFixed(3)}:${checkin}:${checkout}`, 7 * DAY,
       () => pastYears(p.lat, p.lng, tripDates(checkin!, checkout!)))
     : Promise.resolve(null);
 
@@ -331,9 +332,9 @@ async function pastYears(lat: number, lng: number, dates: string[]) {
   return dates.map((date) => {
     const off = Number(date.slice(0, 4)) - Number(start.slice(0, 4));
     const rows = years
-      .map((y) => at.get(`${y + off}${date.slice(4)}`))
-      .map((i) => (i == null ? null : { hi: d.temperature_2m_max[i], lo: d.temperature_2m_min[i], p: d.precipitation_sum[i] }))
-      .filter((x): x is { hi: number; lo: number; p: number } => !!x && x.hi != null && x.lo != null);
+      .map((y) => ({ y, i: at.get(`${y + off}${date.slice(4)}`) }))
+      .map(({ y, i }) => (i == null ? null : { y, hi: d.temperature_2m_max[i], lo: d.temperature_2m_min[i], p: d.precipitation_sum[i] }))
+      .filter((x): x is { y: number; hi: number; lo: number; p: number } => !!x && x.hi != null && x.lo != null);
     const avg = (xs: number[]) => xs.reduce((a, c) => a + c, 0) / (xs.length || 1);
     return {
       date,
@@ -341,6 +342,8 @@ async function pastYears(lat: number, lng: number, dates: string[]) {
       low: avg(rows.map((r) => r.lo)),
       wetYears: rows.filter((r) => (r.p ?? 0) >= 1).length,
       years: rows.length,
+      // Each year's values for this date, for season patterns (rainy most days, extreme heat).
+      byYear: rows.map((r) => ({ y: r.y, hi: r.hi, lo: r.lo, p: r.p ?? 0 })),
     };
   });
 }

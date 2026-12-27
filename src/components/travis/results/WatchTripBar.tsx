@@ -23,6 +23,9 @@ type State =
   | { kind: "trip"; tripId: string | null; status: TripStatus }
   | { kind: "error"; message: string };
 
+/** Under "Monitor this trip". */
+const PITCH = "Travis texts you what matters before you think to ask, and the moment anything changes.";
+
 const fmt = (iso: string, opts: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...opts }).format(new Date(`${iso}T00:00:00Z`));
 
@@ -264,9 +267,17 @@ export function WatchTripBar({ monitor, dates, here = false }: { monitor: TripMo
           {state.message}
         </p>
       ) : (
-        caption(isAuthenticated && !connected
-          ? "Opens Messages with a text to Travis. Sending it turns on alerts. Msg & data rates may apply. Reply STOP anytime."
-          : changes)
+        caption(
+          <>
+            {PITCH}
+            {/* First time, the tap is the texting opt-in: say what it does (required disclosure). */}
+            {isAuthenticated && !connected && (
+              <span style={{ display: "block", marginTop: 4, fontSize: 11, color: "var(--ink-4)" }}>
+                Opens Messages to turn it on. Msg &amp; data rates may apply. Reply STOP anytime.
+              </span>
+            )}
+          </>,
+        )
       )}
     </section>
   );

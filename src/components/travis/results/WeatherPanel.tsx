@@ -72,6 +72,42 @@ function rainDays(days: TypicalDay[]): string {
 }
 
 /**
+ * One confident line when the last 10 years show a strong pattern for these
+ * dates (in at least 8 of them): rain on most days, a heavy downpour, extreme
+ * heat or a hard freeze. Null otherwise. Never per-day numbers.
+ */
+function seasonPattern(days: TypicalDay[], u: TempUnit): string | null {
+  const byYear = new Map<number, { hi: number[]; lo: number[]; p: number[] }>();
+  for (const d of days) {
+    for (const r of d.byYear ?? []) {
+      const y = byYear.get(r.y) ?? { hi: [], lo: [], p: [] };
+      y.hi.push(r.hi);
+      y.lo.push(r.lo);
+      y.p.push(r.p);
+      byYear.set(r.y, y);
+    }
+  }
+  const total = byYear.size;
+  if (total < 8) return null;
+  const years = [...byYear.values()];
+  const count = (f: (y: { hi: number[]; lo: number[]; p: number[] }) => boolean) => years.filter(f).length;
+  const strong = (n: number) => n >= 8 && n / total >= 0.8;
+  const of = (n: number) => `in ${n} of the last ${total} years`;
+  const rainy = count((y) => y.p.filter((p) => p >= 1).length >= y.p.length / 2);
+  const downpour = count((y) => y.p.some((p) => p >= 30));
+  const heat = count((y) => y.hi.some((t) => t >= 35));
+  const freeze = count((y) => y.lo.some((t) => t <= -10));
+  const lines: [number, string][] = [
+    [rainy, `It's the rainy season here: rain fell on most of these days ${of(rainy)}.`],
+    [downpour, `Expect heavy downpours: at least one day brought over ${u === "F" ? "an inch" : "30 mm"} of rain ${of(downpour)}.`],
+    [heat, `Expect extreme heat: highs reached ${u === "F" ? "95°F" : "35°C"} or more ${of(heat)}.`],
+    [freeze, `Expect hard freezes: lows dropped below ${u === "F" ? "14°F" : "-10°C"} ${of(freeze)}.`],
+  ];
+  const hit = lines.filter(([n]) => strong(n)).sort((a, b) => b[0] - a[0])[0];
+  return hit ? hit[1] : null;
+}
+
+/**
  * Rain wording from the same chances the tiles show, so they can't disagree:
  * "Rain likely Friday, possible Thursday and Saturday." (likely: 50%+,
  * possible: 30-49%). Null when no chances came back.
@@ -169,9 +205,7 @@ export function WeatherPanel({
   if (near && forecast) {
     for (const d of forecast) tiles.push({ kind: "forecast", ...d, rain: chances?.get(d.date) ?? null, trip: d.date >= start && d.date <= end });
   }
-  if (Array.isArray(typical)) {
-    for (const d of typical) tiles.push({ kind: "typical", date: d.date, high: d.high, low: d.low, rain: d.years ? Math.round((d.wetYears / d.years) * 100) : 0, trip: true });
-  }
+  // Days past the forecast feed the headline only: never per-day typical numbers.
 
   const tripForecast = (forecast ?? []).filter((d) => d.date >= start && d.date <= end);
   const loading = (near && (!forecast || !chances)) || (uncovered.length > 0 && typical === null);
@@ -180,6 +214,7 @@ export function WeatherPanel({
   // Subline: what it's based on, "Typical for Jan 5–29." / "Forecast for …".
   let summary: string | null = null;
   let subline: string | null = null;
+  let pattern: string | null = null;
   if (!loading) {
     if (near && tripForecast.length) {
       // Trip days before the forecast's first day are already over at the destination.
@@ -194,6 +229,7 @@ export function WeatherPanel({
     } else if (Array.isArray(typical)) {
       summary = `${temps(typical, u)} ${rainDays(typical)}`;
       subline = `Typical for ${range(uncovered[0], uncovered[uncovered.length - 1])}.`;
+      pattern = seasonPattern(typical, u);
     } else summary = "Weather isn't available for these dates right now.";
   }
 
@@ -217,7 +253,18 @@ export function WeatherPanel({
           {subline}
         </div>
       )}
+      {pattern && (
+        <p className="font-travis" style={{ margin: "12px 0 0", fontSize: 14, lineHeight: 1.4, color: "var(--ink)" }}>
+          {pattern}
+        </p>
+      )}
+      {!near && (
+        <p className="font-travis" style={{ margin: "12px 0 0", fontSize: 12, color: "var(--ink-3)" }}>
+          Daily forecast appears 14 days before your trip.
+        </p>
+      )}
 
+      {near && (
       <div
         ref={scroller}
         className="flex overflow-x-auto -mx-1"
@@ -229,6 +276,7 @@ export function WeatherPanel({
             ))
           : tiles.map((t) => <DayTile key={`${t.kind}-${t.date}`} t={t} u={u} />)}
       </div>
+      )}
 
       <SunBar lat={lat} lng={lng} />
 
