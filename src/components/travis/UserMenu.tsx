@@ -15,12 +15,9 @@
 
 import * as React from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ChevronDownIcon } from "./IconSet";
+import { ChevronDownIcon, RowChevron } from "./IconSet";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
-import PrivacyModal from "@/components/PrivacyModal";
-import TermsModal from "@/components/TermsModal";
-import { DeleteAccountDialog } from "./DeleteAccountDialog";
 import { ProfileSheet } from "./ProfileSheet";
 import { PassportPicker, passportFlag } from "./PassportPicker";
 import { useTravelContext } from "@/contexts/TravelContext";
@@ -50,8 +47,6 @@ const rowClass =
 export function UserMenu({ onEditProfile, className }: UserMenuProps) {
   const { user, userProfile, isAuthenticated, signOut, openAuthModal } = useAuth();
   const [open, setOpen] = React.useState(false);
-  const [legal, setLegal] = React.useState<null | "privacy" | "terms">(null);
-  const [showDelete, setShowDelete] = React.useState(false);
   const [showProfile, setShowProfile] = React.useState(false);
   const [showPassport, setShowPassport] = React.useState(false);
   const { passport } = useTravelContext();
@@ -171,7 +166,7 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
 
         <div style={{ height: 1, background: "var(--hair)" }} />
 
-        {/* Actions */}
+        {/* Actions: Passport ›, Profile & settings ›, Sign out. Legal and delete live in Profile & settings. */}
         <div style={{ padding: 6 }}>
           {/* Passport first: entry rules on every trip are checked for it. */}
           <button
@@ -187,44 +182,21 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
             <span className="inline-flex items-center gap-1.5 min-w-0" style={{ color: passport ? "var(--ink)" : "var(--ink-3)" }}>
               {passport && <span aria-hidden style={{ fontSize: 14, lineHeight: 1 }}>{passportFlag(passport)}</span>}
               <span className="truncate">{passport ?? "Add"}</span>
+              <RowChevron />
             </span>
           </button>
-          {/* Only rendered once a destination is wired — a dead row reads as broken. */}
-          {(
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                if (onEditProfile) onEditProfile();
-                else setShowProfile(true);
-              }}
-              className={rowClass}
-              style={{ padding: "10px 10px", fontSize: 13, color: "var(--ink-2)" }}
-            >
-              Profile &amp; settings
-            </button>
-          )}
           <button
             type="button"
             onClick={() => {
               setOpen(false);
-              setLegal("privacy");
+              if (onEditProfile) onEditProfile();
+              else setShowProfile(true);
             }}
-            className={rowClass}
+            className={cn(rowClass, "flex items-center justify-between gap-3")}
             style={{ padding: "10px 10px", fontSize: 13, color: "var(--ink-2)" }}
           >
-            Privacy Policy
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              setLegal("terms");
-            }}
-            className={rowClass}
-            style={{ padding: "10px 10px", fontSize: 13, color: "var(--ink-2)" }}
-          >
-            Terms of Service
+            <span>Profile &amp; settings</span>
+            <RowChevron />
           </button>
           <button
             type="button"
@@ -234,27 +206,10 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
           >
             Sign out
           </button>
-
-          <div style={{ height: 1, background: "var(--hair)", margin: "6px 4px" }} />
-
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              setShowDelete(true);
-            }}
-            className={rowClass}
-            style={{ padding: "10px 10px", fontSize: 13, color: "#f87171" }}
-          >
-            Delete account
-          </button>
         </div>
       </PopoverContent>
     </Popover>
 
-      <PrivacyModal isOpen={legal === "privacy"} onClose={() => setLegal(null)} />
-      <TermsModal isOpen={legal === "terms"} onClose={() => setLegal(null)} />
-      <DeleteAccountDialog isOpen={showDelete} onClose={() => setShowDelete(false)} />
       <ProfileSheet open={showProfile} onOpenChange={setShowProfile} />
       <PassportPicker open={showPassport} onOpenChange={setShowPassport} />
     </>

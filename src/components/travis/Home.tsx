@@ -6,7 +6,6 @@ import { Topbar } from "./Topbar";
 import { MobileHeader } from "./MobileHeader";
 import { SearchFlow, primeKeyboard } from "./SearchFlow";
 import { MonitoringList } from "./MonitoringList";
-import { PinIcon } from "./IconSet";
 import { DepartureSheet } from "./DepartureSheet";
 import { cn } from "@/lib/utils";
 
@@ -124,7 +123,6 @@ export function Home({ onSearch }: HomeProps) {
             <div aria-hidden style={{ height: 1, background: "var(--hair)", margin: "0 16px" }} />
             <FieldButton
               label="Destination"
-              icon={<PinIcon style={{ color: "var(--ink-3)" }} />}
               value="City or country"
               muted
               onClick={() => openSearch()}
@@ -182,7 +180,7 @@ export function Home({ onSearch }: HomeProps) {
 
 type FieldButtonProps = {
   label: string;
-  icon: React.ReactNode;
+  icon?: React.ReactNode;
   value: string;
   muted?: boolean;
   divider?: boolean;

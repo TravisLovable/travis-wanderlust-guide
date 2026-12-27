@@ -97,6 +97,11 @@ export const ChevronLeftIcon = (p: IconProps) => (
   </svg>
 );
 
+/** "›" on menu rows that open something. */
+export const RowChevron = () => (
+  <ChevronRightIcon aria-hidden width={12} height={12} style={{ color: "var(--ink-4)", flex: "none" }} />
+);
+
 export const ChevronDownIcon = (p: IconProps) => (
   <svg {...base(p)}>
     <path d="M6 9l6 6 6-6" />
