@@ -19,6 +19,25 @@ export function Home({ onSearch }: HomeProps) {
   const [flowPlace, setFlowPlace] = React.useState<SelectedPlace | null>(null);
   const card = React.useRef<SearchCardHandle>(null);
 
+  // 1% of the screen height without the keyboard: re-measured on resize only
+  // while no field has focus (rotation, window resize), so opening the
+  // keyboard never changes the layout.
+  React.useLayoutEffect(() => {
+    const root = document.documentElement;
+    const measure = () => {
+      const a = document.activeElement;
+      if (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement) return;
+      root.style.setProperty("--home-vh", `${window.innerHeight / 100}px`);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    window.addEventListener("orientationchange", measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("orientationchange", measure);
+    };
+  }, []);
+
   // Always open at the top (headline + destination box in view). The one
   // exception is the LIVE chip's link to the monitored list (/#monitoring).
   const mainRef = React.useRef<HTMLElement>(null);
@@ -42,7 +61,7 @@ export function Home({ onSearch }: HomeProps) {
       style={{ height: "100dvh", background: "var(--bg)", color: "var(--ink)" }}
     >
       {/* Fixed header — never scrolls. Safe-area top inset lives inside the header. */}
-      <div className="shrink-0">
+      <div className="shrink-0" data-travis-header>
         <Topbar />
 
         {/* Mobile header — desktop uses the sticky Topbar above (hidden under md). */}
@@ -55,7 +74,7 @@ export function Home({ onSearch }: HomeProps) {
           vertical — no horizontal drag, pan, or rubber-band. */}
       <main
         ref={mainRef}
-        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 md:px-8 pt-[clamp(16px,4dvh,40px)] md:pt-16"
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 md:px-8 pt-[clamp(16px,calc(var(--home-vh,1dvh)*4),40px)] md:pt-16"
         style={{ touchAction: "pan-y", overscrollBehaviorX: "none" }}
       >
         <div className="travis-rise relative z-20 max-w-[1180px] mx-auto w-full">
@@ -65,10 +84,12 @@ export function Home({ onSearch }: HomeProps) {
               fontWeight: 500,
               // Scales with width and height, so the headline and the
               // destination box both fit above the fold (iPhone SE to Pro Max).
-              fontSize: "clamp(48px, min(19.5vw, 10.5dvh), 88px)",
+              // --home-vh, not dvh: the keyboard shrinks dvh, which would shrink
+              // the headline and move the search card while typing.
+              fontSize: "clamp(48px, min(19.5vw, calc(var(--home-vh, 1dvh) * 10.5)), 88px)",
               lineHeight: 0.95,
               letterSpacing: "-0.035em",
-              margin: "0 0 clamp(24px, min(14vw, 5.5dvh), 72px) 0",
+              margin: "0 0 clamp(24px, min(14vw, calc(var(--home-vh, 1dvh) * 5.5)), 72px) 0",
               color: "rgba(255,255,255,0.92)",
             }}
           >
@@ -119,9 +140,9 @@ export function Home({ onSearch }: HomeProps) {
         onClose={() => setFlowOpen(false)}
         place={flowPlace}
         onBack={() => {
-          // Back to Home to change the destination: its suggestions, keyboard closed.
+          // Back to Home to change the destination: cursor in it, inside this tap.
           setFlowOpen(false);
-          card.current?.openDestination();
+          card.current?.focusDestination();
         }}
         onSearch={(p, dates) => {
           setFlowOpen(false);
