@@ -3,13 +3,12 @@ import { SelectedPlace } from '@/types/place';
 import { InsightsProvider } from '@/contexts/InsightsContext';
 import { useTravisInsights } from '@/hooks/useTravisInsights';
 import { useVerifiedTripFacts } from '@/hooks/useVerifiedTripFacts';
-import { originChip, passportLabel } from '@/lib/origins';
+import { passportLabel } from '@/lib/origins';
+import { useDeparture } from '@/hooks/useDeparture';
 import { isHereNow, localToday } from '@/lib/hereNow';
 import { useTravelContext } from '@/contexts/TravelContext';
-import { useAuth } from '@/contexts/AuthContext';
 import { HomeContext, homeCountryCode, useHomeTimeZone } from '@/lib/home';
 import { Topbar } from '@/components/travis/Topbar';
-import { ContextPicker } from '@/components/travis/ContextPicker';
 import { ResultsHeader } from '@/components/travis/results/ResultsHeader';
 import { BriefBlock } from '@/components/travis/results/BriefBlock';
 import { WatchTripBar, useTripMonitor } from '@/components/travis/results/WatchTripBar';
@@ -30,18 +29,20 @@ interface ResultsPageProps {
 }
 
 const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
-  const { passport, origin, location, setPassport, setOrigin } = useTravelContext();
-  const { userProfile } = useAuth();
+  const { passport, location } = useTravelContext();
   // "I'm here now": dates include today, or the device is at the destination.
   const here = isHereNow(dates.checkin, dates.checkout, location, placeDetails);
-  const homeCity = (userProfile?.home_city as string | null | undefined) ?? null;
-  const homeTz = useHomeTimeZone(here ? null : homeCity).tz;
+  // Comparisons (time difference, currency, plugs) and the brief's origin are
+  // against the departure city (lib/departure); "here now" compares against
+  // where the phone is, as before.
+  const departure = useDeparture(dates.checkin);
+  const departureCity = here ? null : departure?.label ?? null;
+  const homeTz = useHomeTimeZone(departureCity).tz;
   const home = React.useMemo(
-    () => ({ cc: here ? null : homeCountryCode(homeCity), tz: homeTz }),
-    [here, homeCity, homeTz],
+    () => ({ cc: here ? null : departure?.cc ?? homeCountryCode(departureCity), tz: homeTz }),
+    [here, departure?.cc, departureCity, homeTz],
   );
   const today = localToday();
-  const [contextOpen, setContextOpen] = useState(false);
   const [widgetKey, setWidgetKey] = useState(0);
 
   const destination = placeDetails?.formatted_address || placeDetails?.name || 'Unknown Destination';
@@ -51,13 +52,13 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   const countryCode = placeDetails?.country_code?.toUpperCase() || null;
 
   const passportShort = passportLabel(passport);
-  const originShort = originChip(origin, location?.source);
-  // The location picker sets the context directly: refresh the widgets when it changes.
-  const firstOrigin = useRef(true);
+  // The header's passport chip sets the context directly: re-check entry rules
+  // (remount the cards) as soon as it changes.
+  const firstPassport = useRef(true);
   useEffect(() => {
-    if (firstOrigin.current) { firstOrigin.current = false; return; }
+    if (firstPassport.current) { firstPassport.current = false; return; }
     setWidgetKey((k) => k + 1);
-  }, [origin]);
+  }, [passport]);
 
 
   // The AI brief is grounded: it only receives (and may only restate) facts
@@ -67,7 +68,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
     checkin: dates.checkin,
     checkout: dates.checkout,
     passport,
-    homeCity,
+    homeCity: departureCity,
     here,
   });
 
@@ -87,6 +88,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
     widgetData: facts ?? {},
     enabled: !!destinationName && factsReady,
     here,
+    originCity: departure?.label ?? null,
   });
 
   // "Checked X ago": when the brief on screen was written (a saved one shows
@@ -102,7 +104,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   useEffect(() => {
     let cancelled = false;
     setYellowFever(false);
-    if (countryCode && /^(us|united states)/i.test(passport || 'US'))
+    if (countryCode && passport && /^(us|united states)/i.test(passport))
       loadCdc().then((d) => !cancelled && setYellowFever(yellowFeverRequiredFromUS(d.countries[countryCode])));
     return () => {
       cancelled = true;
@@ -135,26 +137,13 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   // Verdict kicker counts the badged section icons, so it refers to dots on screen.
   const [badgeCount, setBadgeCount] = useState<number | null>(null);
 
-  // Context changes refresh the widget grid by remounting via key bump.
-  const handleSetPassport = (next: string) => {
-    setPassport(next);
-    setWidgetKey((k) => k + 1);
-  };
-  const handleSetOrigin = (next: string) => {
-    setOrigin(next);
-    setWidgetKey((k) => k + 1);
-  };
-
   return (
     <HomeContext.Provider value={home}>
     <InsightsProvider value={{ insights, loading: insightsLoading, error: insightsError }}>
       {/* One screen, no scrolling: every section's full card opens as an
           overlay from the icon row instead of living below the fold. */}
       <div className="results-screen h-[100dvh] overflow-hidden flex flex-col" style={{ background: 'var(--bg)' }}>
-        <Topbar
-          context={{ clockLocal: localClock(), passport: passportShort, home: originShort ?? '—' }}
-          onContextClick={() => setContextOpen(true)}
-        />
+        <Topbar />
 
         <main
           key={widgetKey}
@@ -176,7 +165,8 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             here={here}
             monitor={monitor}
             entryBadge={
-              factsReady && badgeCount !== null
+              // No passport: entry wasn't checked, so no "Clear to go".
+              factsReady && badgeCount !== null && !facts?.entryLocked
                 ? {
                     text: here
                       ? badgeCount ? `${badgeCount} thing${badgeCount === 1 ? '' : 's'} to know now` : 'All clear'
@@ -215,17 +205,9 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
         <PassportExpiryPrompt
           // Only once the brief is on screen, so it never covers the first look at the results.
           ready={factsReady && !insightsLoading && !!insights}
-          international={!!countryCode && toCountryCode(passport || 'US') !== countryCode}
+          international={!!countryCode && !!passport && toCountryCode(passport) !== countryCode}
         />
 
-        <ContextPicker
-          open={contextOpen}
-          onOpenChange={setContextOpen}
-          passport={passport}
-          setPassport={handleSetPassport}
-          origin={origin}
-          setOrigin={handleSetOrigin}
-        />
 
       </div>
     </InsightsProvider>
@@ -233,12 +215,5 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   );
 };
 
-function localClock(): string {
-  const now = new Date();
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone.split('/').pop() ?? '';
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-  return tz ? `${hh}:${mm} ${tz}` : `${hh}:${mm}`;
-}
 
 export default ResultsPage;

@@ -76,7 +76,7 @@ export function BriefBlock({ insights, loading, factsReady, facts, checkedAt, tr
           <p className="font-travis" style={{ fontSize: 15, lineHeight: 1.45, color: "var(--ink-3)", margin: 0 }}>
             <button
               type="button"
-              onClick={openAuthModal}
+              onClick={() => openAuthModal()}
               className="bg-transparent border-0 p-0 cursor-pointer font-travis underline underline-offset-4"
               style={{ fontSize: 15, color: "var(--ink)" }}
             >

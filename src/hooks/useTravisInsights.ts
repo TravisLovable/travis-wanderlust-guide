@@ -17,6 +17,8 @@ interface UseTravisInsightsProps {
     end: string;
   };
   widgetData: Record<string, unknown>;
+  /** Departure city for the trip ("Tampa, FL"); defaults to the profile home city. */
+  originCity?: string | null;
   enabled?: boolean;
   /** Traveler is there now: the brief covers what matters today, not getting there. */
   here?: boolean;
@@ -94,6 +96,7 @@ export function useTravisInsights({
   widgetData,
   enabled = true,
   here = false,
+  originCity: originOverride,
 }: UseTravisInsightsProps) {
   const [insights, setInsights] = useState<TravisInsights | null>(null);
   const [loading, setLoading] = useState(false);
@@ -118,7 +121,7 @@ export function useTravisInsights({
   const fullName = asString(userProfile?.full_name);
   // Unknown name → '' and the greeting is just "Evening." (never "Traveler").
   const firstName = fullName ? fullName.split(/\s+/)[0] : '';
-  const originCity = asString(userProfile?.home_city) ?? '';
+  const originCity = originOverride?.trim() || (asString(userProfile?.home_city) ?? '');
   const originCountry = asString(userProfile?.passport_country) ?? '';
   const passportExpires = asString(userProfile?.passport_expires) ?? null;
 

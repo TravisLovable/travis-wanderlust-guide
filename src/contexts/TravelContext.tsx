@@ -1,9 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { supabase } from '@/integrations/supabase/client';
 import {
   type CurrentLocation, deviceLocation, type DeviceResult, readManualLocation, saveManualLocation,
 } from '@/lib/currentLocation';
 import type { SelectedPlace } from '@/types/place';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/contexts/AuthContext';
+import type { Departure } from '@/lib/departure';
+import { toCountryCode } from '@/lib/countryCodes';
 
 // ── Normalized country reference ──
 export interface CountryRef {
@@ -21,7 +24,15 @@ export type BaselineState = 'loading' | 'resolved' | 'unavailable';
 
 interface TravelContextType {
   // Travel identity
-  passport: string;
+  /**
+   * Passport country name from the signed-in profile (onboarding). null when
+   * signed out or not set: Travis never guesses a passport, and entry rules
+   * stay locked until there is one.
+   */
+  passport: string | null;
+  /** Departure city the traveler picked on Home ("Change"); null = use the default rule (see lib/departure). */
+  pickedDeparture: Departure | null;
+  setPickedDeparture: (d: Departure | null) => void;
   /**
    * Current location label for the header chip ("Barranquilla, Colombia").
    * NOT the home city: that's users.home_city (profile), used for coming home,
@@ -30,7 +41,8 @@ interface TravelContextType {
   origin: string;
   /** Where `origin` came from: device GPS, picked by the traveler, or IP (approximate). */
   location: CurrentLocation | null;
-  setPassport: (v: string) => void;
+  /** Save a new passport country to the profile (signed in only). */
+  setPassport: (v: string) => Promise<void>;
   /** Set the current location by name (picked by the traveler). */
   setOrigin: (v: string) => void;
   /** Set the current location from a Places pick (any city worldwide). */
@@ -48,10 +60,12 @@ interface TravelContextType {
 }
 
 const TravelContext = createContext<TravelContextType>({
-  passport: 'United States',
+  passport: null,
+  pickedDeparture: null,
+  setPickedDeparture: () => {},
   origin: '',
   location: null,
-  setPassport: () => {},
+  setPassport: async () => {},
   setOrigin: () => {},
   setLocationFromPlace: () => {},
   locateDevice: async () => ({ ok: false, reason: 'unavailable' }),
@@ -80,10 +94,17 @@ const COUNTRIES = [
 
 export { COUNTRIES };
 
+
 export const TravelProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   console.log('[TravelContext] ===== TravelProvider MOUNTED =====');
 
-  const [passport, setPassportRaw] = useState('United States');
+  const { user, userProfile, updateProfile, loading: authLoading, profileLoaded, isAuthenticated } = useAuth();
+  // Passport: the signed-in profile's (onboarding), else none.
+  const profilePassport: string | null =
+    (typeof userProfile?.passport_country === 'string' && userProfile.passport_country.trim()) ||
+    userProfile?.country_data?.name || null;
+  const passport = isAuthenticated ? profilePassport : null;
+  const [pickedDeparture, setPickedDeparture] = useState<Departure | null>(null);
   // Current location: a picked city (kept across launches) wins, then the
   // device's location, then IP lookup, which is only approximate (roaming
   // data often exits through the home carrier's US gateway).
@@ -123,17 +144,27 @@ export const TravelProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       })
       .catch(() => {});
   }, []);
-  const [ready, setReady] = useState(false);
+  const ready = !authLoading && (!isAuthenticated || profileLoaded);
 
   // ── Baseline country state ──
   const [manualBaselineCountry, setManualBaselineCountry] = useState<CountryRef | null>(null);
   const [ipDetectedCountry, setIpDetectedCountry] = useState<CountryRef | null>(null);
   const [ipLookupFinished, setIpLookupFinished] = useState(false);
 
-  // Results page dropdown sets both passport display and manual baseline
-  const setPassport = useCallback((v: string) => {
-    setPassportRaw(v);
-  }, []);
+  // Changing passport saves it to the profile. A saved expiry belonged to the
+  // old passport, so it's cleared when the country changes.
+  const setPassport = useCallback(async (v: string) => {
+    if (!user) return;
+    const changed = toCountryCode(v) !== toCountryCode(profilePassport);
+    const patch = changed ? { passport_country: v, passport_expires: null } : { passport_country: v };
+    updateProfile({ ...(userProfile ?? {}), ...patch });
+    const { data, error } = await supabase.from('users').update(patch).eq('auth_id', user.id).select().single();
+    if (error || !data) {
+      updateProfile(userProfile); // put the old passport back
+      throw error ?? new Error('Passport not saved');
+    }
+    updateProfile(data);
+  }, [user, userProfile, profilePassport, updateProfile]);
 
   // ── IP geolocation via direct browser call (single source of truth) ──
   const ipFetchStarted = useRef(false);
@@ -229,29 +260,6 @@ export const TravelProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     detectCountry();
   }, []);
 
-  // ── Load passport from user profile ──
-  useEffect(() => {
-    const loadProfile = async () => {
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user) {
-          const { data } = await supabase
-            .from('users')
-            .select('country_data')
-            .eq('auth_id', user.id);
-          if (data?.[0]?.country_data) {
-            const name = data[0].country_data.name || data[0].country_data.code;
-            if (name) setPassportRaw(name);
-          }
-        }
-      } catch {
-        // Keep defaults
-      } finally {
-        setReady(true);
-      }
-    };
-    loadProfile();
-  }, []);
 
   // ── Derived baseline resolution ──
   // Precedence: manual > current location (picked or device) > IP > unavailable
@@ -281,6 +289,8 @@ export const TravelProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const value = useMemo<TravelContextType>(() => ({
     passport,
+    pickedDeparture,
+    setPickedDeparture,
     origin,
     location,
     setPassport,
@@ -293,7 +303,7 @@ export const TravelProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     resolvedBaselineCountry,
     baselineState,
     setManualBaselineCountry,
-  }), [passport, origin, location, setPassport, setOrigin, setLocationFromPlace, locateDevice, ready, manualBaselineCountry, ipDetectedCountry, resolvedBaselineCountry, baselineState]);
+  }), [passport, pickedDeparture, origin, location, setPassport, setOrigin, setLocationFromPlace, locateDevice, ready, manualBaselineCountry, ipDetectedCountry, resolvedBaselineCountry, baselineState]);
 
   return (
     <TravelContext.Provider value={value}>

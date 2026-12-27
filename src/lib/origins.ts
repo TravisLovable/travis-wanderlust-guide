@@ -46,9 +46,11 @@ export function originChip(origin: string | null | undefined, source?: string | 
   return l && source === "ip" ? `≈ ${l}` : l;
 }
 
-/** Passport country → ISO code ("United Kingdom" → "GB"), never a sliced name. */
-export function passportLabel(passport: string | null | undefined): string {
-  return toCountryCode(passport || "United States") ?? (passport || "US");
+/** Passport country → short label ("United States" → "US", "United Kingdom" → "UK"); null when unknown. */
+export function passportLabel(passport: string | null | undefined): string | null {
+  if (!passport) return null;
+  const c = toCountryCode(passport);
+  return c === "GB" ? "UK" : c ?? passport;
 }
 
 /**

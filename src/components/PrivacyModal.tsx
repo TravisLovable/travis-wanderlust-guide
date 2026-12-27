@@ -95,7 +95,7 @@ const PrivacyModal: React.FC<PrivacyModalProps> = ({ isOpen, onClose }) => {
             <p className="text-muted-foreground">
               We keep your data for as long as your account is active. You can permanently delete
               your account and all associated data at any time from the account menu (your initials,
-              top right) → <span className="text-foreground">Delete account</span>. Deletion is
+              top right) → Profile &amp; settings → <span className="text-foreground">Delete account</span>. Deletion is
               immediate and irreversible.
             </p>
           </div>

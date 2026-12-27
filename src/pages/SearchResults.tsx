@@ -4,7 +4,8 @@ import ResultsPage from '@/components/ResultsPage';
 import { Resolve } from '@/components/travis/Resolve';
 import { SelectedPlace } from '@/hooks/useGooglePlaces';
 import { useTravelContext } from '@/contexts/TravelContext';
-import { originChip, originLatLng, passportLabel } from '@/lib/origins';
+import { originLabel, passportLabel } from '@/lib/origins';
+import { useDeparture } from '@/hooks/useDeparture';
 
 const SearchResults = () => {
     const navigate = useNavigate();
@@ -13,6 +14,8 @@ const SearchResults = () => {
     const [showLoading, setShowLoading] = useState(false);
     const [placeDetails, setPlaceDetails] = useState<SelectedPlace | null>(null);
     const [dates, setDates] = useState({ checkin: '', checkout: '' });
+    // Flight context (origin code + globe arc) starts at the departure city.
+    const departure = useDeparture(dates.checkin || null);
 
     // Parse URL parameters on component mount
     useEffect(() => {
@@ -93,13 +96,11 @@ const SearchResults = () => {
                 destination={placeDetails.name}
                 destLatLng={[placeDetails.latitude, placeDetails.longitude]}
                 destCode={destCode}
-                originCode={originChip(travel.origin, travel.location?.source) ?? undefined}
-                originLatLng={travel.location?.lat != null && travel.location?.lng != null
-                  ? [travel.location.lat, travel.location.lng]
-                  : originLatLng(travel.origin, travel.ipDetectedCountry)}
+                originCode={originLabel(departure?.label) ?? undefined}
+                originLatLng={departure?.lat != null && departure?.lng != null ? [departure.lat, departure.lng] : null}
                 checkin={dates.checkin}
                 checkout={dates.checkout}
-                passport={passportShort}
+                passport={passportShort ?? undefined}
                 onDone={handleLoadingComplete}
             />
         );

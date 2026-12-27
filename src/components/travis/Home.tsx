@@ -1,14 +1,11 @@
 import * as React from "react";
 import type { SelectedPlace } from "@/hooks/useGooglePlaces";
-import { useTravelContext } from "@/contexts/TravelContext";
-import { originChip, passportLabel } from "@/lib/origins";
+import { useDeparture } from "@/hooks/useDeparture";
 
 import { Topbar } from "./Topbar";
 import { MobileHeader } from "./MobileHeader";
 import { SearchFlow, primeKeyboard } from "./SearchFlow";
 import { MonitoringList } from "./MonitoringList";
-import { PinIcon } from "./IconSet";
-import { ContextPicker } from "./ContextPicker";
 import { cn } from "@/lib/utils";
 
 export type HomeProps = {
@@ -21,7 +18,7 @@ export function Home({ onSearch }: HomeProps) {
   // straight to results. `flowPlace` starts it on the date step (Monitoring).
   const [flowOpen, setFlowOpen] = React.useState(false);
   const [flowPlace, setFlowPlace] = React.useState<SelectedPlace | null>(null);
-  const [contextOpen, setContextOpen] = React.useState(false);
+  const [flowField, setFlowField] = React.useState<"from" | "to">("to");
 
   // Always open at the top (headline + destination box in view). The one
   // exception is the LIVE chip's link to the monitored list (/#monitoring).
@@ -31,17 +28,14 @@ export function Home({ onSearch }: HomeProps) {
     if (window.location.hash !== "#monitoring" && mainRef.current) mainRef.current.scrollTop = 0;
   }, []);
 
-  // Passport + home come from the shared TravelContext (profile passport,
-  // detected or picked home city) so Home, loading and results always agree.
-  const { passport, setPassport, origin, setOrigin, location } = useTravelContext();
-  const originShort = originChip(origin, location?.source) ?? "—";
-  const passportShort = passportLabel(passport);
+  // Departure before dates are picked: a picked city, else the current city
+  // when far from home, else the home city. Results re-check with the trip date.
+  const departure = useDeparture();
 
-  const systemContext = { clockLocal: localClock(), passport: passportShort, home: originShort };
-
-  const openSearch = (startAt: SelectedPlace | null = null) => {
+  const openSearch = (startAt: SelectedPlace | null = null, field: "from" | "to" = "to") => {
     // Destination step: open the iOS keyboard inside this tap (see primeKeyboard).
     if (!startAt) primeKeyboard();
+    setFlowField(field);
     setFlowPlace(startAt);
     setFlowOpen(true);
   };
@@ -57,14 +51,10 @@ export function Home({ onSearch }: HomeProps) {
     >
       {/* Fixed header — never scrolls. Safe-area top inset lives inside the header. */}
       <div className="shrink-0">
-        <Topbar context={systemContext} onContextClick={() => setContextOpen(true)} />
+        <Topbar />
 
         {/* Mobile header — desktop uses the sticky Topbar above (hidden under md). */}
-        <MobileHeader
-          passport={passport}
-          origin={originShort}
-          onContextClick={() => setContextOpen(true)}
-        />
+        <MobileHeader />
       </div>
 
       {/* Scrollable content region beneath the fixed header. min-h-0 lets the
@@ -95,7 +85,7 @@ export function Home({ onSearch }: HomeProps) {
             awaits.
           </h1>
 
-          {/* Search bar: opens the full-screen search view. */}
+          {/* Search card: FROM (departure city) over DESTINATION, one hairline between. */}
           <div
             className="border border-travis-hair overflow-visible relative"
             style={{
@@ -105,8 +95,14 @@ export function Home({ onSearch }: HomeProps) {
             }}
           >
             <FieldButton
+              label="From"
+              value={departure?.label ?? "Your city"}
+              muted={!departure}
+              onClick={() => openSearch(null, "from")}
+            />
+            <div aria-hidden style={{ height: 1, background: "var(--hair)", margin: "0 16px" }} />
+            <FieldButton
               label="Destination"
-              icon={<PinIcon style={{ color: "var(--ink-3)" }} />}
               value="City or country"
               muted
               onClick={() => openSearch()}
@@ -152,27 +148,21 @@ export function Home({ onSearch }: HomeProps) {
         open={flowOpen}
         onClose={() => setFlowOpen(false)}
         initialPlace={flowPlace}
+        initialField={flowField}
         onSearch={(p, dates) => {
           setFlowOpen(false);
           onSearch(p, dates);
         }}
       />
 
-      <ContextPicker
-        open={contextOpen}
-        onOpenChange={setContextOpen}
-        passport={passport}
-        setPassport={setPassport}
-        origin={origin}
-        setOrigin={setOrigin}
-      />
+
     </div>
   );
 }
 
 type FieldButtonProps = {
   label: string;
-  icon: React.ReactNode;
+  icon?: React.ReactNode;
   value: string;
   muted?: boolean;
   divider?: boolean;
@@ -196,7 +186,8 @@ function FieldButton({
         "hover:bg-white/[0.02] rounded-lg",
         divider && "md:border-r md:border-travis-hair",
       )}
-      style={{ padding: "14px 22px" }}
+      // Both card rows share this: same height, type and focus.
+      style={{ padding: "12px 22px" }}
     >
       <div
         className="font-travis-mono uppercase flex items-center gap-2"
@@ -213,7 +204,7 @@ function FieldButton({
       <div
         className="font-travis truncate"
         style={{
-          fontSize: 14.5,
+          fontSize: 14,
           fontWeight: 500,
           lineHeight: 1.15,
           color: muted ? "var(--ink-3)" : "rgba(255,255,255,0.98)",
@@ -224,12 +215,4 @@ function FieldButton({
       </div>
     </button>
   );
-}
-
-function localClock(): string {
-  const now = new Date();
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone.split("/").pop() ?? "";
-  const hh = String(now.getHours()).padStart(2, "0");
-  const mm = String(now.getMinutes()).padStart(2, "0");
-  return tz ? `${hh}:${mm} ${tz}` : `${hh}:${mm}`;
 }
