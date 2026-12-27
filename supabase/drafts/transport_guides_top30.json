@@ -35,6 +35,16 @@
    ],
    "needs_check": [
     "Fare: sources disagree (one transfer firm quotes COP 126,000, likely a private-car rate). Confirm a current official-taxi range."
+   ],
+   "options": [
+    {
+     "mode": "taxi",
+     "label": "Official taxi from the taxi line",
+     "minutes_min": 25,
+     "minutes_max": 40,
+     "cost": "No set fare: agree the price before you get in",
+     "note": null
+    }
    ]
   },
   {
@@ -73,7 +83,49 @@
      "url": "https://blog.wego.com/tokyo-airport-transfer/"
     }
    ],
-   "needs_check": []
+   "needs_check": [],
+   "options": [
+    {
+     "mode": "train",
+     "label": "Keikyu line from Haneda",
+     "minutes_min": 15,
+     "minutes_max": 30,
+     "cost": "About ¥330",
+     "note": "To Shinagawa"
+    },
+    {
+     "mode": "train",
+     "label": "Tokyo Monorail from Haneda",
+     "minutes_min": 13,
+     "minutes_max": 25,
+     "cost": "About ¥520",
+     "note": "To Hamamatsucho"
+    },
+    {
+     "mode": "train",
+     "label": "Narita Express from Narita",
+     "minutes_min": 53,
+     "minutes_max": 75,
+     "cost": "About ¥3,070–3,140",
+     "note": "To Tokyo Station"
+    },
+    {
+     "mode": "train",
+     "label": "Keisei Skyliner from Narita",
+     "minutes_min": 41,
+     "minutes_max": 45,
+     "cost": "About ¥2,470–2,580",
+     "note": "To Ueno"
+    },
+    {
+     "mode": "taxi",
+     "label": "Fixed-fare taxi from Narita",
+     "minutes_min": 60,
+     "minutes_max": 80,
+     "cost": "About ¥22,000–26,000",
+     "note": "Flat fare by zone"
+    }
+   ]
   },
   {
    "country_code": "CO",
@@ -111,6 +163,24 @@
    ],
    "needs_check": [
     "Taxi fare range from travel guides; confirm."
+   ],
+   "options": [
+    {
+     "mode": "taxi",
+     "label": "Official metered taxi",
+     "minutes_min": 30,
+     "minutes_max": 50,
+     "cost": "About COP 30,000–55,000",
+     "note": "Assigned by staff between doors 8 and 10"
+    },
+    {
+     "mode": "bus",
+     "label": "TransMilenio K86/M86 bus",
+     "minutes_min": null,
+     "minutes_max": null,
+     "cost": "About COP 3,550",
+     "note": "Needs a TuLlave card (COP 8,000)"
+    }
    ]
   },
   {
@@ -150,6 +220,24 @@
    ],
    "needs_check": [
     "Fares vary by source (COP 65,000–110,000); confirm current official rate."
+   ],
+   "options": [
+    {
+     "mode": "taxi",
+     "label": "Official airport taxi",
+     "minutes_min": 40,
+     "minutes_max": 60,
+     "cost": "About COP 65,000–110,000",
+     "note": "Tunnel toll included"
+    },
+    {
+     "mode": "bus",
+     "label": "Airport bus to San Diego",
+     "minutes_min": 45,
+     "minutes_max": 60,
+     "cost": "About COP 16,000–20,000",
+     "note": null
+    }
    ]
   },
   {
@@ -186,6 +274,16 @@
    ],
    "needs_check": [
     "Zone fare changes yearly; confirm 2027 rate."
+   ],
+   "options": [
+    {
+     "mode": "taxi",
+     "label": "Official taxi, fixed zone fare",
+     "minutes_min": 10,
+     "minutes_max": 20,
+     "cost": "About COP 16,000–25,000 to the Old City",
+     "note": "The kiosk outside customs prints your fare"
+    }
    ]
   },
   {
@@ -224,6 +322,24 @@
    ],
    "needs_check": [
     "Uber pickup status changes often; re-check before approval."
+   ],
+   "options": [
+    {
+     "mode": "bus",
+     "label": "ADO bus to downtown Cancún",
+     "minutes_min": 45,
+     "minutes_max": 45,
+     "cost": "About MXN 110–145",
+     "note": "No stop in the Hotel Zone"
+    },
+    {
+     "mode": "taxi",
+     "label": "Official airport taxi to the Hotel Zone",
+     "minutes_min": null,
+     "minutes_max": null,
+     "cost": "About US$40–65",
+     "note": null
+    }
    ]
   },
   {
@@ -263,6 +379,24 @@
    ],
    "needs_check": [
     "Confirm 2027 taxi zone fares."
+   ],
+   "options": [
+    {
+     "mode": "taxi",
+     "label": "Authorized airport taxi (prepaid)",
+     "minutes_min": 25,
+     "minutes_max": 45,
+     "cost": "About MXN 230–355",
+     "note": "Buy the ticket at the booth inside"
+    },
+    {
+     "mode": "bus",
+     "label": "Metrobús Line 4",
+     "minutes_min": 45,
+     "minutes_max": 45,
+     "cost": "About MXN 30",
+     "note": "Special airport fare"
+    }
    ]
   },
   {
@@ -302,6 +436,24 @@
    ],
    "needs_check": [
     "New terminal (2025) changed pickup points; confirm current rules."
+   ],
+   "options": [
+    {
+     "mode": "bus",
+     "label": "Airport Express Lima to Miraflores",
+     "minutes_min": 45,
+     "minutes_max": 90,
+     "cost": "About PEN 15–20",
+     "note": null
+    },
+    {
+     "mode": "taxi",
+     "label": "Official airport taxi",
+     "minutes_min": 45,
+     "minutes_max": 90,
+     "cost": "About PEN 60–70",
+     "note": "Book at the counters inside arrivals"
+    }
    ]
   },
   {
@@ -339,6 +491,16 @@
    ],
    "needs_check": [
     "Uber-orange-taxi pilot status unclear; confirm."
+   ],
+   "options": [
+    {
+     "mode": "taxi",
+     "label": "Official orange airport taxi",
+     "minutes_min": 30,
+     "minutes_max": 45,
+     "cost": "About US$25–35",
+     "note": "Metered at the regulated airport rate"
+    }
    ]
   },
   {
@@ -376,6 +538,24 @@
    ],
    "needs_check": [
     "Peso prices change fast; refresh monthly."
+   ],
+   "options": [
+    {
+     "mode": "bus",
+     "label": "Tienda León bus to the center",
+     "minutes_min": 60,
+     "minutes_max": 60,
+     "cost": "About ARS 16,500",
+     "note": null
+    },
+    {
+     "mode": "taxi",
+     "label": "Taxi Ezeiza (prepaid, fixed fare)",
+     "minutes_min": 45,
+     "minutes_max": 75,
+     "cost": "About ARS 25,000–35,000",
+     "note": null
+    }
    ]
   },
   {
@@ -411,7 +591,25 @@
      "url": "https://airconnect.live/en/airports/rio-de-janeiro-airport-taxi-vs-uber"
     }
    ],
-   "needs_check": []
+   "needs_check": [],
+   "options": [
+    {
+     "mode": "taxi",
+     "label": "Official radio taxi",
+     "minutes_min": 30,
+     "minutes_max": 60,
+     "cost": "About BRL 90–150",
+     "note": "Book at the counter"
+    },
+    {
+     "mode": "bus",
+     "label": "BRT and metro",
+     "minutes_min": 60,
+     "minutes_max": 120,
+     "cost": "About BRL 5–12",
+     "note": "Transfers; hard with luggage"
+    }
+   ]
   },
   {
    "country_code": "CA",
@@ -442,7 +640,17 @@
      "url": "https://www.torontopearson.com/en/transportation-and-parking/ride-sharing"
     }
    ],
-   "needs_check": []
+   "needs_check": [],
+   "options": [
+    {
+     "mode": "train",
+     "label": "UP Express to Union Station",
+     "minutes_min": 25,
+     "minutes_max": 28,
+     "cost": "C$12.35 (C$9.25 with PRESTO)",
+     "note": "Every 15 minutes, about 5 am to 1 am"
+    }
+   ]
   },
   {
    "country_code": "GB",
@@ -477,6 +685,40 @@
    ],
    "needs_check": [
     "From knowledge; verify fares."
+   ],
+   "options": [
+    {
+     "mode": "train",
+     "label": "Elizabeth line to central London",
+     "minutes_min": 30,
+     "minutes_max": 40,
+     "cost": "About £13",
+     "note": null
+    },
+    {
+     "mode": "train",
+     "label": "Heathrow Express to Paddington",
+     "minutes_min": 15,
+     "minutes_max": 15,
+     "cost": "About £25",
+     "note": null
+    },
+    {
+     "mode": "metro",
+     "label": "Piccadilly line (Tube)",
+     "minutes_min": 50,
+     "minutes_max": 60,
+     "cost": "About £6",
+     "note": null
+    },
+    {
+     "mode": "taxi",
+     "label": "Black cab",
+     "minutes_min": 45,
+     "minutes_max": 60,
+     "cost": "About £60–100",
+     "note": "Metered"
+    }
    ]
   },
   {
