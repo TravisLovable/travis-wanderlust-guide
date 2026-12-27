@@ -12,7 +12,8 @@ import { ContextPicker } from "./ContextPicker";
 import { cn } from "@/lib/utils";
 
 export type HomeProps = {
-  onSearch: (place: SelectedPlace, dates: { checkin: string; checkout: string }) => void;
+  /** skipTransition: open the results directly, without the loading animation. */
+  onSearch: (place: SelectedPlace, dates: { checkin: string; checkout: string }, skipTransition?: boolean) => void;
 };
 
 export function Home({ onSearch }: HomeProps) {
@@ -129,7 +130,8 @@ export function Home({ onSearch }: HomeProps) {
         <div className="max-w-[1180px] mx-auto w-full">
           <MonitoringList
             onPick={(trip) => {
-              // Straight to the normal results page for this trip's destination and dates.
+              // Straight to the results page for this trip (no loading animation:
+              // the saved brief shows at once and refreshes behind it).
               const place: SelectedPlace = {
                 name: trip.destination_name,
                 formatted_address: trip.formatted_address ?? trip.destination_name,
@@ -138,7 +140,7 @@ export function Home({ onSearch }: HomeProps) {
                 longitude: Number(trip.longitude),
                 place_id: trip.place_id ?? trip.id,
               };
-              onSearch(place, { checkin: trip.start_date, checkout: trip.end_date });
+              onSearch(place, { checkin: trip.start_date, checkout: trip.end_date }, true);
             }}
           />
         </div>

@@ -58,6 +58,36 @@ function normalize(raw: unknown): TravisInsights {
   };
 }
 
+// Last brief per trip, kept on this device so reopening a trip shows it at
+// once ("Checked 2 hr ago") while a fresh one loads behind it.
+const BRIEFS_KEY = 'travis.briefs.v1';
+const BRIEFS_MAX = 20;
+type SavedBrief = { insights: TravisInsights; at: number };
+
+function readBriefs(): Record<string, SavedBrief> {
+  try {
+    return JSON.parse(localStorage.getItem(BRIEFS_KEY) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function readBrief(key: string): SavedBrief | null {
+  const b = readBriefs()[key];
+  return b && b.insights && typeof b.at === 'number' ? b : null;
+}
+
+function saveBrief(key: string, insights: TravisInsights, at: number) {
+  try {
+    const all = readBriefs();
+    all[key] = { insights, at };
+    const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, BRIEFS_MAX);
+    localStorage.setItem(BRIEFS_KEY, JSON.stringify(Object.fromEntries(keep)));
+  } catch {
+    // Storage full or blocked: just no instant brief next time.
+  }
+}
+
 export function useTravisInsights({
   destination,
   dates,
@@ -68,9 +98,22 @@ export function useTravisInsights({
   const [insights, setInsights] = useState<TravisInsights | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  /** When the brief on screen was written (saved copy or fresh). */
+  const [checkedAt, setCheckedAt] = useState<number | null>(null);
 
   // Personalize from the captured onboarding profile (public.users row).
-  const { userProfile } = useAuth();
+  const { user, userProfile } = useAuth();
+  const briefKey = user && destination.city
+    ? [user.id, destination.city, destination.country, dates.start, dates.end, here ? 'here' : ''].join('|')
+    : null;
+
+  // The saved brief for this trip shows right away, before the profile and
+  // facts are ready; the fetch below replaces it.
+  useEffect(() => {
+    const saved = briefKey ? readBrief(briefKey) : null;
+    setInsights(saved ? saved.insights : null);
+    setCheckedAt(saved ? saved.at : null);
+  }, [briefKey]);
   const profileReady = !!userProfile;
   const fullName = asString(userProfile?.full_name);
   // Unknown name → '' and the greeting is just "Evening." (never "Traveler").
@@ -121,11 +164,16 @@ export function useTravisInsights({
         if ((raw as { error?: unknown })?.error) {
           throw new Error(String((raw as { error: unknown }).error));
         }
-        setInsights(normalize(raw));
+        const fresh = normalize(raw);
+        const at = Date.now();
+        setInsights(fresh);
+        setCheckedAt(at);
+        if (briefKey) saveBrief(briefKey, fresh, at);
       } catch (err) {
         if (!cancelled) {
           setError(err as Error);
-          setInsights(null);
+          // Keep a saved brief on screen if there is one.
+          if (!(briefKey && readBrief(briefKey))) setInsights(null);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -155,5 +203,5 @@ export function useTravisInsights({
     here,
   ]);
 
-  return { insights, loading, error };
+  return { insights, loading, error, checkedAt };
 }
