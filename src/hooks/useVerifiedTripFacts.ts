@@ -7,8 +7,8 @@ import type { Parts } from '@/lib/tripFetch';
 /** One plain-language item from the on-the-ground Edge Function. */
 export type GroundItem = {
   kind: 'civic_rule' | 'safety';
-  /** Card it belongs to: Ground (civic), Events (festival seasons) or Weather (weather seasons). */
-  section?: 'ground' | 'events' | 'weather';
+  /** Card it belongs to: Ground (civic), Events (festival seasons), Weather (weather seasons, weather and disaster alerts) or Health (health alerts). */
+  section?: 'ground' | 'events' | 'weather' | 'health';
   headline: string;
   /** One short clause for the brief, e.g. "no alcohol sales election weekend (May 30–Jun 1)". */
   short: string;
@@ -22,6 +22,8 @@ export type GroundItem = {
   end_date: string | null;
   /** Affects the trip dates: show a dot on the icon. */
   dot: boolean;
+  /** A dated alert (US embassy): shown with its date and a link to it. */
+  ages_out?: boolean;
 };
 
 /** checked_at: when the sources were read (ISO). */
