@@ -12,6 +12,8 @@ type SubcardFrameProps = {
   footnote?: React.ReactNode;
   /** Drop background — useful when the surrounding section already provides one. */
   flat?: boolean;
+  /** No border, background or side padding: for overlays that are already one container. */
+  bare?: boolean;
   className?: string;
 };
 
@@ -33,22 +35,23 @@ export function SubcardFrame({
   children,
   footnote,
   flat = false,
+  bare = false,
   className,
 }: SubcardFrameProps) {
   return (
     <div
       className={cn("overflow-hidden flex flex-col", className)}
       style={{
-        border: "1px solid var(--hair)",
+        border: bare ? "none" : "1px solid var(--hair)",
         borderRadius: 6,
-        background: flat ? "transparent" : "var(--bg-inset)",
+        background: flat || bare ? "transparent" : "var(--bg-inset)",
       }}
     >
       <div
         className="flex items-center justify-between"
         style={{
-          padding: "14px 20px",
-          borderBottom: "1px solid var(--hair)",
+          padding: bare ? "0 0 8px" : "14px 20px",
+          borderBottom: bare ? "none" : "1px solid var(--hair)",
         }}
       >
         <span
@@ -74,8 +77,8 @@ export function SubcardFrame({
           style={{
             fontSize: 11.5,
             color: "var(--ink-3)",
-            padding: "10px 20px 12px",
-            borderTop: "1px solid var(--hair)",
+            padding: bare ? "16px 0 0" : "10px 20px 12px",
+            borderTop: bare ? "none" : "1px solid var(--hair)",
           }}
         >
           {footnote}
