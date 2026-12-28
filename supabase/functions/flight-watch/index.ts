@@ -10,6 +10,7 @@
 import { adbRequest, flightStatus, type AdbFlight } from "../_shared/aerodatabox.ts";
 import { diffFlight, type FlightEvent, nextCheck, pickLeg, refreshColumns, type StoredFlight } from "../_shared/flightWatch.ts";
 import { adminClient } from "../_shared/sendblue.ts";
+import { usersWithAccess } from "../_shared/billing.ts";
 import { locateLegs, planLeg, type StopLeg } from "../_shared/comingHome.ts";
 import { connectionBroken, requiredMin } from "../_shared/planB.ts";
 import type { ToolContext } from "../_shared/tripTools.ts";
@@ -149,7 +150,8 @@ async function onWebhook(db: Db, body: { flights?: AdbFlight[] }) {
     // Only flights on trips that are being monitored (paused/removed trips get no checks or alerts).
     const { data } = await db.from("trip_flights").select(`${COLS}, trips!inner(status)`).eq("trips.status", "watching")
       .eq("flight_number", number).eq("dep_date", date).eq("watch_done", false);
-    for (const f of (data ?? []) as Row[]) {
+    const access = await usersWithAccess(db, ((data ?? []) as Row[]).map((f) => f.user_id));
+    for (const f of ((data ?? []) as Row[]).filter((f) => access.has(f.user_id))) {
       if (it.departure?.airport?.iata && it.departure.airport.iata !== f.dep_iata) continue;
       changed += await apply(db, f, it, "webhook");
     }
@@ -164,7 +166,9 @@ async function poll(db: Db) {
   const { data } = await db.from("trip_flights").select(`${COLS}, trips!inner(status)`).eq("trips.status", "watching")
     .eq("watch_done", false).lte("next_check_at", new Date().toISOString()).order("next_check_at").limit(MAX_PER_RUN);
   const out = { checked: 0, events: 0, errors: 0 };
-  for (const f of (data ?? []) as Row[]) {
+  // No access (subscription or comp): no checks, no API calls.
+  const access = await usersWithAccess(db, ((data ?? []) as Row[]).map((f) => f.user_id));
+  for (const f of ((data ?? []) as Row[]).filter((f) => access.has(f.user_id))) {
     let legs: AdbFlight[];
     try {
       legs = await flightStatus(f.flight_number, f.dep_date);

@@ -14,6 +14,7 @@
 
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 import { handleFlightIntake } from "./flights.ts";
+import { subscribeLine, SUBSCRIPTION_REQUIRED } from "../_shared/billing.ts";
 import { buildWatchStart, FLIGHT_ASK } from "./watchStart.ts";
 import { adminClient, isSuppressed, logOutbound, sendblueSend, sendblueSetOptOut, toE164 } from "../_shared/sendblue.ts";
 import { parseTypedFlights } from "../_shared/flightIntake.ts";
@@ -190,7 +191,7 @@ async function handle(
       // Monitoring and texting are one opt-in: STOP ends monitoring on every
       // trip, so they all go back to "Monitor this trip" in the app.
       await db.from("trips").update({ status: "removed", updated_at: now })
-        .eq("user_id", user.id).in("status", ["watching", "paused"]);
+        .eq("user_id", user.id).in("status", ["watching", "pending", "paused"]);
     }
     if (already) return;
     let result = await sendblueSend(phone, STOP_TEXT, line);
@@ -384,6 +385,7 @@ async function watchTripTool(
     source: "sms",
     ctx,
   });
+  if ("error" in r && r.error === SUBSCRIPTION_REQUIRED) return { ok: false, subscription_required: true };
   if ("error" in r) return { ok: false, unavailable: `couldn't save the trip: ${r.error}` };
   if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(r.snapshot);
   else await r.snapshot;
@@ -531,6 +533,8 @@ async function generateReply(db: any, user: UserRow, phone: string, photoNote: s
       return { type: "tool_result" as const, tool_use_id: c.id, content: JSON.stringify(out) };
     }));
     messages.push({ role: "user", content: results });
+    // No access: the reply is the fixed subscribe text (with the App Store link), not the model's wording.
+    if (results.some((r) => r.content.includes('"subscription_required":true'))) return { text: subscribeLine(), tools: log };
 
     if (Date.now() - started > 90_000) break; // keep well inside the background-task limit
   }

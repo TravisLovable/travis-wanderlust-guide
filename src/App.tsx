@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { TravelProvider } from "@/contexts/TravelContext";
+import { SubscribeGateProvider } from "@/components/travis/SubscribeGate";
 import { TripPrefetcher } from "@/components/travis/TripPrefetcher";
 import Index from "./pages/Index";
 import SearchResults from "./pages/SearchResults";
@@ -24,6 +25,7 @@ const App = () => (
       <BrowserRouter>
         <AuthProvider>
         <TravelProvider>
+        <SubscribeGateProvider>
           <TripPrefetcher />
           <Routes>
             <Route path="/onboarding" element={<Onboarding />} />
@@ -54,6 +56,7 @@ const App = () => (
             />
             <Route path="*" element={<NotFound />} />
           </Routes>
+        </SubscribeGateProvider>
         </TravelProvider>
         </AuthProvider>
       </BrowserRouter>

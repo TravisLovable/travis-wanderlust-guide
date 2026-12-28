@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
+import { startPurchases, stopPurchases } from "@/lib/billing";
 import AuthModal from '@/components/AuthModal';
 
 const isDevBypassEnabled =
@@ -92,6 +93,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } else {
           setUserProfile(null);
           setProfileLoaded(true);
+          stopPurchases();
         }
       }
     );
@@ -108,11 +110,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     setUserProfile(profile);
     setProfileLoaded(true);
+    // Purchases belong to this account (RevenueCat app user id = users.id). iPhone only.
+    if (profile?.id) startPurchases(profile.id);
     // Onboarding is now driven by the /onboarding route + RequireOnboarding
     // guard (which read `needsOnboarding`), not a modal opened from here.
   };
 
   const signOut = async () => {
+    await stopPurchases();
     await supabase.auth.signOut();
     setSession(null);
     setUser(null);

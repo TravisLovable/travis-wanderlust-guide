@@ -3,7 +3,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import type { SelectedPlace } from "@/types/place";
 import { useTexting } from "@/hooks/useTexting";
-import { updateTrip } from "@/hooks/useMonitoredTrips";
+import { setTripStatus } from "@/hooks/useMonitoredTrips";
+import { useSubscribeGate } from "@/components/travis/SubscribeGate";
 import { MonitorToggle } from "@/components/travis/MonitorToggle";
 
 type Props = {
@@ -56,14 +57,15 @@ export function lookupWatched(lat: number, lng: number, checkin: string, checkou
   e.p = (supabase as any)
     .from("trips")
     .select("id, latitude, longitude, status")
-    .in("status", ["watching", "paused"])
+    .in("status", ["watching", "pending", "paused"])
     // A trip is destination + dates: the same place on other dates is a
     // different trip (shows "Monitor this trip"; the other one is untouched).
     .eq("start_date", checkin)
     .eq("end_date", checkout)
     .then(({ data }: { data: { id: string; latitude: number; longitude: number; status: TripStatus }[] | null }) => {
       const t = (data ?? []).find((x) => km(x.latitude, x.longitude, lat, lng) < 25);
-      e.value = t ? { tripId: t.id, status: t.status } : null;
+      // Pending (opt-in text not arrived yet) is "on" here; the button stays until texts are connected.
+      e.value = t ? { tripId: t.id, status: (t.status as string) === "paused" ? "paused" : "watching" } : null;
       return e.value;
     }, () => null);
   watchedCache.set(k, e);
@@ -98,6 +100,7 @@ export type TripMonitor = ReturnType<typeof useTripMonitor>;
 export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "here">) {
   const { isAuthenticated, openAuthModal } = useAuth();
   const { connected, link, openMessages } = useTexting();
+  const gate = useSubscribeGate();
   const lat = placeDetails?.latitude;
   const lng = placeDetails?.longitude;
   // Known already (looked up during the transition): start in that state.
@@ -146,11 +149,18 @@ export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "
       },
     });
 
+  const gateTrip = { city, start: dates.checkin, end: dates.checkout };
+
+  // Monitor this trip: signed in → access (paywall if not) → save → first time, the opt-in text.
   const watch = async () => {
     if (!isAuthenticated) {
       openAuthModal();
       return;
     }
+    await gate.ask(gateTrip, () => void startWatching());
+  };
+
+  const startWatching = async () => {
     // First time: open the opt-in text in this same tap (a link opened after a
     // network wait can be blocked).
     const prepared = !connected ? link : null;
@@ -160,6 +170,12 @@ export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "
     // button back with the error.
     setState({ kind: "trip", tripId: null, status: "watching" });
     const { data, error } = await save(prepared?.code);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    if (error && (error as any)?.context?.status === 402) {
+      setState({ kind: "idle" });
+      gate.block(gateTrip, () => void startWatching());
+      return;
+    }
     if (error || !data?.trip) {
       setState({ kind: "error", message: "Couldn't save this trip. Try again." });
       return;
@@ -178,9 +194,16 @@ export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "
     const tripId = state.tripId;
     const prev = state.status;
     const next: TripStatus = on ? "watching" : "paused";
+    // Turning it back on needs access (the server checks too).
+    if (on && !gate.access.access && !(await gate.access.refresh())) {
+      gate.block(gateTrip, () => void toggle(true));
+      return;
+    }
     setState({ ...state, status: next });
-    if (!(await updateTrip(tripId, next))) {
+    const r = await setTripStatus(tripId, next);
+    if (r !== "ok") {
       setState({ ...state, status: prev });
+      if (r === "subscription") gate.block(gateTrip, () => void toggle(true));
       return;
     }
     rememberWatched(lat, lng, dates.checkin, dates.checkout, { tripId, status: next });

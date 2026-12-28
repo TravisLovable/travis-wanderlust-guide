@@ -4,6 +4,7 @@
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.54.0";
 import { parsePhoneNumberFromString } from "npm:libphonenumber-js@1.13.18";
 import { type Place, type ToolContext, tripSnapshot } from "./tripTools.ts";
+import { hasAccessFresh, subscribeLine, SUBSCRIPTION_REQUIRED } from "./billing.ts";
 
 export type TripRow = {
   id: string;
@@ -80,22 +81,32 @@ export async function saveTrip(
     beforeSnapshot?: () => Promise<unknown>;
     /** Texted flights: only the flight home (open_start) or only the outbound (open_end) is known. */
     open?: "start" | "end" | null;
+    /** "pending": saved from the app before the opt-in text arrived; nothing runs until it does. */
+    status?: "watching" | "pending";
   },
 ): Promise<{ trip: TripRow; existing: boolean; snapshot: Promise<void> } | { error: string }> {
+  // The one place saving is enforced (watch-trip, a texted destination, texted flights).
+  if (!(await hasAccessFresh(db, a.userId).catch((e) => (console.error("[trips] access check", String(e)), false)))) {
+    return { error: SUBSCRIPTION_REQUIRED };
+  }
+  const status = a.status ?? "watching";
   if (!isDate(a.start) || !isDate(a.end) || a.end < a.start) return { error: "invalid dates" };
   if (a.end < earliestToday()) return { error: "trip is in the past" };
   if (a.place.is_country) return { error: "needs a city, not a whole country" };
 
   const { data: same } = await db.from("trips").select(TRIP_COLS)
-    .eq("user_id", a.userId).in("status", ["watching", "paused"])
+    .eq("user_id", a.userId).in("status", ["watching", "pending", "paused"])
     .eq("start_date", a.start).eq("end_date", a.end);
   const dup = ((same ?? []) as TripRow[]).find((t) =>
     km(t.latitude, t.longitude, a.place.lat, a.place.lng) < 25
   );
   if (dup) {
-    if (dup.status === "paused") {
-      await db.from("trips").update({ status: "watching", updated_at: new Date().toISOString() }).eq("id", dup.id);
-      dup.status = "watching";
+    // Saving again turns it on: paused → watching; pending → watching once the phone is linked.
+    const next = dup.status === "paused" || (dup.status === "pending" && status === "watching") ? status : null;
+    if (next && next !== dup.status) {
+      const { error } = await db.from("trips").update({ status: next, updated_at: new Date().toISOString() }).eq("id", dup.id);
+      if (error) return { error: /subscription required/i.test(error.message) ? SUBSCRIPTION_REQUIRED : error.message };
+      dup.status = next as TripRow["status"];
     }
     return { trip: dup, existing: true, snapshot: Promise.resolve() };
   }
@@ -114,8 +125,9 @@ export async function saveTrip(
     open_start: a.open === "start",
     open_end: a.open === "end",
     brief_text: a.briefText ? a.briefText.slice(0, 4000) : null,
+    status,
   }).select(TRIP_COLS).single();
-  if (error || !data) return { error: error?.message ?? "insert failed" };
+  if (error || !data) return { error: error && /subscription required/i.test(error.message) ? SUBSCRIPTION_REQUIRED : error?.message ?? "insert failed" };
   const trip = data as TripRow;
 
   const snapshot = (a.beforeSnapshot ? a.beforeSnapshot().catch(() => {}) : Promise.resolve())
@@ -148,7 +160,7 @@ export async function pauseByText(db: SupabaseClient, userId: string, text: stri
   const place = (pause?.[2] ?? resume?.[1] ?? "").trim().toLowerCase();
   if (!place) return null;
   const { data } = await db.from("trips").select(TRIP_COLS)
-    .eq("user_id", userId).in("status", ["watching", "paused"]).gte("end_date", earliestToday())
+    .eq("user_id", userId).in("status", ["watching", "pending", "paused"]).gte("end_date", earliestToday())
     .order("start_date");
   const hits = ((data ?? []) as TripRow[]).filter((t) =>
     t.destination_name.toLowerCase().includes(place) || (t.formatted_address ?? "").toLowerCase().includes(place)
@@ -157,6 +169,8 @@ export async function pauseByText(db: SupabaseClient, userId: string, text: stri
   if (!hits.length) return `I don't have a trip to ${place.replace(/\b\w/g, (c) => c.toUpperCase())} on your list.`;
   const next = pause ? "paused" : "watching";
   const ids = hits.filter((t) => t.status !== next).map((t) => t.id);
+  // Turning monitoring back on needs access (pausing never does).
+  if (!pause && ids.length && !(await hasAccessFresh(db, userId).catch(() => false))) return subscribeLine();
   if (ids.length) await db.from("trips").update({ status: next, updated_at: new Date().toISOString() }).in("id", ids);
   const names = hits.map(label).join(", ");
   return pause
@@ -228,6 +242,11 @@ export async function redeemLinkCode(
     console.error("[trips] link failed", error.message);
     return null;
   }
+
+  // The opt-in text arrived: trips saved while waiting for it start being monitored.
+  const { error: pe } = await db.from("trips").update({ status: "watching", updated_at: now })
+    .eq("user_id", row.user_id).eq("status", "pending").gte("end_date", earliestToday());
+  if (pe) console.error("[trips] pending → watching", pe.message);
 
   let trip: TripRow | null = null;
   if (row.trip_id) {

@@ -6,6 +6,7 @@ import {
   datesFromFlights, savedLine, savedText, SHOWN_INSIGHTS, type TripLite, type VerifiedLeg, verifyLegs, type WantedLeg,
 } from "../_shared/flightIntake.ts";
 import { dateRangeLabel, listWatchedTrips, saveTrip, type TripRow } from "../_shared/trips.ts";
+import { hasAccessFresh, subscribeLine } from "../_shared/billing.ts";
 import { entry, type Place, resolvePlace, type ToolContext } from "../_shared/tripTools.ts";
 import { buildBrief } from "../_shared/briefInsights.ts";
 import { customsLine, type Programs } from "../_shared/customs.ts";
@@ -379,6 +380,10 @@ export async function handleFlightIntake(db: Db, user: User, text: string, media
       await reply(PHOTO_FAIL, "flight_intake", log);
       return true;
     }
+    if (!(await hasAccessFresh(db, user.id).catch(() => false))) {
+      await reply(subscribeLine(), "subscription", log);
+      return true;
+    }
     await readAndConfirm(db, user, pending, read.legs, read.group, "photo", reply, log);
     return true;
   }
@@ -407,6 +412,11 @@ export async function handleFlightIntake(db: Db, user: User, text: string, media
 
   const typed = parseTypedFlights(text);
   if (typed) {
+    // Flights go on a monitored trip: without access, say where to subscribe (before any paid flight lookups).
+    if (!(await hasAccessFresh(db, user.id).catch(() => false))) {
+      await reply(subscribeLine(), "subscription");
+      return true;
+    }
     await readAndConfirm(db, user, pending, typed, null, pending?.source ?? "typed", reply);
     return true;
   }

@@ -14,6 +14,8 @@
 // invents.
 
 import * as React from "react";
+import { useSubscribeGate } from "@/components/travis/SubscribeGate";
+import { isIos, MANAGE_URL, planName, restore, statusLine, WEB_SUBSCRIBE_LINE } from "@/lib/billing";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ChevronDownIcon, RowChevron } from "./IconSet";
 import { useAuth } from "@/contexts/AuthContext";
@@ -226,39 +228,90 @@ export function UserMenu({ onEditProfile, className }: UserMenuProps) {
 
       <ProfileSheet open={showProfile} onOpenChange={setShowProfile} />
       <PassportPicker open={showPassport} onOpenChange={setShowPassport} />
-      {/* Placeholder until billing ships: plan, what it includes, beta status. */}
       <BottomSheet open={showSubscription} onOpenChange={setShowSubscription} title="Subscription">
-        <div className="font-travis" style={{ paddingTop: 8 }}>
-          <div style={{ border: "1px solid var(--hair)", borderRadius: 10, background: "var(--bg-inset)" }}>
-            <div style={{ padding: "14px 14px 12px", borderBottom: "1px solid var(--hair)" }}>
-              <div className="flex items-baseline justify-between gap-3">
-                <span style={{ fontSize: 16, fontWeight: 600, color: "var(--ink)" }}>Travis</span>
-                <span style={{ fontSize: 15, color: "var(--ink)" }}>
-                  $3.99<span style={{ color: "var(--ink-3)", fontSize: 13 }}>/month</span>
-                </span>
-              </div>
-              <div style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 4 }}>Includes trip monitoring and text alerts</div>
-            </div>
-            <div className="flex items-center justify-between" style={{ padding: "13px 14px", borderBottom: "1px solid var(--hair)", fontSize: 15 }}>
-              <span style={{ color: "var(--ink)" }}>Status</span>
-              <span className="inline-flex items-center gap-1.5" style={{ fontSize: 14, color: "var(--signal-ok)" }}>
-                <span aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: "var(--signal-ok)" }} />
-                Free during beta
-              </span>
-            </div>
-            <div
-              aria-disabled
-              className="flex items-center justify-between"
-              style={{ padding: "13px 14px", fontSize: 15, color: "var(--ink)", opacity: 0.4 }}
-            >
-              <span>Manage subscription</span>
-              <RowChevron />
-            </div>
-          </div>
-        </div>
+        <SubscriptionPanel open={showSubscription} />
       </BottomSheet>
     </>
   );
 }
 
 export default UserMenu;
+
+/**
+ * Subscription: the real status from the server (subscription or free access),
+ * the renewal or trial end date, Manage (Apple's subscription settings) and
+ * Restore purchases. Purchases and Restore are iPhone only.
+ */
+function SubscriptionPanel({ open }: { open: boolean }) {
+  const { access } = useSubscribeGate();
+  const [busy, setBusy] = React.useState(false);
+  const [note, setNote] = React.useState<string | null>(null);
+  const { refresh } = access;
+  React.useEffect(() => {
+    if (open) {
+      setNote(null);
+      refresh();
+    }
+  }, [open, refresh]);
+  const line = statusLine(access);
+  const color = line.tone === "ok" ? "var(--signal-ok)" : line.tone === "warn" ? "var(--signal-warn)" : "var(--ink-3)";
+  const ios = isIos();
+  const onRestore = async () => {
+    setBusy(true);
+    setNote(null);
+    try {
+      setNote((await restore()) ? "Restored. Monitoring is on for this account." : "No purchases to restore for this Apple ID.");
+      await refresh();
+    } catch {
+      setNote("Couldn't reach Apple. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const row = { padding: "13px 14px", fontSize: 15 } as const;
+  return (
+    <div className="font-travis" style={{ paddingTop: 8 }}>
+      <div style={{ border: "1px solid var(--hair)", borderRadius: 10, background: "var(--bg-inset)" }}>
+        <div style={{ padding: "14px 14px 12px", borderBottom: "1px solid var(--hair)" }}>
+          <span style={{ fontSize: 16, fontWeight: 600, color: "var(--ink)" }}>{access.comp ? "Travis" : planName(access.sub?.product ?? null)}</span>
+          <div style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 4 }}>Includes trip monitoring and text alerts</div>
+        </div>
+        <div style={{ ...row, borderBottom: "1px solid var(--hair)" }}>
+          <div className="flex items-center justify-between">
+            <span style={{ color: "var(--ink)" }}>Status</span>
+            <span className="inline-flex items-center gap-1.5" style={{ fontSize: 14, color }}>
+              <span aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: color }} />
+              {access.loading ? "…" : line.label}
+            </span>
+          </div>
+          {line.detail && <div style={{ fontSize: 13, color: "var(--ink-3)", marginTop: 4, textAlign: "right" }}>{line.detail}</div>}
+        </div>
+        {ios ? (
+          <>
+            <a
+              href={MANAGE_URL}
+              className="flex items-center justify-between"
+              style={{ ...row, color: "var(--ink)", textDecoration: "none", borderBottom: "1px solid var(--hair)" }}
+            >
+              <span>Manage subscription</span>
+              <RowChevron />
+            </a>
+            <button
+              type="button"
+              onClick={onRestore}
+              disabled={busy}
+              className="w-full flex items-center justify-between border-0 bg-transparent cursor-pointer"
+              style={{ ...row, color: "var(--ink)", opacity: busy ? 0.5 : 1, textAlign: "left" }}
+            >
+              <span>{busy ? "Restoring…" : "Restore purchases"}</span>
+              <RowChevron />
+            </button>
+          </>
+        ) : (
+          !access.access && !access.loading && <div style={{ ...row, color: "var(--ink-3)", fontSize: 14 }}>{WEB_SUBSCRIBE_LINE}</div>
+        )}
+      </div>
+      {note && <p style={{ marginTop: 10, fontSize: 13, color: "var(--ink-3)" }}>{note}</p>}
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMonitoredTrips, type MonitoredTrip } from "@/hooks/useMonitoredTrips";
+import { useSubscribeGate } from "@/components/travis/SubscribeGate";
 import { useTexting } from "@/hooks/useTexting";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { MonitorToggle } from "./MonitorToggle";
@@ -87,7 +88,14 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
     return () => window.removeEventListener("hashchange", go);
   }, []);
 
-  const toggle = (trip: MonitoredTrip, on: boolean) => setStatus(trip.id, on ? "watching" : "paused");
+  const gate = useSubscribeGate();
+  // Turning a trip back on needs access: the paywall for that trip if not (the server checks too).
+  const toggle = async (trip: MonitoredTrip, on: boolean) => {
+    const g = { city: trip.destination_name, start: trip.start_date, end: trip.end_date };
+    if (on && !gate.access.access && !(await gate.access.refresh())) return gate.block(g, () => void toggle(trip, true));
+    const r = await setStatus(trip.id, on ? "watching" : "paused");
+    if (r === "subscription") gate.block(g, () => void toggle(trip, true));
+  };
 
   // Monitoring and the texting opt-in are one thing: a trip is monitored only
   // once the account has opted in (the opt-in text arrived). Trips saved
