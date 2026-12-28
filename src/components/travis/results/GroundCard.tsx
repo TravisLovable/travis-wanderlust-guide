@@ -1,25 +1,48 @@
 import type { GroundItem, OnTheGround } from "@/hooks/useVerifiedTripFacts";
 
 /**
- * "On the ground" overlay. Every word comes from the on-the-ground Edge
- * Function (curated civic rules, US State Department); nothing is generated.
+ * "On the ground" overlay: political, city and government matters only
+ * (elections, protests, strikes, government actions, advisories, curfews,
+ * civic rules such as ley seca, city or airport closures), for this city and
+ * these dates. Festival seasons are in Events and weather seasons in Weather.
+ * Every word comes from the on-the-ground Edge Function (curated civic rules,
+ * US State Department); nothing is generated.
  */
 export function GroundCard({ ground }: { ground: OnTheGround | null }) {
   if (!ground) {
     return <Note text="We couldn't check local conditions for this trip right now." />;
   }
-  if (ground.items.length === 0) {
-    return <Note text="Nothing unusual on the ground for your dates." />;
+  const items = ground.items.filter((i) => (i.section ?? "ground") === "ground");
+  if (items.length === 0) {
+    return (
+      <div style={{ margin: "4px 6px 8px" }}>
+        <p style={{ fontSize: 17, lineHeight: 1.4, color: "var(--ink)", margin: 0 }}>Calm on the ground for your dates.</p>
+        {ground.checked_at && (
+          <p className="font-travis" style={{ fontSize: 12, color: "var(--ink-3)", margin: "6px 0 0" }}>{checked(ground.checked_at)}</p>
+        )}
+      </div>
+    );
   }
   return (
     <div className="grid gap-3">
-      {ground.items.map((i, n) => (
+      {items.map((i, n) => (
         <Item key={`${i.kind}-${n}`} item={i} />
       ))}
+      {ground.checked_at && (
+        <p className="font-travis" style={{ fontSize: 12, color: "var(--ink-3)", margin: "0 2px" }}>{checked(ground.checked_at)}</p>
+      )}
     </div>
   );
 }
 
+/** "Checked just now" / "Checked 3 hr ago". */
+function checked(iso: string): string {
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (!Number.isFinite(m) || m < 1) return "Checked just now";
+  if (m < 60) return `Checked ${m} min ago`;
+  const h = Math.round(m / 60);
+  return `Checked ${h} hr${h === 1 ? "" : "s"} ago`;
+}
 function Item({ item }: { item: GroundItem }) {
   const p = { fontSize: 15, lineHeight: 1.5, margin: "8px 0 0", color: "var(--ink-2)" } as const;
   return (

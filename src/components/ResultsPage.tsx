@@ -187,7 +187,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             destination={destination}
             passport={passport}
             facts={factsReady ? facts : null}
-            ground={factsReady ? ground : null}
+            ground={factsReady && ground ? { ...ground, checked_at: ground.checked_at ?? (checkedAt ? new Date(checkedAt).toISOString() : null) } : null}
             dots={dots}
           />
           </div>

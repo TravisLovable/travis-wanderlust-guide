@@ -39,7 +39,7 @@ const cors = {
 /** Brief item source → results-page category (icon row). */
 const SECTION: Record<string, string> = {
   entry: "entry", exit: "entry", passport: "entry", health: "health",
-  holidays: "events", events: "events", ground: "ground", airport: "transfer", money: "money",
+  holidays: "events", events: "events", ground: "ground", airport: "transfer", money: "money", weather: "weather",
 };
 
 /** Bump to drop every cached entry of one source after a shape change. */
@@ -134,8 +134,8 @@ Deno.serve(async (req) => {
       (v) => !!v && !(v as Json).error)
     : Promise.resolve(null);
 
-  const weatherP = !want("weather") ? Promise.resolve(null) : source("weather", `wx:${V}:${r2(p.lat)},${r2(p.lng)}`, 3 * HOUR,
-    () => callFn("get-weather-low-tier", { days: 7, latitude: p.lat, longitude: p.lng, location: name }, `Bearer ${ANON}`),
+  const weatherP = !want("weather") ? Promise.resolve(null) : source("weather", `wx:v2:${r2(p.lat)},${r2(p.lng)}`, 3 * HOUR,
+    () => callFn("get-weather-low-tier", { days: 14, latitude: p.lat, longitude: p.lng, location: name }, `Bearer ${ANON}`),
     (v) => !!v && !(v as Json).error);
 
   const astroP = !want("astronomy") ? Promise.resolve(null) : source("astronomy", `astro:${V}:${r2(p.lat)},${r2(p.lng)}:${new Date().toISOString().slice(0, 10)}`, 3 * HOUR,
@@ -165,15 +165,20 @@ Deno.serve(async (req) => {
   const groundP = want("ground") && dated && cc
     ? (async () => {
       const since = uid ? await watchedSince(db, uid, p.lat, p.lng, checkin!, checkout!).catch(() => null) : null;
-      return source("ground", `ground:${V}:${await hashKey([cc, checkin, checkout, places, since])}`, DAY,
-        () => callFn("on-the-ground", { country_code: cc, start_date: checkin, end_date: checkout, places, watched_since: since }, `Bearer ${ANON}`),
+      // checked_at: when the sources were read (the card shows "Checked 3 hr ago").
+      return source("ground", `ground:v2:${await hashKey([cc, checkin, checkout, places, since])}`, DAY,
+        async () => {
+          const g = await callFn("on-the-ground", { country_code: cc, start_date: checkin, end_date: checkout, places, watched_since: since }, `Bearer ${ANON}`);
+          return g && Array.isArray((g as Json).items) ? { ...(g as Json), checked_at: new Date().toISOString() } : g;
+        },
         (v) => !!v && Array.isArray((v as Json).items));
     })()
     : Promise.resolve(null);
 
-  // Past-year averages, only for trips that start beyond the 7-day forecast.
-  const typicalP = want("typical") && dated && daysBetween(new Date().toISOString().slice(0, 10), checkin!) > 7
-    ? source("typical", `clim:${V}:${p.lat.toFixed(3)},${p.lng.toFixed(3)}:${checkin}:${checkout}`, 7 * DAY,
+  // Past-year averages, only for trips that start beyond the forecast
+  // (WeatherAPI: 14 days counting today, so trips starting in 13+1 days on).
+  const typicalP = want("typical") && dated && daysBetween(new Date().toISOString().slice(0, 10), checkin!) > 13
+    ? source("typical", `clim:v3:${p.lat.toFixed(3)},${p.lng.toFixed(3)}:${checkin}:${checkout}`, 7 * DAY,
       () => pastYears(p.lat, p.lng, tripDates(checkin!, checkout!)))
     : Promise.resolve(null);
 
@@ -306,33 +311,43 @@ function tripDates(start: string, end: string): string[] {
   return out;
 }
 
+/** Per-date averages over the last 10 complete years (same as src/lib/climate.ts). */
+const YEARS = 10;
 async function pastYears(lat: number, lng: number, dates: string[]) {
   const start = dates[0];
   const end = dates[dates.length - 1];
   const span = Number(end.slice(0, 4)) - Number(start.slice(0, 4));
   const cutoff = addDays(new Date().toISOString().slice(0, 10), -6); // the archive lags ~5 days
+  // The last YEARS complete years for these dates, fetched as one range.
   const years: number[] = [];
-  for (let y = Number(start.slice(0, 4)) - 1; years.length < 3 && y > Number(start.slice(0, 4)) - 8; y--) {
+  for (let y = Number(start.slice(0, 4)) - 1; years.length < YEARS && y > Number(start.slice(0, 4)) - YEARS - 5; y--) {
     if (`${y + span}${end.slice(4)}` <= cutoff) years.push(y);
   }
-  const runs = await Promise.all(years.map(async (y) => {
-    const d = ((await getJson(
-      `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lng}` +
-        `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto` +
-        `&start_date=${y}${start.slice(4)}&end_date=${y + span}${end.slice(4)}`,
-      10000,
-    ).catch(() => null)) as Json | null)?.daily;
-    return d?.time?.length ? d as { time: string[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_sum: number[] } : null;
-  }));
-  const ok = runs.filter((r): r is NonNullable<typeof r> => !!r);
-  if (!ok.length) return null;
+  if (!years.length) return null;
+  const from = `${years[years.length - 1]}${start.slice(4)}`;
+  const to = `${years[0] + span}${end.slice(4)}`;
+  const d = ((await getJson(
+    `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lng}` +
+      `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto&start_date=${from}&end_date=${to}`,
+    12000,
+  ).catch(() => null)) as Json | null)?.daily;
+  if (!d?.time?.length) return null;
+  const at = new Map<string, number>(d.time.map((t: string, i: number) => [t, i]));
   return dates.map((date) => {
-    const mmdd = date.slice(5);
-    const rows = ok
-      .map((r) => r.time.findIndex((t) => t.slice(5) === mmdd))
-      .map((i, k) => (i >= 0 ? { hi: ok[k].temperature_2m_max[i], lo: ok[k].temperature_2m_min[i], p: ok[k].precipitation_sum[i] } : null))
-      .filter((x): x is { hi: number; lo: number; p: number } => !!x && x.hi != null && x.lo != null);
+    const off = Number(date.slice(0, 4)) - Number(start.slice(0, 4));
+    const rows = years
+      .map((y) => ({ y, i: at.get(`${y + off}${date.slice(4)}`) }))
+      .map(({ y, i }) => (i == null ? null : { y, hi: d.temperature_2m_max[i], lo: d.temperature_2m_min[i], p: d.precipitation_sum[i] }))
+      .filter((x): x is { y: number; hi: number; lo: number; p: number } => !!x && x.hi != null && x.lo != null);
     const avg = (xs: number[]) => xs.reduce((a, c) => a + c, 0) / (xs.length || 1);
-    return { date, high: avg(rows.map((r) => r.hi)), low: avg(rows.map((r) => r.lo)), wetYears: rows.filter((r) => (r.p ?? 0) >= 1).length, years: rows.length };
+    return {
+      date,
+      high: avg(rows.map((r) => r.hi)),
+      low: avg(rows.map((r) => r.lo)),
+      wetYears: rows.filter((r) => (r.p ?? 0) >= 1).length,
+      years: rows.length,
+      // Each year's values for this date, for season patterns (rainy most days, extreme heat).
+      byYear: rows.map((r) => ({ y: r.y, hi: r.hi, lo: r.lo, p: r.p ?? 0 })),
+    };
   });
 }

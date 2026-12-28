@@ -88,7 +88,7 @@ export function SunBar({ lat, lng }: { lat?: number; lng?: number }) {
   const label = { fontSize: 12, color: "var(--ink-2)" } as const;
 
   return (
-    <div style={{ padding: "10px 16px 12px" }}>
+    <div style={{ paddingTop: 16 }}>
       <div className="flex items-baseline justify-between">
         <span className="font-travis" style={{ fontSize: 12.5, color: "var(--ink-3)" }}>
           {state.day ? "Daylight" : "Night"} there now
@@ -132,11 +132,6 @@ export function SunBar({ lat, lng }: { lat?: number; lng?: number }) {
           {state.day ? "Sunset" : "Sunrise"} {clean(state.right)} <RightIcon size={14} strokeWidth={1.5} aria-hidden />
         </span>
       </div>
-      {!state.day && (astro.moonPhase || astro.moonIllumination != null) && (
-        <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "10px 0 0" }}>
-          {[astro.moonPhase, astro.moonIllumination != null ? `${astro.moonIllumination}% lit` : null].filter(Boolean).join(" · ")}
-        </p>
-      )}
     </div>
   );
 }
