@@ -82,3 +82,11 @@ Deno.test("rules in force: no length limit, open end allowed, official source re
   assertEquals(run({ ...rule, start_date: "2027-02-01" }, map).rejected[0]?.why, "not in force during the trip");
   assertEquals(run({ ...rule, start_date: "2026-01-01", end_date: "2026-06-30" }, map).rejected[0]?.why, "not in force during the trip");
 });
+
+import { parseItems } from "./groundLive.ts";
+Deno.test("parseItems: JSON in prose or a fence; prose alone is not 'nothing found'", () => {
+  assertEquals(parseItems('{"items": []}'), []);
+  assertEquals(parseItems('Here is what I found:\n```json\n{"items":[{"category":"strike","event":"A {b}"}]}\n```\nDone {ok}.')?.length, 1);
+  assertEquals(parseItems("I found nothing that qualifies."), null);
+  assertEquals(parseItems('{"items":[{"category":"strike"'), null);
+});
