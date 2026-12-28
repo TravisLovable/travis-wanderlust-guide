@@ -199,8 +199,24 @@ type CacheRow = { country_code: string; ok: boolean; alerts: EmbassyAlert[] | nu
  * Difficulties", "not a feed: text/html", "TimeoutError: …". No request
  * details or personal data, only what the site answered.
  */
+/**
+ * A fetch error in full, with its underlying causes: "TypeError: error
+ * sending request … ← Error: connection reset by peer". Up to 1,000 characters.
+ */
+export function errorChain(err: unknown, max = 1000): string {
+  const parts: string[] = [];
+  let e: unknown = err;
+  for (let depth = 0; e != null && depth < 5; depth++) {
+    const x = e as { name?: string; message?: string; code?: string; cause?: unknown };
+    const msg = typeof e === "object" ? (x.message ?? String(e)) : String(e);
+    parts.push(`${x.name ?? "Error"}${typeof x.code === "string" && x.code ? ` [${x.code}]` : ""}: ${msg}`);
+    e = typeof e === "object" ? x.cause : null;
+  }
+  return parts.join(" ← ").slice(0, max);
+}
+
 export function failureReason(status: number | null, contentType: string | null, body: string | null, err?: unknown): string {
-  if (err) return `${(err as Error)?.name ?? "Error"}: ${String((err as Error)?.message ?? err)}`.slice(0, 200);
+  if (err) return errorChain(err);
   const title = body ? (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(body)?.[1] ?? "").replace(/\s+/g, " ").trim().slice(0, 80) : "";
   const what = status != null && (status < 200 || status >= 300) ? `HTTP ${status}` : "not a feed";
   return [`${what} ${contentType ?? "no content type"}`.trim(), title].filter(Boolean).join(": ").slice(0, 200);
