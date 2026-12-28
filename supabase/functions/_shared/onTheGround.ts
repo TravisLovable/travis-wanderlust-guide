@@ -6,6 +6,8 @@
 //     e.g. Colombia's election-weekend alcohol ban.
 //   - US embassy alerts (demonstrations, security, weather, disasters, health)
 //     posted this week that name the destination (embassyAlerts.ts).
+//   - Canadian government advice (canadaAdvice.ts): the whole country at
+//     "avoid non-essential" or "avoid all travel", or areas naming the place.
 //   - US State Dept travel advisory, only when it names the destination's city or
 //     region in a "do not travel" / "reconsider travel" list, when the whole
 //     country is "do not travel", or when the guidance changed during a watched trip.
@@ -16,6 +18,7 @@ import { FIPS_TO_ISO2, ISO3_TO_ISO2 } from "./isoCodes.ts";
 import { alertRegionRechecks, regionWarningsFor } from "./regionWarnings.ts";
 import { matchUkAreas, ukAdviceFor } from "./ukAdvice.ts";
 import { embassyAlertsFor, embassySection, embassyWording, matchEmbassyAlerts } from "./embassyAlerts.ts";
+import { canadaAdviceFor, canadaCountryWording, canadaWording, matchCanadaAreas } from "./canadaAdvice.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -486,7 +489,7 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
   await refreshAdvisoriesIfStale(db).catch(() => false);
 
   // Rule windows can start the day before an election, so look a few days around the trip.
-  const [advisory, { data: rules, error: rulesErr }, { data: elections, error: electionsErr }, regionHits, uk, embassy] = await Promise.all([
+  const [advisory, { data: rules, error: rulesErr }, { data: elections, error: electionsErr }, regionHits, uk, embassy, canada] = await Promise.all([
     advisoryFor(db, cc),
     db.from("civic_rules").select("*").eq("country_code", cc).eq("active", true),
     db.from("elections").select("*").eq("country_code", cc)
@@ -497,6 +500,8 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
     ukAdviceFor(db, cc, country).catch(() => null),
     // US embassy alerts: what's happening now (demonstrations, security, weather).
     embassyAlertsFor(db, cc).catch(() => null),
+    // Canadian government advice: automated, labeled as Canadian advice.
+    canadaAdviceFor(db, cc, country).catch(() => null),
   ]);
 
   const items: GroundItem[] = [];
@@ -652,6 +657,21 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
     }
   }
 
+  // Canadian advice, after the UK's.
+  if (canada) {
+    const ca = { kind: "safety" as const, section: "ground" as const, when: "Now", start_date: null, end_date: null, source_name: "Canadian government", source_url: canada.url };
+    const whole = canadaCountryWording(canada.level, country, canada.reason);
+    if (whole) {
+      const { tier: _t, ...w } = whole;
+      items.push({ ...ca, ...w, what_to_do: "Read the Canadian guidance before you go.", dot: true });
+    }
+    for (const h of matchCanadaAreas(canada.areas, places)) {
+      // The whole country already says "all travel": a region at the same level adds nothing.
+      if (whole && (whole.tier === "all" || h.tier === whole.tier)) continue;
+      items.push({ ...ca, ...canadaWording(h), what_to_do: "Read the Canadian guidance for this area before you go.", dot: h.dot });
+    }
+  }
+
   if (embassy) {
     const today = new Date().toISOString().slice(0, 10);
     for (const h of matchEmbassyAlerts(embassy.alerts, { places, country, start, end, today })) {
@@ -675,6 +695,7 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
   const checked_sources = [
     advisory ? "US State Dept" : null,
     uk ? "UK government" : null,
+    canada ? "Canadian government" : null,
     embassy ? "US embassy alerts" : null,
     !rulesErr && !electionsErr ? "local rules and elections" : null,
   ].filter((x): x is string => !!x);
