@@ -294,15 +294,18 @@ async function searchLive(stop: LiveStop, spend: Spend): Promise<{ raws: Raw[]; 
   // Web search localizes by country only for some countries (e.g. not CO):
   // on "Country code XX is not supported", search without the location.
   let localize = !country;
+  // deno-lint-ignore no-explicit-any
+  let tool: any = null, last: Block[] = [];
+  const system = country ? COUNTRY_SYSTEM : PLACE_SYSTEM;
   for (let turn = 0; turn < 3; turn++) {
-    const tool = {
+    tool = {
       type: "web_search_20250305", name: "web_search", max_uses: MAX_SEARCHES, blocked_domains: BLOCKED_DOMAINS,
       ...(localize ? { user_location: { type: "approximate", city: stop.city, ...(stop.region ? { region: stop.region } : {}), country: stop.country_code } } : {}),
     };
     let r;
     try {
       // deno-lint-ignore no-explicit-any
-      r = await client.messages.create({ model: MODEL, max_tokens: 2000, system: country ? COUNTRY_SYSTEM : PLACE_SYSTEM, messages, tools: [tool as any] });
+      r = await client.messages.create({ model: MODEL, max_tokens: 2000, system, messages, tools: [tool as any] });
     } catch (e) {
       if (localize && /country code .* not supported/i.test(String(e))) {
         localize = false;
@@ -318,17 +321,47 @@ async function searchLive(stop: LiveStop, spend: Spend): Promise<{ raws: Raw[]; 
       }
       if (b.type === "text") text += b.text;
     }
+    last = r.content as Block[];
     if (r.stop_reason !== "pause_turn") break;
     messages.push({ role: "assistant", content: r.content });
   }
-  const m = /\{[\s\S]*\}/.exec(text.slice(text.indexOf('{"items"') >= 0 ? text.indexOf('{"items"') : 0));
-  let raws: Raw[] = [];
-  try {
-    raws = (JSON.parse(m?.[0] ?? "{}").items ?? []) as Raw[];
-  } catch {
-    throw new Error("live search: answer was not JSON");
+  let raws = parseItems(text);
+  if (!raws && tool) {
+    // Not valid JSON (prose, a cut-off answer): ask once for just the JSON,
+    // with searching switched off, so the searches already paid for aren't lost.
+    messages.push({ role: "assistant", content: last });
+    messages.push({ role: "user", content: 'Reply with only the JSON object in the required shape for what you found, or {"items": []}. Do not search again.' });
+    try {
+      const r = await client.messages.create({
+        // deno-lint-ignore no-explicit-any
+        model: MODEL, max_tokens: 2000, system, messages, tools: [tool as any], tool_choice: { type: "none" } as never,
+      });
+      spend.add(r.usage as never);
+      raws = parseItems((r.content as Block[]).map((b) => (b.type === "text" ? b.text : "")).join(""));
+    } catch (e) {
+      console.error("[ground-live] JSON retry failed", String(e).slice(0, 160));
+    }
   }
+  // Still no valid answer: fail the check (never read as "nothing found").
+  if (!raws) throw new Error("live search: answer was not JSON");
   return { raws, resultUrls, searches: spend.searches };
+}
+
+/** The items array from an answer: {"items": [...]}, maybe inside prose or a code fence. Null if there isn't one. */
+export function parseItems(text: string): Raw[] | null {
+  const t = text.replace(/```(?:json)?/gi, "");
+  for (let at = t.indexOf('"items"'); at >= 0; at = t.indexOf('"items"', at + 1)) {
+    const open = t.lastIndexOf("{", at);
+    if (open < 0) continue;
+    // The shortest balanced-looking candidate first, then longer ones (prose after the JSON may hold braces).
+    for (let close = t.indexOf("}", at); close >= 0; close = t.indexOf("}", close + 1)) {
+      try {
+        const v = JSON.parse(t.slice(open, close + 1));
+        if (v && Array.isArray(v.items)) return v.items as Raw[];
+      } catch { /* keep looking */ }
+    }
+  }
+  return null;
 }
 
 // Neutral wording only (checked on every field that reaches a traveler).
