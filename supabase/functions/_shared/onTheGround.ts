@@ -12,6 +12,7 @@
 
 import { FIPS_TO_ISO2, ISO3_TO_ISO2 } from "./isoCodes.ts";
 import { alertRegionRechecks, regionWarningsFor } from "./regionWarnings.ts";
+import { matchUkAreas, ukAdviceFor } from "./ukAdvice.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -445,6 +446,11 @@ const REGION_ALIASES: Record<string, string> = {
   "state of mexico": "Estado de México",
   "lower california": "Baja California",
   "new leon": "Nuevo León",
+  // Mexican state abbreviations a place search returns ("Acapulco de Juárez, Gro.").
+  "gro.": "Guerrero", "gro": "Guerrero", "mich.": "Michoacán", "col.": "Colima", "sin.": "Sinaloa",
+  "tamps.": "Tamaulipas", "zac.": "Zacatecas", "chih.": "Chihuahua", "son.": "Sonora", "jal.": "Jalisco",
+  "gto.": "Guanajuato", "mor.": "Morelos", "chis.": "Chiapas", "b.c.": "Baja California", "q.r.": "Quintana Roo",
+  "b.c.s.": "Baja California Sur", "oax.": "Oaxaca", "yuc.": "Yucatán", "n.l.": "Nuevo León", "cdmx": "Ciudad de México",
 };
 
 const fill = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m);
@@ -465,13 +471,15 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
   await refreshAdvisoriesIfStale(db).catch(() => false);
 
   // Rule windows can start the day before an election, so look a few days around the trip.
-  const [advisory, { data: rules }, { data: elections }, regionHits] = await Promise.all([
+  const [advisory, { data: rules }, { data: elections }, regionHits, uk] = await Promise.all([
     advisoryFor(db, cc),
     db.from("civic_rules").select("*").eq("country_code", cc).eq("active", true),
     db.from("elections").select("*").eq("country_code", cc)
       .gte("election_date", addDays(start, -3)).lte("election_date", addDays(end, 3)),
     // Curated state/region warnings from the full advisory page.
     regionWarningsFor(db, cc, places).catch(() => []),
+    // UK government (FCDO) advice: automated second source, labeled as UK advice.
+    ukAdviceFor(db, cc, country).catch(() => null),
   ]);
 
   const items: GroundItem[] = [];
@@ -607,6 +615,24 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
 
     // Keep the country-information cache warm (not shown: background reading).
     await countryInfoFor(db, cc, advisory.fips_code, advisory.area_name, advisory.url).catch(() => null);
+  }
+
+  // UK advice, after the US items (the sort below is stable, so a US item for the same area stays first).
+  if (uk) {
+    for (const h of matchUkAreas(uk.areas, places, uk.url)) {
+      const level = h.tier === "all" ? "all travel" : "all but essential travel";
+      const where = h.partial ? `parts of ${h.place}` : h.place;
+      items.push({
+        kind: "safety", section: "ground", when: "Now", start_date: null, end_date: null,
+        headline: `The UK government advises against ${level} to ${where}`,
+        short: `UK government advises against ${level} to ${where}`,
+        body: `The UK government (FCDO) advises against ${level} to ${h.text}.`,
+        why: null,
+        what_to_do: "Read the UK guidance for this area before you go.",
+        source_name: "UK government (FCDO)", source_url: h.url,
+        dot: true,
+      });
+    }
   }
 
   items.sort((a, b) => Number(b.dot) - Number(a.dot) || (a.start_date ?? "").localeCompare(b.start_date ?? ""));
