@@ -10,7 +10,7 @@
 // Each check is cached per place and dates (24 h, 12 h in the final week)
 // and shared by every traveler; the monthly cap applies (liveBudget.ts).
 
-import { countryStop, liveGround, type LiveItem, type LiveStop, rangeLabel } from "./groundLive.ts";
+import { countryStop, liveGround, type LiveItem, type LiveStop, OPEN_END, whenLabel } from "./groundLive.ts";
 import type { GroundItem } from "./onTheGround.ts";
 import { isDue } from "./liveBudget.ts";
 import { airport, resolvePlace, type ToolContext } from "./tripTools.ts";
@@ -96,12 +96,12 @@ export function toGroundItem(it: LiveItem, stop: LiveStop): GroundItem {
   return {
     kind: "safety", section: "ground",
     headline: `${home}${headline}`,
-    short: `${home}${headline.replace(/^./, (c) => c.toLowerCase())} (${rangeLabel(it.start_date, it.end_date)})`,
-    when: rangeLabel(it.start_date, it.end_date),
+    short: `${home}${headline.replace(/^./, (c) => c.toLowerCase())} (${whenLabel(it)})`,
+    when: whenLabel(it),
     body: it.effect && it.effect !== it.event ? `${it.effect.replace(/^./, (c) => c.toUpperCase())}.` : it.line.replace(/ \([^()]*\)\.$/, "."),
     why: null, what_to_do: null,
     source_name: it.source_name, source_url: it.sources[0]?.url ?? "",
-    start_date: it.start_date, end_date: it.end_date,
+    start_date: it.start_date, end_date: it.end_date === OPEN_END ? null : it.end_date,
     dot: true,
   };
 }
