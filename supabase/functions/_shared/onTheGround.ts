@@ -4,6 +4,8 @@
 // written in plain words (no "Level 3", "advisory", "decree"):
 //   - civic_rules (curated, verified) triggered by elections (entered manually),
 //     e.g. Colombia's election-weekend alcohol ban.
+//   - US embassy alerts (demonstrations, security, weather, disasters, health)
+//     posted this week that name the destination (embassyAlerts.ts).
 //   - US State Dept travel advisory, only when it names the destination's city or
 //     region in a "do not travel" / "reconsider travel" list, when the whole
 //     country is "do not travel", or when the guidance changed during a watched trip.
@@ -13,6 +15,7 @@
 import { FIPS_TO_ISO2, ISO3_TO_ISO2 } from "./isoCodes.ts";
 import { alertRegionRechecks, regionWarningsFor } from "./regionWarnings.ts";
 import { matchUkAreas, ukAdviceFor } from "./ukAdvice.ts";
+import { embassyAlertsFor, embassyWording, matchEmbassyAlerts } from "./embassyAlerts.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -59,6 +62,11 @@ export type GroundItem = {
    * cards and in the brief only, never as a text: alerts are for changes.
    */
   seasonal?: boolean;
+  /**
+   * A dated alert (US embassy) that drops off once it's a week old. Its
+   * leaving isn't news: no "no longer applies" text when it does.
+   */
+  ages_out?: boolean;
 };
 
 export type OnTheGround = {
@@ -473,7 +481,7 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
   await refreshAdvisoriesIfStale(db).catch(() => false);
 
   // Rule windows can start the day before an election, so look a few days around the trip.
-  const [advisory, { data: rules, error: rulesErr }, { data: elections, error: electionsErr }, regionHits, uk] = await Promise.all([
+  const [advisory, { data: rules, error: rulesErr }, { data: elections, error: electionsErr }, regionHits, uk, embassy] = await Promise.all([
     advisoryFor(db, cc),
     db.from("civic_rules").select("*").eq("country_code", cc).eq("active", true),
     db.from("elections").select("*").eq("country_code", cc)
@@ -482,6 +490,8 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
     regionWarningsFor(db, cc, places).catch(() => []),
     // UK government (FCDO) advice: automated second source, labeled as UK advice.
     ukAdviceFor(db, cc, country).catch(() => null),
+    // US embassy alerts: what's happening now (demonstrations, security, weather).
+    embassyAlertsFor(db, cc).catch(() => null),
   ]);
 
   const items: GroundItem[] = [];
@@ -637,11 +647,28 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
     }
   }
 
+  if (embassy) {
+    const today = new Date().toISOString().slice(0, 10);
+    for (const h of matchEmbassyAlerts(embassy.alerts, { places, country, start, end, today })) {
+      const w = embassyWording(h);
+      items.push({
+        kind: "safety", section: h.type === "weather" ? "weather" : "ground",
+        ...w,
+        why: null,
+        what_to_do: "Read the embassy's alert for the details.",
+        source_name: "US Embassy", source_url: h.url,
+        start_date: h.posted_at.slice(0, 10), end_date: null,
+        dot: true, ages_out: true,
+      });
+    }
+  }
+
   items.sort((a, b) => Number(b.dot) - Number(a.dot) || (a.start_date ?? "").localeCompare(b.start_date ?? ""));
   // Only sources that answered: a source that was down isn't "checked".
   const checked_sources = [
     advisory ? "US State Dept" : null,
     uk ? "UK government" : null,
+    embassy ? "US embassy alerts" : null,
     !rulesErr && !electionsErr ? "local rules and elections" : null,
   ].filter((x): x is string => !!x);
   return { country_code: cc, start_date: start, end_date: end, items, checked_sources };
