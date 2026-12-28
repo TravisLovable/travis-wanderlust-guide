@@ -194,17 +194,29 @@ export function matchEmbassyAlerts(alerts: EmbassyAlert[], o: { places: string[]
 
 type CacheRow = { country_code: string; ok: boolean; alerts: EmbassyAlert[] | null; fetched_at: string };
 
-async function fetchFeed(url: string): Promise<string | null> {
+/**
+ * Why a read failed, in a few words: "HTTP 403 text/html: Technical
+ * Difficulties", "not a feed: text/html", "TimeoutError: …". No request
+ * details or personal data, only what the site answered.
+ */
+export function failureReason(status: number | null, contentType: string | null, body: string | null, err?: unknown): string {
+  if (err) return `${(err as Error)?.name ?? "Error"}: ${String((err as Error)?.message ?? err)}`.slice(0, 200);
+  const title = body ? (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(body)?.[1] ?? "").replace(/\s+/g, " ").trim().slice(0, 80) : "";
+  const what = status != null && (status < 200 || status >= 300) ? `HTTP ${status}` : "not a feed";
+  return [`${what} ${contentType ?? "no content type"}`.trim(), title].filter(Boolean).join(": ").slice(0, 200);
+}
+
+async function fetchFeed(url: string): Promise<{ xml: string } | { error: string }> {
   try {
     const r = await fetch(url, {
       signal: AbortSignal.timeout(12000),
       headers: { accept: "application/rss+xml, application/xml;q=0.9", "user-agent": "Mozilla/5.0 (compatible; TravisFeedReader/1.0)" },
     });
-    if (!r.ok) return null;
-    const body = await r.text();
-    return /<rss\b/.test(body) ? body : null;
-  } catch {
-    return null;
+    const body = await r.text().catch(() => null);
+    if (r.ok && body && /<rss\b/.test(body)) return { xml: body };
+    return { error: failureReason(r.status, r.headers.get("content-type"), body) };
+  } catch (e) {
+    return { error: failureReason(null, null, null, e) };
   }
 }
 
@@ -220,15 +232,19 @@ export async function embassyAlertsFor(db: Db, cc: string): Promise<{ alerts: Em
   const cached = row as CacheRow | null;
   const age = cached ? Date.now() - Date.parse(cached.fetched_at) : Infinity;
   if (cached && age < FRESH_MS) return cached.ok && cached.alerts ? { alerts: cached.alerts, url } : null;
-  const xml = await fetchFeed(url);
-  if (!xml) {
+  const got = await fetchFeed(url);
+  if ("error" in got) {
+    console.error("[embassy-alerts] feed read failed", cc, got.error);
     // Down or no feed: keep serving the last good copy for a day.
-    if (cached?.ok && cached.alerts && age < STALE_OK_MS) return { alerts: cached.alerts, url };
-    await db.from("embassy_alerts").upsert({ country_code: cc, ok: false, alerts: cached?.alerts ?? null, fetched_at: new Date().toISOString() });
+    if (cached?.ok && cached.alerts && age < STALE_OK_MS) {
+      await db.from("embassy_alerts").update({ last_error: got.error }).eq("country_code", cc);
+      return { alerts: cached.alerts, url };
+    }
+    await db.from("embassy_alerts").upsert({ country_code: cc, ok: false, alerts: cached?.alerts ?? null, last_error: got.error, fetched_at: new Date().toISOString() });
     return null;
   }
-  const alerts = parseEmbassyFeed(xml);
-  await db.from("embassy_alerts").upsert({ country_code: cc, ok: true, alerts, fetched_at: new Date().toISOString() });
+  const alerts = parseEmbassyFeed(got.xml);
+  await db.from("embassy_alerts").upsert({ country_code: cc, ok: true, alerts, last_error: null, fetched_at: new Date().toISOString() });
   return { alerts, url };
 }
 

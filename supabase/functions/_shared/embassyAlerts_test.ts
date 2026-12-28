@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { alertType, embassySection, embassyWording, eventSpans, feedUrl, matchEmbassyAlerts, parseEmbassyFeed } from "./embassyAlerts.ts";
+import { alertType, embassySection, embassyWording, eventSpans, failureReason, feedUrl, matchEmbassyAlerts, parseEmbassyFeed } from "./embassyAlerts.ts";
 import { diffStates, embassyAlertText, MAX_CHARS, type Trip } from "./tripAlerts.ts";
 
 // Shaped like the real mx.usembassy.gov and jp.usembassy.gov feeds.
@@ -187,4 +187,13 @@ Deno.test("texts: new embassy alert is news, not urgent; its ageing out sends no
     "Heads up for your Mexico City trip (Dec 30–Jan 3): the US Embassy reports a demonstration planned near the Zócalo, Mexico City on Dec 30. Embassy alert: https://mx.usembassy.gov/march/",
   ]]);
   assertEquals(diffStates(trip, { v: 1, ground: { [k]: item } }, { v: 1, ground: {} }).changes, []);
+});
+
+Deno.test("failure reason: status, content type, page title, or the error", () => {
+  const page = "<html><head><title>Technical Difficulties</title></head><body>Exception: forbidden</body></html>";
+  assertEquals(failureReason(403, "text/html", page), "HTTP 403 text/html: Technical Difficulties");
+  assertEquals(failureReason(200, "text/html; charset=UTF-8", "<html><title>Just a moment...</title></html>"), "not a feed text/html; charset=UTF-8: Just a moment...");
+  assertEquals(failureReason(404, null, ""), "HTTP 404 no content type");
+  const e = new DOMException("Signal timed out.", "TimeoutError");
+  assertEquals(failureReason(null, null, null, e), "TimeoutError: Signal timed out.");
 });
