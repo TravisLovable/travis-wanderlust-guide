@@ -70,3 +70,15 @@ Deno.test("timing: airports on the way only within 3 days; destination and count
 Deno.test("recency: a future event outside the trip dates is not recent", () => {
   assertEquals(run({ start_date: "2027-03-01", end_date: "2027-03-02", reported_date: "2026-12-01" }).rejected[0]?.why, "not in the trip dates or the recency window");
 });
+
+Deno.test("rules in force: no length limit, open end allowed, official source required", () => {
+  const rule = { category: "rule", event: "New customs declaration at the border", where: "Japan", scope: "national", start_date: "2026-10-01", end_date: "", reported_date: "2026-09-20", source_urls: ["https://www.customs.go.jp/a"] };
+  const map = urls("https://www.customs.go.jp/a", "https://apnews.com/b");
+  const r = run(rule, map);
+  assertEquals(r.items[0]?.line, "New customs declaration at the border in Japan, in force from Oct 1 (customs.go.jp).");
+  assertEquals(r.items[0]?.open_ended, true);
+  assertEquals(run({ ...rule, end_date: "2027-12-31" }, map).items.length, 1);
+  assertEquals(run({ ...rule, source_urls: ["https://apnews.com/b"] }, map).rejected[0]?.why, "a rule needs an official source");
+  assertEquals(run({ ...rule, start_date: "2027-02-01" }, map).rejected[0]?.why, "not in force during the trip");
+  assertEquals(run({ ...rule, start_date: "2026-01-01", end_date: "2026-06-30" }, map).rejected[0]?.why, "not in force during the trip");
+});

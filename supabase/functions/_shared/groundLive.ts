@@ -62,7 +62,7 @@ export type LiveStop = {
 
 export type LiveCategory =
   | "security_event" | "closure" | "strike" | "airport_disruption" | "protest" | "enforcement" | "crime" | "military"
-  | "state_action" | "election" | "shutdown" | "weather_warning" | "civic_rule" | "safety";
+  | "state_action" | "election" | "shutdown" | "rule" | "weather_warning" | "civic_rule" | "safety";
 
 export type LiveItem = {
   /** Stable across runs: category + event + start date (+ place). */
@@ -78,6 +78,8 @@ export type LiveItem = {
   where?: string | null;
   /** The day the source reported it (breaking items). */
   reported_date?: string | null;
+  /** A rule with no end date: end_date is OPEN_END and the line says "from <start>". */
+  open_ended?: boolean;
   official: boolean;
   major: boolean;
   source_name: string;
@@ -168,6 +170,12 @@ const officialName = (u: string, given: string | null) => {
 // ------------------------------------------------------------------- copy
 
 const md = (d: string) => `${MON[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
+/** end_date of a rule in force with no stated end. */
+export const OPEN_END = "2099-12-31";
+/** "Jan 5–9", or "from Jan 1" for a rule with no end date. */
+export function whenLabel(it: { start_date: string; end_date: string; open_ended?: boolean }): string {
+  return it.open_ended || it.end_date === OPEN_END ? `from ${md(it.start_date)}` : rangeLabel(it.start_date, it.end_date);
+}
 export function rangeLabel(a: string, b: string): string {
   if (a === b) return md(a);
   return a.slice(0, 7) === b.slice(0, 7) ? `${md(a)}–${Number(b.slice(8, 10))}` : `${md(a)}–${md(b)}`;
@@ -200,7 +208,10 @@ const SERIOUS = new Set<LiveCategory>(["crime", "enforcement", "protest", "milit
  * "Presidential election: <winner> won, Dec 14 (Reuters)."
  */
 export function makeLine(it: Omit<LiveItem, "line" | "key">, today = new Date().toISOString().slice(0, 10)): string {
-  const when = rangeLabel(it.start_date, it.end_date);
+  const when = whenLabel(it);
+  if (it.category === "rule") {
+    return `${it.event}${it.where ? ` in ${it.where}` : ""}, in force ${when}${it.effect && it.effect !== it.event ? `: ${it.effect}` : ""} (${it.source_name}).`;
+  }
   const effect = it.effect && it.effect !== it.event ? `: ${it.effect}` : "";
   if (it.category === "election" || it.category === "weather_warning" || !it.where) {
     return `${it.event}${it.where && it.category !== "election" ? ` in ${it.where}` : ""}, ${when}${effect} (${it.source_name}).`;
@@ -239,6 +250,7 @@ Report only these categories:
 - state_action: curfews, police checkpoints, states of emergency or other police or state actions affecting travelers.
 - military: active military presence or deployment in the city.
 - security_event: summits, heads-of-state visits or major security operations.
+- rule: a new or changed government rule that affects travelers and is in force during the traveler's dates (e.g. a new border or entry declaration, a long-term curfew or restriction). Official source required. end_date empty if the rule has no end date.
 
 Do not report: festivals, holidays, concerts, sports, weather, storm seasons, routine crime away from the airport, general travel advice.
 
@@ -252,6 +264,7 @@ Report only these categories:
 - strike: national or general strikes, or nationwide transport strikes.
 - state_action: nationwide states of emergency, curfews or border closures.
 - military: active military deployment affecting daily life or travel.
+- rule: a new or changed national government rule that affects travelers and is in force during the traveler's dates (e.g. a new border or entry declaration). Official source required. end_date empty if the rule has no end date.
 
 Do not report: festivals, holidays, weather, local news, general travel advice.
 
@@ -324,19 +337,23 @@ const OPINION = /\b(should|must|outrageous|shameful|unfair|unjust|cruel|heroic|d
 const EVASION = /\b(avoid\w*|evad\w*|bypass\w*|hid(e|ing)|steer clear|stay away|get around|escap\w*|tip[- ]?offs?|warn (others|friends)|without being (seen|caught|stopped|checked))\b/i;
 
 const CATS = new Set<LiveCategory>([
-  "security_event", "closure", "strike", "airport_disruption", "protest", "enforcement", "crime", "military", "state_action", "election", "shutdown",
+  "security_event", "closure", "strike", "airport_disruption", "protest", "enforcement", "crime", "military", "state_action", "election", "shutdown", "rule",
 ]);
 const daysAgo = (d: string, today: string) => (Date.parse(today) - Date.parse(d)) / 86_400_000;
 
 /** Keep only what meets the sourcing rule, recency, wording and the categories. */
 export function validate(raws: Raw[], resultUrls: Map<string, string | null>, stop: LiveStop, today = new Date().toISOString().slice(0, 10)): { items: LiveItem[]; rejected: { raw: Raw; why: string }[] } {
   const items: LiveItem[] = [], rejected: { raw: Raw; why: string }[] = [];
-  for (const raw of raws.slice(0, 12)) {
+  for (let raw of raws.slice(0, 12)) {
     const no = (why: string) => rejected.push({ raw, why });
     const category = raw.category as LiveCategory;
     if (!CATS.has(category)) { no("category"); continue; }
+    // Rules in force: no end date needed and no length limit, but an official source (below).
+    const isRule = category === "rule";
+    const openEnded = isRule && !isDate(raw.end_date);
+    if (openEnded) raw = { ...raw, end_date: OPEN_END };
     if (!isDate(raw.start_date) || !isDate(raw.end_date) || raw.end_date < raw.start_date) { no("dates"); continue; }
-    if ((Date.parse(raw.end_date) - Date.parse(raw.start_date)) / 86_400_000 > 60) { no("longer than 60 days"); continue; }
+    if (!isRule && (Date.parse(raw.end_date) - Date.parse(raw.start_date)) / 86_400_000 > 60) { no("longer than 60 days"); continue; }
     const reported = isDate(raw.reported_date) ? raw.reported_date : null;
     if (reported && reported > today) { no("reported in the future"); continue; }
     // Scheduled for the trip dates, or reported in the last 7 days (election results: 30).
@@ -346,7 +363,7 @@ export function validate(raws: Raw[], resultUrls: Map<string, string | null>, st
     const recent = category === "election"
       ? fresh(reported ?? raw.end_date, 30)
       : fresh(reported, 7) || (raw.end_date >= today && fresh(raw.start_date, 7));
-    if (!inTrip && !recent) { no("not in the trip dates or the recency window"); continue; }
+    if (isRule ? !inTrip : !inTrip && !recent) { no(isRule ? "not in force during the trip" : "not in the trip dates or the recency window"); continue; }
     const urls = [...new Set((raw.source_urls ?? []).filter((u) => typeof u === "string"))];
     const found = urls.filter((u) => resultUrls.has(normUrl(u)) && !NOT_SOURCES.test(host(u)));
     if (!found.length) { no("sources not in search results"); continue; }
@@ -354,6 +371,7 @@ export function validate(raws: Raw[], resultUrls: Map<string, string | null>, st
     const outlets = [...new Set(found.filter(isOutlet).map((u) => site(host(u))))];
     if (!official.length && !outlets.length) { no("no official source or established outlet"); continue; }
     if (SERIOUS.has(category) && !official.length && outlets.length < 2) { no("serious report needs an official source or two outlets"); continue; }
+    if (isRule && !official.length) { no("a rule needs an official source"); continue; }
     const event = clean(raw.event, 60), effect = clean(raw.effect, 80), where = clean(raw.where ?? raw.area, 60);
     if (event.length < 3) { no("wording"); continue; }
     const words = [event, effect, where].join(" ");
@@ -367,7 +385,7 @@ export function validate(raws: Raw[], resultUrls: Map<string, string | null>, st
       ? officialName(official[0], raw.official_source_name ? clean(raw.official_source_name, 50) : null)
       : outlets.slice(0, 2).map(outletName).join(" and ");
     const base = {
-      category, event, effect, scope, area: where || null, where: where || null, reported_date: reported,
+      category, event, effect, scope, area: where || null, where: where || null, reported_date: reported, ...(openEnded ? { open_ended: true } : {}),
       start_date: raw.start_date, end_date: raw.end_date, official: isOff, major: isMajor(category, isOff, scope), source_name, sources,
     };
     items.push({ ...base, key: liveKey(category, event, raw.start_date), line: makeLine(base, today) });
