@@ -2,7 +2,9 @@
 //
 // - Refresh policy: a place is re-checked once a day while its dates are more
 //   than 7 days out, every 12 hours within 7 days.
-// - Monthly cap (ops_settings.live_search_cap_usd, default $50) on what live
+// - Departure, connection and return airports are checked only within 3 days
+//   of their flight; the destination and the country check every time.
+// - Monthly cap (ops_settings.live_search_cap_usd, default $100) on what live
 //   checks cost: web searches ($10 per 1,000) plus the model tokens they use
 //   (search results are billed as input tokens). At the cap only urgent checks
 //   run: places whose dates start within 48 hours or are under way.
@@ -15,7 +17,7 @@ type Db = any;
 
 // claude-sonnet-4-6 list prices (platform.claude.com/docs/en/about-claude/pricing).
 const PRICE = { input: 3 / 1e6, output: 15 / 1e6, cacheRead: 0.3 / 1e6, cacheWrite: 3.75 / 1e6, search: 10 / 1000 };
-const DEFAULT_CAP_USD = 50;
+const DEFAULT_CAP_USD = 100;
 const DAY = 86_400_000;
 
 export type Usage = {
@@ -43,8 +45,15 @@ const today = () => new Date().toISOString().slice(0, 10);
 const daysUntil = (iso: string) => Math.floor((Date.parse(iso + "T00:00:00Z") - Date.parse(today() + "T00:00:00Z")) / DAY);
 
 /** Hours a live check stays fresh: 24 while >7 days out, 12 within 7 days. */
-export function refreshHours(stop: { start: string }): number {
+export function refreshHours(stop: { start: string; role?: string }): number {
+  if (stop.role === "country") return 24; // one shared check a day
   return daysUntil(stop.start) > 7 ? 24 : 12;
+}
+
+/** Destination and country: always due. Other stops (airports on the way): within 3 days of the flight, until it's past. */
+export function isDue(stop: { role?: string; start: string; end: string }): boolean {
+  if (!stop.role || stop.role === "destination" || stop.role === "country") return true;
+  return daysUntil(stop.start) <= 3 && stop.end >= today();
 }
 
 /** Urgent: dates start within 48 hours, or are under way. Runs even at the cap. */

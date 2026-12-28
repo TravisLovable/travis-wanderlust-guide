@@ -19,7 +19,7 @@
 
 import { adbGet } from "./aerodatabox.ts";
 import { customsLine, type Programs } from "./customs.ts";
-import { cachedLiveGround, liveGround, type LiveItem, liveKey, type LiveResult, type LiveStop } from "./groundLive.ts";
+import { cachedLiveGround, countryStop, liveGround, type LiveItem, liveKey, type LiveResult, type LiveStop } from "./groundLive.ts";
 import { onTheGround } from "./onTheGround.ts";
 import { type PlanLeg, planB } from "./planB.ts";
 import { type Place, resolvePlace, type ToolContext } from "./tripTools.ts";
@@ -138,8 +138,11 @@ export async function locateLegs(ctx: ToolContext, legs: StopLeg[]): Promise<Loc
   }));
 }
 
-const stopAt = (role: LiveStop["role"], city: string, p: Place | null, start: string, end: string): LiveStop | null =>
-  p?.country_code ? { role, city, region: regionOf(p.formatted_address), country_code: p.country_code, lat: p.lat, lng: p.lng, start, end } : null;
+const stopAt = (role: LiveStop["role"], city: string, p: Place | null, start: string, end: string, airports: string[] = []): LiveStop | null =>
+  p?.country_code ? { role, city, region: regionOf(p.formatted_address), country_code: p.country_code, lat: p.lat, lng: p.lng, start, end, ...(airports.length ? { airports } : {}) } : null;
+
+/** "MIA airport": the model looks the code up. */
+const airportLabel = (iata: string) => `${iata} airport`;
 
 /** The first flight that lands in `homeCC` from abroad (the port of entry), if any. */
 export function returnLeg(legs: Located[], homeCC: string): Located | null {
@@ -150,23 +153,32 @@ export function returnLeg(legs: Located[], homeCC: string): Located | null {
 export function stopsFor(trip: TripPlace | null, legs: Located[], home: { city: string; place: Place } | null, homeCC: string | null): LiveStop[] {
   const out: (LiveStop | null)[] = [];
   if (trip?.country_code) {
+    // The destination's airports: where the trip lands and where it flies home from.
+    const cc = trip.country_code;
+    const airports = [...new Set(legs.flatMap((l) => [
+      ...(l.arr_country === cc && l.dep_country !== cc ? [l.arr_iata] : []),
+      ...(l.dep_country === cc && l.arr_country !== cc ? [l.dep_iata] : []),
+    ]))].map(airportLabel);
+    const start = trip.open_start ? trip.end_date : trip.start_date;
     out.push({
-      role: "destination", city: trip.destination_name, region: regionOf(trip.formatted_address), country_code: trip.country_code,
-      lat: trip.latitude, lng: trip.longitude, start: trip.open_start ? trip.end_date : trip.start_date, end: trip.end_date,
+      role: "destination", city: trip.destination_name, region: regionOf(trip.formatted_address), country_code: cc,
+      lat: trip.latitude, lng: trip.longitude, start, end: trip.end_date, ...(airports.length ? { airports } : {}),
     });
+    // National items (elections, shutdowns, national strikes): one shared check a day per country.
+    out.push(countryStop(cc, countryName(cc), start, trip.end_date));
   }
-  if (legs[0]) out.push(stopAt("departure", legs[0].dep_city ?? legs[0].dep_iata, legs[0].dep_place, legs[0].dep_date, legs[0].dep_date));
+  if (legs[0]) out.push(stopAt("departure", legs[0].dep_city ?? legs[0].dep_iata, legs[0].dep_place, legs[0].dep_date, legs[0].dep_date, [airportLabel(legs[0].dep_iata)]));
   for (let i = 0; i + 1 < legs.length; i++) {
     const a = legs[i], b = legs[i + 1];
     const gapH = (Date.parse(b.sched_dep_utc ?? "") - Date.parse(a.sched_arr_utc ?? "")) / 3_600_000;
     if (a.arr_iata === b.dep_iata && gapH >= LONG_LAYOVER_HOURS && gapH < 72) {
-      out.push(stopAt("connection", a.arr_city ?? a.arr_iata, a.arr_place, arrDate(a), b.dep_date));
+      out.push(stopAt("connection", a.arr_city ?? a.arr_iata, a.arr_place, arrDate(a), b.dep_date, [airportLabel(a.arr_iata)]));
     }
   }
   const ret = homeCC ? returnLeg(legs, homeCC) : null;
   if (ret) {
     const d = arrDate(ret);
-    out.push(stopAt("port_of_entry", ret.arr_city ?? ret.arr_iata, ret.arr_place, d, addDays(d, COMING_HOME_DAYS)));
+    out.push(stopAt("port_of_entry", ret.arr_city ?? ret.arr_iata, ret.arr_place, d, addDays(d, COMING_HOME_DAYS), [airportLabel(ret.arr_iata)]));
     if (home && ret.arr_place && km(home.place.lat, home.place.lng, ret.arr_place.lat, ret.arr_place.lng) > 50) {
       out.push(stopAt("home", home.city.split(",")[0], home.place, d, addDays(d, COMING_HOME_DAYS)));
     }

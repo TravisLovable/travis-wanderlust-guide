@@ -18,6 +18,7 @@ import { TripSections, type SectionKey } from '@/components/travis/results/TripS
 import { PassportExpiryPrompt } from '@/components/travis/PassportExpiryPrompt';
 import { toCountryCode } from '@/lib/countryCodes';
 import { shareBrief } from '@/lib/shareBrief';
+import { airportsOf, defaultAirport, useArrivalAirports, useTransportGuide } from '@/lib/transportGuide';
 
 interface ResultsPageProps {
   placeDetails: SelectedPlace | null;
@@ -89,7 +90,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   const wantsBrief = !!tripArgs?.brief;
   const firstName = tripArgs?.brief?.firstName ?? '';
   const insights: TravisInsights | null = React.useMemo(() => {
-    if (serverBrief) return { ...EMPTY_INSIGHTS, greeting: serverBrief.greeting, summary: serverBrief.summary };
+    if (serverBrief) return { ...EMPTY_INSIGHTS, greeting: serverBrief.greeting, summary: serverBrief.summary, summaryLinks: serverBrief.summaryLinks ?? null };
     if (!wantsBrief) return null;
     const h = new Date().getHours();
     const tod = h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening';
@@ -114,6 +115,11 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   // Share: a read-only link to the brief as shown now.
   const briefText = [insights?.greeting, insights?.summary].filter(Boolean).join('\n\n') || null;
   const monitor = useTripMonitor({ placeDetails, dates, briefText });
+  // Transport tile: the best way in from the arrival airport (else the main one).
+  const tripId = monitor.state.kind === 'trip' ? monitor.state.tripId : null;
+  const transport = useTransportGuide(placeDetails);
+  const arrival = useArrivalAirports(tripId);
+  const airport = transport.guide ? defaultAirport(airportsOf(transport.guide), arrival) : null;
   const [shareState, setShareState] = useState<'idle' | 'busy' | 'copied'>('idle');
   const handleShare = async () => {
     if (!briefText) return;
@@ -164,6 +170,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             onShare={briefText && !insightsLoading ? handleShare : undefined}
             shareState={shareState}
             here={here}
+            timeZone={factsReady ? facts?.time?.destinationTimeZone ?? null : null}
             entryBadge={
               // No passport: entry wasn't checked, so no "Clear to go".
               factsReady && badgeCount !== null && !facts?.entryLocked
@@ -189,6 +196,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             facts={factsReady ? facts : null}
             ground={factsReady && ground ? { ...ground, checked_at: ground.checked_at ?? (checkedAt ? new Date(checkedAt).toISOString() : null) } : null}
             dots={dots}
+            tripId={tripId}
           />
           </div>
           <span aria-hidden className="rs-gap" />
@@ -201,7 +209,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
           <span aria-hidden className="rs-gap" />
           <SummaryGrid
             facts={factsReady ? facts : null}
-            trip={{ lat: placeDetails?.latitude, lng: placeDetails?.longitude, checkin: dates.checkin, checkout: dates.checkout }}
+            trip={{ lat: placeDetails?.latitude, lng: placeDetails?.longitude, checkin: dates.checkin, checkout: dates.checkout, airport }}
           />
           <span aria-hidden className="rs-gap" />
           <WatchTripBar monitor={monitor} dates={dates} here={here} />

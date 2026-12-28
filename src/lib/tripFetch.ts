@@ -53,6 +53,8 @@ export type TripArgs = {
 export type BriefPart = {
   greeting: string;
   summary: string;
+  /** Form names in the summary linked to their official sites (approved forms only; checked on the server). */
+  summaryLinks?: { text: string; url: string }[];
   source: 'template' | 'ai';
   beforeYouGo: { text: string; section: string }[];
 };

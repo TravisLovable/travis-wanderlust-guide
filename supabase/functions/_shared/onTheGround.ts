@@ -66,6 +66,8 @@ export type OnTheGround = {
   start_date: string;
   end_date: string;
   items: GroundItem[];
+  /** Sources actually read for this answer, in plain names ("US State Dept", "UK government"). */
+  checked_sources: string[];
 };
 
 export type GroundInput = {
@@ -471,7 +473,7 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
   await refreshAdvisoriesIfStale(db).catch(() => false);
 
   // Rule windows can start the day before an election, so look a few days around the trip.
-  const [advisory, { data: rules }, { data: elections }, regionHits, uk] = await Promise.all([
+  const [advisory, { data: rules, error: rulesErr }, { data: elections, error: electionsErr }, regionHits, uk] = await Promise.all([
     advisoryFor(db, cc),
     db.from("civic_rules").select("*").eq("country_code", cc).eq("active", true),
     db.from("elections").select("*").eq("country_code", cc)
@@ -636,5 +638,11 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
   }
 
   items.sort((a, b) => Number(b.dot) - Number(a.dot) || (a.start_date ?? "").localeCompare(b.start_date ?? ""));
-  return { country_code: cc, start_date: start, end_date: end, items };
+  // Only sources that answered: a source that was down isn't "checked".
+  const checked_sources = [
+    advisory ? "US State Dept" : null,
+    uk ? "UK government" : null,
+    !rulesErr && !electionsErr ? "local rules and elections" : null,
+  ].filter((x): x is string => !!x);
+  return { country_code: cc, start_date: start, end_date: end, items, checked_sources };
 }

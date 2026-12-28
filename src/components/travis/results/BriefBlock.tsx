@@ -95,9 +95,36 @@ export function BriefBlock({ insights, loading, factsReady, checkedAt }: BriefBl
               textWrap: "pretty",
             }}
           >
-            {text || "Brief unavailable right now. The facts below are live."}
+            {text ? <Linked text={text} links={insights?.summaryLinks ?? []} /> : "Brief unavailable right now. The facts below are live."}
           </p>
         )}
       </section>
   );
+}
+
+/**
+ * The brief with form names linked ("Visit Japan Web" → its official site).
+ * The server already kept only approved forms' URLs; this renders the first
+ * mention of each, and only https links.
+ */
+function Linked({ text, links }: { text: string; links: { text: string; url: string }[] }) {
+  const ok = links.filter((l) => l.text && /^https:\/\//.test(l.url) && text.includes(l.text));
+  if (!ok.length) return <>{text}</>;
+  const out: React.ReactNode[] = [];
+  let rest = text;
+  let key = 0;
+  // Earliest mention first, each form once.
+  for (const l of [...ok].sort((a, b) => text.indexOf(a.text) - text.indexOf(b.text))) {
+    const i = rest.indexOf(l.text);
+    if (i < 0) continue;
+    out.push(rest.slice(0, i));
+    out.push(
+      <a key={key++} href={l.url} target="_blank" rel="noopener noreferrer" style={{ color: "inherit", textDecoration: "underline", textUnderlineOffset: 3 }}>
+        {l.text}
+      </a>,
+    );
+    rest = rest.slice(i + l.text.length);
+  }
+  out.push(rest);
+  return <>{out}</>;
 }

@@ -96,6 +96,8 @@ const BANNED: [RegExp, string][] = [
   [/\b(hours? (ahead|behind)|time difference|time zone)\b/i, "time difference (tile)"],
   [/\b(pack (layers|light)|stay hydrated|have (your )?documents|check the forecast|enjoy|safe travels|bon voyage|have fun)\b/i, "generic advice"],
   [/[!?]/, "exclamation or question"],
+  // Links are added by code from approved forms only (briefLinks.ts), never written into the text.
+  [/https?:\/\/|www\.|\b[a-z0-9-]+\.(com|gov|go\.jp|gob\.[a-z]{2}|org|net)\b/i, "URL in text"],
 ];
 
 // Abbreviations a sentence may use for a country named in the insights or profile.
