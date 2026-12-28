@@ -12,6 +12,8 @@ import * as React from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { canPurchase, useAccess, WEB_SUBSCRIBE_LINE, type Access } from "@/lib/billing";
+import { useTexting } from "@/hooks/useTexting";
+import { Paywall } from "@/components/travis/Paywall";
 
 export type GateTrip = { city: string; start: string; end: string };
 type Pending = { trip: GateTrip; then: () => void };
@@ -29,6 +31,7 @@ const Ctx = React.createContext<Gate | null>(null);
 export function SubscribeGateProvider({ children }: { children: React.ReactNode }) {
   const { userProfile } = useAuth();
   const access = useAccess(userProfile?.id);
+  const { connected } = useTexting();
   const [pending, setPending] = React.useState<Pending | null>(null);
 
   const block = React.useCallback((trip: GateTrip, then: () => void) => {
@@ -47,8 +50,17 @@ export function SubscribeGateProvider({ children }: { children: React.ReactNode 
   return (
     <Ctx.Provider value={value}>
       {children}
-      {/* Paywall goes here once its design is approved: <Paywall trip={pending.trip} onDone={...} />. */}
-      {pending && null}
+      {pending && (
+        <Paywall
+          trip={pending.trip}
+          textsOn={connected}
+          onClose={() => setPending(null)}
+          onSubscribed={() => {
+            access.refresh();
+            pending.then();
+          }}
+        />
+      )}
     </Ctx.Provider>
   );
 }

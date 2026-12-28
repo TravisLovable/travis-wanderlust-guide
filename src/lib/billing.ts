@@ -56,8 +56,12 @@ export type Plan = {
   pkg: import("@revenuecat/purchases-capacitor").PurchasesPackage;
 };
 
-/** The two plans from the current offering. Empty when purchasing isn't available. */
-export async function loadPlans(): Promise<Plan[]> {
+/** The two plans from the current offering. Empty when purchasing isn't available or Apple doesn't answer in 12 s. */
+export function loadPlans(): Promise<Plan[]> {
+  return Promise.race([plansNow(), new Promise<Plan[]>((r) => setTimeout(() => r([]), 12_000))]);
+}
+
+async function plansNow(): Promise<Plan[]> {
   if (!canPurchase()) return [];
   const P = await rc();
   const cur = (await P.getOfferings()).current;
@@ -97,7 +101,10 @@ export async function buy(plan: Plan): Promise<BuyResult> {
 
 /** Restore purchases (new phone, reinstall). True if access came back. */
 export async function restore(): Promise<boolean> {
-  if (canPurchase()) await (await rc()).restorePurchases();
+  if (canPurchase()) {
+    const done = await Promise.race([(await rc()).restorePurchases().then(() => true), new Promise<false>((r) => setTimeout(() => r(false), 20_000))]);
+    if (!done) throw new Error("Apple didn't answer");
+  }
   return syncAccess();
 }
 

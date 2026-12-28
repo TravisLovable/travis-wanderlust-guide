@@ -119,3 +119,9 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.users_with_access(uuid[]) from public, anon, authenticated;
 grant execute on function public.users_with_access(uuid[]) to service_role;
+
+-- Free access for everyone already on Travis (approved). Runs as the migration
+-- role, so the comp guard above doesn't apply. New sign-ups after this go
+-- through the paywall.
+update public.users set comp_access = true, comp_note = 'beta: free access for existing users'
+where comp_access = false;
