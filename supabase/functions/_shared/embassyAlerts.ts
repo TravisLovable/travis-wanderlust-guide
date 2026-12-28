@@ -222,17 +222,37 @@ export function failureReason(status: number | null, contentType: string | null,
   return [`${what} ${contentType ?? "no content type"}`.trim(), title].filter(Boolean).join(": ").slice(0, 200);
 }
 
+/**
+ * An HTTP client limited to HTTP/1.1. The embassies' host (Amazon CloudFront)
+ * resets HTTP/2 requests from Supabase's servers with a protocol error, while
+ * the same request works elsewhere. Null when the runtime can't make one (then
+ * the default client is used, and the error says so).
+ */
+let http1: { client: Deno.HttpClient | null; note: string } | null = null;
+function http1Client(): { client: Deno.HttpClient | null; note: string } {
+  if (http1) return http1;
+  try {
+    if (typeof Deno?.createHttpClient !== "function") throw new Error("createHttpClient not available");
+    http1 = { client: Deno.createHttpClient({ http1: true, http2: false }), note: "via HTTP/1.1" };
+  } catch (e) {
+    http1 = { client: null, note: `via default client (no HTTP/1.1 client: ${String((e as Error)?.message ?? e).slice(0, 120)})` };
+  }
+  return http1;
+}
+
 async function fetchFeed(url: string): Promise<{ xml: string } | { error: string }> {
+  const { client, note } = http1Client();
   try {
     const r = await fetch(url, {
       signal: AbortSignal.timeout(12000),
       headers: { accept: "application/rss+xml, application/xml;q=0.9", "user-agent": "Mozilla/5.0 (compatible; TravisFeedReader/1.0)" },
+      ...(client ? { client } : {}),
     });
     const body = await r.text().catch(() => null);
     if (r.ok && body && /<rss\b/.test(body)) return { xml: body };
-    return { error: failureReason(r.status, r.headers.get("content-type"), body) };
+    return { error: `${note}: ${failureReason(r.status, r.headers.get("content-type"), body)}` };
   } catch (e) {
-    return { error: failureReason(null, null, null, e) };
+    return { error: `${note}: ${failureReason(null, null, null, e)}` };
   }
 }
 
