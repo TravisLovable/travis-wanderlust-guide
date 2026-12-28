@@ -45,6 +45,10 @@ type GroundAlertItem = {
   urgent: boolean;
   /** A dated alert (US embassy) that drops off after a week: its leaving isn't news. */
   ages_out?: boolean;
+  /** US embassy alerts: the text's key fact, and the alert's link. */
+  fact?: string;
+  fact_short?: string;
+  url?: string;
 };
 type LiveAlertItem = { line: string; city: string; role: string; major: boolean; source_name: string; start_date: string; end_date: string };
 type PassportState =
@@ -137,8 +141,10 @@ export async function collectState(db: Db, trip: Trip, who: Traveler): Promise<A
         short: it.short,
         what_to_do: it.what_to_do,
         source_name: it.source_name,
-        urgent: it.kind === "safety",
+        // Embassy alerts follow quiet hours and the daily limit like other news.
+        urgent: it.kind === "safety" && !it.ages_out,
         ...(it.ages_out ? { ages_out: true } : {}),
+        ...(it.alert_text ? { fact: it.alert_text.fact, fact_short: it.alert_text.fact_short, url: it.source_url } : {}),
       };
     }
   }
@@ -222,6 +228,22 @@ function fit(parts: { lead: string; extra?: string; source?: string }): string {
   if (full.length <= MAX_CHARS) return full;
   const short = join(false);
   return short.length <= MAX_CHARS ? short : short.slice(0, MAX_CHARS - 1).replace(/\s+\S*$/, "") + "…";
+}
+
+/**
+ * A US embassy alert as a text: "Heads up for your Mexico City trip (Dec 30–
+ * Jan 3): the US Embassy reports a demonstration planned in Mexico City, from
+ * … on Dec 30. Embassy alert: https://…". The link is never cut: the location
+ * detail goes first when the text would run long.
+ */
+export function embassyAlertText(T: string, fact: string, factShort: string, url: string): string {
+  const make = (f: string) => `Heads up for your ${T}: ${f}. Embassy alert: ${url}`;
+  const full = make(fact);
+  if (full.length <= MAX_CHARS) return full;
+  const short = make(factShort);
+  if (short.length <= MAX_CHARS) return short;
+  const room = MAX_CHARS - make("").length - 1;
+  return make(factShort.slice(0, Math.max(0, room)).replace(/\s+\S*$/, "") + "…");
 }
 
 /**
@@ -337,13 +359,13 @@ export function diffStates(trip: Trip, prev: AlertState, next: AlertState): { ch
       const action = it.what_to_do ? noDot(it.what_to_do) : `Heads up for your ${T}`;
       add({
         key: `ground+:${k}`, kind: "ground_new", urgent: it.urgent, resolution: false, detail: it,
-        parts: {
-          // "Heads up for your Mexico City trip: US Embassy demonstration alert for Mexico City (Dec 27). Read …"
-          lead: it.ages_out
-            ? `Heads up for your ${T}: ${it.short}.${it.what_to_do ? ` ${it.what_to_do}` : ""}`
-            : it.what_to_do ? `${action}: ${it.short} during your ${T}.` : `${action}: ${it.short}.`,
-          source: it.source_name,
-        },
+        parts: it.fact && it.url
+          // The key fact, then the link: the link names the source.
+          ? { lead: embassyAlertText(T, it.fact, it.fact_short ?? it.fact, it.url) }
+          : {
+            lead: it.what_to_do ? `${action}: ${it.short} during your ${T}.` : `${action}: ${it.short}.`,
+            source: it.source_name,
+          },
       });
     }
     for (const [k, it] of Object.entries(prev.ground)) {

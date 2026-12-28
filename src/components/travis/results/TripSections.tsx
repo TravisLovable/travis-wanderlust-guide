@@ -181,7 +181,7 @@ function SectionBody({
         <EntryCard placeDetails={placeDetails} passport={passport} dates={dates} onKind={onEntryKind} />
       );
     case "health":
-      return framed(<HealthCard placeDetails={placeDetails} domestic={domestic} isLast />);
+      return framed(<HealthCard placeDetails={placeDetails} domestic={domestic} alerts={(ground?.items ?? []).filter((i) => i.section === "health")} isLast />);
     case "pharmacy":
       return <PharmacyIntelCard placeDetails={placeDetails} />;
     case "weather":

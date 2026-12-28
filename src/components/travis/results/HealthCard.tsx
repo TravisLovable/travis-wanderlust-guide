@@ -3,6 +3,7 @@ import * as React from "react";
 import { MustKnowCard } from "./MustKnowCard";
 import type { StatusKind } from "../StatusPip";
 import type { SelectedPlace } from "@/types/place";
+import type { GroundItem } from "@/hooks/useVerifiedTripFacts";
 
 /**
  * Health cell of the Must Know strip — sourced only from CDC Travelers' Health
@@ -19,9 +20,11 @@ type HealthCardProps = {
   /** True when destination is in the traveler's own country. */
   domestic?: boolean;
   isLast?: boolean;
+  /** US embassy health alerts for the trip (from Ground). */
+  alerts?: GroundItem[];
 };
 
-export function HealthCard({ placeDetails, domestic, isLast }: HealthCardProps) {
+export function HealthCard({ placeDetails, domestic, isLast, alerts = [] }: HealthCardProps) {
   const cc = placeDetails?.country_code?.toUpperCase() ?? null;
   const [data, setData] = React.useState<CdcData | null>(null);
 
@@ -91,8 +94,9 @@ export function HealthCard({ placeDetails, domestic, isLast }: HealthCardProps) 
     : null;
 
   return (
+    <>
     <MustKnowCard
-      kind={domestic ? "cleared" : kind}
+      kind={alerts.length ? "attention" : domestic ? "cleared" : kind}
       label="Health"
       headline={headline}
       sub={sub}
@@ -113,5 +117,17 @@ export function HealthCard({ placeDetails, domestic, isLast }: HealthCardProps) 
       }
       isLast={isLast}
     />
+    {alerts.map((a, i) => (
+      <div key={`alert-${i}`} className="font-travis" style={{ padding: "0 16px 16px" }}>
+        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.4, color: "var(--ink)" }}>{a.body}</p>
+        <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--ink-3)" }}>
+          {a.when} ·{" "}
+          <a href={a.source_url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
+            {a.source_name} ↗
+          </a>
+        </p>
+      </div>
+    ))}
+    </>
   );
 }
