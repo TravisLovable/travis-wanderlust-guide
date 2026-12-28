@@ -54,7 +54,7 @@ export function useMonitoredTrips() {
     const { data, error: e } = await (supabase as any)
       .from("trips")
       .select(COLS)
-      .in("status", ["watching", "paused"])
+      .in("status", ["watching", "pending", "paused"])
       .gte("end_date", localToday())
       .order("start_date");
     setLoading(false);
@@ -63,7 +63,8 @@ export function useMonitoredTrips() {
       setRows([]);
       return;
     }
-    setRows((data ?? []) as MonitoredTrip[]);
+    // Pending (saved, opt-in text not arrived yet) shows as on.
+    setRows(((data ?? []) as (Omit<MonitoredTrip, "status"> & { status: string })[]).map((r) => ({ ...r, status: r.status === "paused" ? "paused" : "watching" })));
   }, [user]);
 
   useEffect(() => {
@@ -76,9 +77,9 @@ export function useMonitoredTrips() {
   /** Monitoring on/off. Never deletes. */
   const setStatus = useCallback(async (id: string, status: "watching" | "paused") => {
     setRows((rs) => rs.map((r) => (r.id === id ? { ...r, status } : r)));
-    const ok = await updateTrip(id, status);
-    if (!ok) fetchRows();
-    return ok;
+    const r = await setTripStatus(id, status);
+    if (r !== "ok") fetchRows();
+    return r;
   }, [fetchRows]);
 
   /**
@@ -109,13 +110,22 @@ export function useMonitoredTrips() {
   return { rows, loading, error, refetch: fetchRows, setStatus, remove };
 }
 
-export async function updateTrip(id: string, status: "watching" | "paused" | "removed"): Promise<boolean> {
+/**
+ * Monitoring on/off/removed, through the server: turning a trip on needs a
+ * subscription (or free access), and before the opt-in text arrives "on" is
+ * held as pending. "subscription" = no access: show the paywall.
+ */
+export async function setTripStatus(id: string, status: "watching" | "paused" | "removed"): Promise<"ok" | "subscription" | "error"> {
+  const { data, error } = await supabase.functions.invoke("watch-trip", { body: { set_status: { trip_id: id, status } } });
+  if (!error && data?.status) return "ok";
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { error } = await (supabase as any)
-    .from("trips")
-    .update({ status, updated_at: new Date().toISOString() })
-    .eq("id", id);
-  return !error;
+  const ctx = (error as any)?.context;
+  if (ctx?.status === 402) return "subscription";
+  return "error";
+}
+
+export async function updateTrip(id: string, status: "watching" | "paused" | "removed"): Promise<boolean> {
+  return (await setTripStatus(id, status)) === "ok";
 }
 
 const bySoonest = (a: MonitoredTrip, b: MonitoredTrip) => a.start_date.localeCompare(b.start_date);

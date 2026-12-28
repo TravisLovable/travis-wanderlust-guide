@@ -25,6 +25,7 @@
 //      Same caps, quiet hours and daily limit for everyone.
 
 import { adminClient, sendText } from "../_shared/sendblue.ts";
+import { usersWithAccess } from "../_shared/billing.ts";
 import {
   collectLive, collectState, deliveryDecision, diffStates, hoursUntil, liveChanges, MAX_CHARS, mergeBaseline, URGENT_ANY_HOUR_WITHIN_H,
   type AlertChange, type AlertState, type Trip,
@@ -68,8 +69,11 @@ async function detect(db: Db, onlyTrip: string | null) {
     .eq("status", "watching")
     .gte("end_date", today);
   if (onlyTrip) q = q.eq("id", onlyTrip);
-  const { data: trips, error } = await q;
+  const { data: all, error } = await q;
   if (error) throw new Error(error.message);
+  // Only trips whose traveler has access (subscription or comp).
+  const access = await usersWithAccess(db, (all ?? []).map((t: { user_id: string }) => t.user_id));
+  const trips = (all ?? []).filter((t: { user_id: string }) => access.has(t.user_id));
 
   const summary = { checked: 0, baselined: 0, queued: 0, skipped_recent: 0, coming_home: 0, forms: 0 };
   const ids = (trips ?? []).map((t: { id: string }) => t.id);
@@ -271,6 +275,7 @@ async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
   if (error) throw new Error(error.message);
 
   const out = { delivered: 0, sent_live: 0, waiting_hours: 0, waiting_cap: 0, skipped: 0, testers: testers.size };
+  const access = await usersWithAccess(db, (queued ?? []).map((a: { user_id: string }) => a.user_id));
   const sentToday = new Map<string, number>(); // trip -> count this local day (this run + earlier)
 
   for (const a of queued ?? []) {
@@ -278,6 +283,7 @@ async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
     // Trip removed or over, or the traveler can't be texted: never deliver.
     const today = now.toISOString().slice(0, 10);
     const reason = tr.status !== "watching" ? "trip no longer watched"
+      : !access.has(a.user_id) ? "no subscription"
       : tr.end_date < today ? "trip ended"
       : !u.sms_opt_in || u.sms_opted_out_at ? "not opted in to texts"
       : !u.phone_e164 ? "no phone number"

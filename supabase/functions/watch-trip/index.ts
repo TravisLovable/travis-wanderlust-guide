@@ -6,6 +6,16 @@
 // → 200 { trip: { id, destination_name, start_date, end_date }, existing, linked,
 //         text?: { number, body } }   // text: only when the phone isn't linked yet
 //
+// POST { set_status: { trip_id, status: "watching" | "paused" | "removed" } } → 200 { status }
+//   The pause/resume switch. Turning a trip on needs access (402 otherwise);
+//   before the opt-in text arrives it becomes "pending", not "watching".
+//
+// POST { sync_subscription: true } → 200 { access }
+//   After a purchase or Restore: reads the subscription from RevenueCat now.
+//
+// Saving needs access: 402 { error: "subscription required" } without it.
+// Before the opt-in text arrives, a saved trip is "pending" (nothing runs).
+//
 // POST { link_only: true } → 200 { linked, text? }
 //   A link text whose code isn't tied to a trip yet. The app fetches one ahead
 //   of time so "Monitor this trip" can open Messages straight away; passing it
@@ -18,6 +28,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.54.0";
 import { adminClient } from "../_shared/sendblue.ts";
 import { attachLinkCode, createLinkCode, dateRangeLabel, saveTrip } from "../_shared/trips.ts";
+import { hasAccess, hasAccessFresh, SUBSCRIPTION_REQUIRED, syncSubscription } from "../_shared/billing.ts";
 import { resolvePlace, timeZoneAt, type Place, type ToolContext } from "../_shared/tripTools.ts";
 
 const cors = {
@@ -53,6 +64,25 @@ Deno.serve(async (req) => {
 
   const body = await req.json().catch(() => ({}));
   const linked = !!(user.phone_e164 && user.phone_verified_at && user.sms_opt_in && !user.sms_opted_out_at);
+
+  if (body?.sync_subscription === true) {
+    await syncSubscription(db, user.id);
+    return json({ access: await hasAccess(db, user.id) });
+  }
+
+  if (body?.set_status && typeof body.set_status === "object") {
+    const tripId = String(body.set_status.trip_id ?? "");
+    const want = String(body.set_status.status ?? "");
+    if (!["watching", "paused", "removed"].includes(want)) return json({ error: "status" }, 400);
+    const { data: trip } = await db.from("trips").select("id, status").eq("id", tripId).eq("user_id", user.id).maybeSingle();
+    if (!trip) return json({ error: "trip not found" }, 404);
+    if (want === "watching" && !(await hasAccessFresh(db, user.id).catch(() => false))) return json({ error: SUBSCRIPTION_REQUIRED }, 402);
+    // Not linked yet: on means "pending" until the opt-in text arrives.
+    const next = want === "watching" && !linked ? "pending" : want;
+    const { error } = await db.from("trips").update({ status: next, updated_at: new Date().toISOString() }).eq("id", tripId);
+    if (error) return json({ error: /subscription required/i.test(error.message) ? SUBSCRIPTION_REQUIRED : "update failed" }, /subscription required/i.test(error.message) ? 402 : 500);
+    return json({ status: next });
+  }
 
   if (body?.link_only === true) {
     if (linked) return json({ linked: true });
@@ -97,8 +127,10 @@ Deno.serve(async (req) => {
     briefText: typeof body?.brief_text === "string" ? body.brief_text : null,
     ctx,
     beforeSnapshot: homeTimeZone,
+    // Monitoring starts when the opt-in text arrives (redeemLinkCode turns pending → watching).
+    status: linked ? "watching" : "pending",
   });
-  if ("error" in res) return json({ error: res.error }, 400);
+  if ("error" in res) return json({ error: res.error }, res.error === SUBSCRIPTION_REQUIRED ? 402 : 400);
   if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(res.snapshot);
   else await res.snapshot;
 
@@ -111,6 +143,7 @@ Deno.serve(async (req) => {
     },
     existing: res.existing,
     linked,
+    status: res.trip.status,
   };
   if (!linked) {
     const given = typeof body?.link_code === "string" ? body.link_code : null;
