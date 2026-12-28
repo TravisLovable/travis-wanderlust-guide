@@ -1,35 +1,51 @@
-// Ground, live layer: what's happening on the ground in one place for the
-// days a traveler is there, beyond the scheduled sources (civic rules,
-// State Dept advisories).
+// Ground, live layer: political, government, police/state and city/airport
+// disruption news for one place and the days a traveler is there, beyond the
+// scheduled sources (civic rules, US/UK advisories).
 //
-//   - Live search (Claude + web search): security events (National Special
-//     Security Events, summits, heads-of-state visits), official closure and
-//     traffic warnings, strikes that hit travel, airport disruptions.
+//   - Live search (Claude + web search), per place:
+//       airport: strikes, understaffing and long security/immigration waits,
+//         immigration enforcement or crime reported at or around it, major
+//         construction, road closures on the routes in and out;
+//       city: protests and unrest, strikes, police/state actions (curfews,
+//         checkpoints, states of emergency), military presence, security
+//         events, official closures;
+//       country (one shared check a day): elections and results from the
+//         last 30 days, government shutdowns that affect travel, national
+//         strikes, nationwide emergencies, military deployments.
+//     Not Ground: festivals and holidays (Events), weather (Weather).
 //   - US places: National Weather Service warnings that affect travel
-//     (warnings only, never forecasts). Deterministic, no AI.
+//     (warnings only, never forecasts). Deterministic, no AI; texts only.
 //
 // The model only finds and extracts. Code decides what's kept:
-//   - every source URL must be one the search actually returned,
-//   - sourcing rule: an official source (.gov, county/city/state, airport,
-//     weather service), or two different credible news outlets,
-//   - dated: start and end dates that overlap the window,
-//   - the wording sent to travelers is assembled here from those fields.
+//   - every source URL must be one the search actually returned, on an
+//     allowed site: official (governments, embassies, airports, transit,
+//     weather services) or an established news outlet (OUTLETS). Social
+//     media, blogs and forums never count (and are blocked in the search);
+//   - serious reports (crime, enforcement, unrest, military, police/state
+//     actions, security events) need an official source or two outlets;
+//   - recency: scheduled for the trip dates, or reported in the last 7 days;
+//     election results in the last 30 days;
+//   - neutral wording: no alarming or political words, no opinions, never
+//     advice on avoiding authorities or enforcement;
+//   - the wording sent to travelers is assembled here from those fields:
+//     what, where, when, source.
 // "Major" items (security events, official countywide/citywide closure or
 // traffic warnings, travel strikes, airport disruptions, severe weather
 // warnings) are always surfaced, even in the traveler's home city.
 
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
-import { alertIfNeeded, budget, isUrgent, refreshHours, Spend } from "./liveBudget.ts";
+import { alertIfNeeded, budget, isDue, isUrgent, refreshHours, Spend } from "./liveBudget.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
 
 const MODEL = "claude-sonnet-4-6"; // same model as the texting assistant
-const MAX_SEARCHES = 5;
+const MAX_SEARCHES = 6;
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export type LiveStop = {
-  role: "destination" | "departure" | "connection" | "port_of_entry" | "home";
+  /** country: the shared once-a-day check for national items (city = country name). */
+  role: "destination" | "departure" | "connection" | "port_of_entry" | "home" | "country";
   city: string;
   /** State / province, e.g. "Florida". */
   region: string | null;
@@ -38,9 +54,15 @@ export type LiveStop = {
   lng: number;
   start: string;
   end: string;
+  /** Airports checked with this place, e.g. ["Haneda Airport (HND)"]. Empty: the city only. */
+  airports?: string[];
+  /** Country check: the trip's own dates (the check itself covers today + 90 days, shared by every trip). */
+  trip?: { start: string; end: string };
 };
 
-export type LiveCategory = "security_event" | "closure" | "strike" | "airport_disruption" | "weather_warning" | "civic_rule" | "safety";
+export type LiveCategory =
+  | "security_event" | "closure" | "strike" | "airport_disruption" | "protest" | "enforcement" | "crime" | "military"
+  | "state_action" | "election" | "shutdown" | "weather_warning" | "civic_rule" | "safety";
 
 export type LiveItem = {
   /** Stable across runs: category + event + start date (+ place). */
@@ -52,6 +74,10 @@ export type LiveItem = {
   area: string | null;
   start_date: string;
   end_date: string;
+  /** Where it is, e.g. "Miami International Airport, Terminal D". */
+  where?: string | null;
+  /** The day the source reported it (breaking items). */
+  reported_date?: string | null;
   official: boolean;
   major: boolean;
   source_name: string;
@@ -60,7 +86,8 @@ export type LiveItem = {
   line: string;
 };
 
-export type LiveResult = { ok: true; items: LiveItem[]; cached: boolean } | { ok: false; error: string };
+/** skipped: not checked this time (an airport more than 3 days before its flight); items are the last check's, if any. */
+export type LiveResult = { ok: true; items: LiveItem[]; cached: boolean; skipped?: boolean } | { ok: false; error: string };
 
 // --------------------------------------------------------------- sourcing
 
@@ -93,6 +120,8 @@ const OFFICIAL_HOSTS = new Set([
   "mwaa.com", "flyreagan.com", "flydulles.com", "massport.com", "flysfo.com", "flysea.org", "portseattle.org",
   "cityofdoral.com", "fll.net", "broward.org", "flytpa.com", "tampaairport.com", "orlandoairports.net", "heathrow.com", "parisaeroport.fr",
   "schiphol.nl", "fraport.com", "aena.es", "metoffice.gov.uk", "meteofrance.com", "tfl.gov.uk", "mta.info", "wmata.com",
+  "tokyo-haneda.com", "narita-airport.jp", "aicm.com.mx", "eldorado.aero", "torontopearson.com", "riogaleao.com",
+  "aeropuertosargentina.com", "lima-airport.com", "aerocivil.gov.co", "airports.co.za", "changiairport.com", "hongkongairport.com",
 ]);
 export const isOfficial = (u: string) => {
   const h = host(u);
@@ -107,6 +136,8 @@ const OUTLETS = new Set([
   "orlandosentinel.com", "palmbeachpost.com", "local10.com", "click2houston.com", "news4jax.com", "clickorlando.com",
   "aljazeera.com", "france24.com", "dw.com", "elpais.com", "eltiempo.com", "lemonde.fr", "spiegel.de", "japantimes.co.jp",
   "scmp.com", "abc.net.au", "cbc.ca", "globalnews.ca", "independent.co.uk", "telegraph.co.uk", "skynews.com", "euronews.com",
+  "afp.com", "nhk.or.jp", "kyodonews.net", "eluniversal.com.mx", "reforma.com", "milenio.com", "semana.com", "folha.uol.com.br",
+  "oglobo.globo.com", "clarin.com", "lanacion.com.ar", "elcomercio.pe", "bangkokpost.com", "news.sky.com",
 ]);
 const isOutlet = (u: string) => {
   const h = host(u), s = site(h);
@@ -116,7 +147,12 @@ const isOutlet = (u: string) => {
   return /^(nbc|cbs|abc|fox)[a-z0-9]*\.com$/.test(s) || /^[kw][a-z]{2,3}(tv)?\.com$/.test(s);
 };
 /** Never counts as a source. */
-const NOT_SOURCES = /(^|\.)(wikipedia\.org|substack\.com|medium\.com|reddit\.com|x\.com|twitter\.com|facebook\.com|instagram\.com|tiktok\.com|youtube\.com|linkedin\.com|quora\.com)$/;
+const NOT_SOURCES = /(^|\.)(wikipedia\.org|substack\.com|medium\.com|reddit\.com|x\.com|twitter\.com|facebook\.com|instagram\.com|tiktok\.com|youtube\.com|linkedin\.com|quora\.com|threads\.net|tripadvisor\.com|blogspot\.com|wordpress\.com)$/;
+/** Kept out of the search itself (social media, blogs, forums). */
+const BLOCKED_DOMAINS = [
+  "x.com", "twitter.com", "facebook.com", "instagram.com", "tiktok.com", "reddit.com", "youtube.com", "threads.net", "linkedin.com",
+  "medium.com", "substack.com", "quora.com", "tripadvisor.com", "blogspot.com", "wordpress.com", "wikipedia.org",
+];
 
 /** Plain names for official sites, e.g. "Miami-Dade County". */
 const OFFICIAL_NAMES: Record<string, string> = {
@@ -148,45 +184,82 @@ export function clean(s: unknown, max: number): string {
 const isDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
 const overlaps = (a1: string, a2: string, b1: string, b2: string) => a1 <= b2 && b1 <= a2;
 
-/** Security events, travel strikes, airport disruptions and weather warnings are major; closures when official and wide. */
+/** Everything in Ground's scope is major (told at every stop) except local, non-official closures. */
 export function isMajor(category: LiveCategory, official: boolean, scope: string): boolean {
   if (category === "civic_rule") return false; // scheduled local rules: destination only
-  if (category === "closure") return official && /^(countywide|citywide|regional|statewide)$/.test(scope);
+  if (category === "closure") return official && /^(countywide|citywide|regional|statewide|airport)$/.test(scope);
   return true;
 }
 
-function makeLine(it: Omit<LiveItem, "line" | "key">): string {
-  return `${it.event}: ${it.effect}, ${rangeLabel(it.start_date, it.end_date)} (${it.source_name}).`;
+/** Serious reports: shown only with an official source or two different outlets. */
+const SERIOUS = new Set<LiveCategory>(["crime", "enforcement", "protest", "military", "state_action", "security_event"]);
+
+/**
+ * What, where, when, source: "ICE enforcement activity reported at Miami
+ * International Airport, Terminal D, Jan 3 (Miami Herald)." Elections:
+ * "Presidential election: <winner> won, Dec 14 (Reuters)."
+ */
+export function makeLine(it: Omit<LiveItem, "line" | "key">, today = new Date().toISOString().slice(0, 10)): string {
+  const when = rangeLabel(it.start_date, it.end_date);
+  const effect = it.effect && it.effect !== it.event ? `: ${it.effect}` : "";
+  if (it.category === "election" || it.category === "weather_warning" || !it.where) {
+    return `${it.event}${it.where && it.category !== "election" ? ` in ${it.where}` : ""}, ${when}${effect} (${it.source_name}).`;
+  }
+  const verb = it.start_date > today ? "planned" : "reported";
+  const prep = /\b(airport|terminal|station|port|border|checkpoint|highway|road|route|avenue|street)\b/i.test(it.where) ? "at" : "in";
+  return `${it.event} ${verb} ${prep} ${it.where}, ${when}${effect} (${it.source_name}).`;
 }
 
 // ------------------------------------------------------------ live search
 
-const SYSTEM = `You check one place for things that could disrupt a traveler on specific dates. Search the web, then answer with JSON only.
-
-Report only these, and only if their dates overlap the traveler's dates:
-- security_event: National Special Security Events, summits, heads-of-state visits, major security operations with road closures or checkpoints.
-- closure: official road closure or traffic warnings from a city, county, state, transport department or police (say the scope).
-- strike: strikes or walkouts by airport, airline, rail, transit, taxi or port workers.
-- airport_disruption: terminal or checkpoint closures, airport access problems, major airport operations disruptions.
-- weather_warning: official severe weather warnings that affect travel (not forecasts, not watches).
-
-Do not report: concerts, sports, festivals, routine construction, crime, general advice, anything outside the dates.
-
-Rules:
-- Every item needs sources from your search results: an official page (government, county, city, police, airport, weather service), or two different news outlets. Copy the URLs exactly as they appear in the results.
-- Dates: the dates the closures or disruption apply (YYYY-MM-DD), as the sources state them. If sources differ, use the official source's dates.
-- One item per event: road closures, checkpoints, airport restrictions and security perimeters caused by the same summit, visit or storm are ONE item. Put the biggest effects in its effect.
-- event: a short name, at most 40 characters, e.g. "G20 summit in Doral".
-- effect: what travelers will notice, plain words, at most 80 characters, e.g. "countywide road closures and traffic delays across Miami-Dade". No advice.
-- scope: countywide, citywide, regional, statewide, area (a few streets or a neighborhood) or airport.
-- If nothing qualifies, return {"items": []}.
+const RULES = `Rules:
+- Use only official sources (governments, embassies, police, airports, transit authorities) or established news outlets. Never social media, blogs, forums or press-release sites.
+- Every item needs sources from your search results. Copy the URLs exactly as they appear in the results. Serious reports (crime, enforcement, protests or unrest, military presence, curfews, checkpoints, states of emergency, security events) need an official source or two different news outlets.
+- Recency: include an item only if it is scheduled during the traveler's dates, or was reported in the last 7 days. Election results: only if reported in the last 30 days.
+- Dates (YYYY-MM-DD): start_date and end_date are when it happens or applies, as the sources state them. For a one-off report, both are the day it happened. reported_date is when the source published it.
+- One item per event. If nothing qualifies, return {"items": []}.
+- Wording: neutral and factual, as a wire service would write it. No alarming or political words, no opinions, no advice, and never anything about avoiding authorities or enforcement.
+- event: what happened, at most 50 characters, e.g. "ICE enforcement activity", "Air traffic controller strike", "Presidential election: Jane Doe won".
+- where: the specific place, at most 60 characters, e.g. "Miami International Airport, Terminal D", "central Tokyo".
+- effect: only a concrete effect on travelers, at most 80 characters, e.g. "some flights cancelled", "security lines of 2+ hours". Empty if none is stated.
+- scope: airport, area, citywide, countywide, regional, statewide or national.
 
 JSON shape:
-{"items":[{"category":"security_event","event":"...","effect":"...","scope":"countywide","area":"Miami-Dade County","start_date":"YYYY-MM-DD","end_date":"YYYY-MM-DD","official_source_name":"Miami-Dade County","source_urls":["https://..."]}]}`;
+{"items":[{"category":"enforcement","event":"...","where":"...","effect":"","scope":"airport","start_date":"YYYY-MM-DD","end_date":"YYYY-MM-DD","reported_date":"YYYY-MM-DD","official_source_name":"","source_urls":["https://..."]}]}`;
+
+const PLACE_SYSTEM = `You check one city and its airports for news that could affect a traveler: political, government, police/state and city or airport disruption only. Search the web, then answer with JSON only.
+
+Report only these categories:
+- strike: strikes or walkouts by airport, airline, rail, transit, taxi or port workers, or general strikes.
+- airport_disruption: airport understaffing, long security or immigration lines reported in the news, terminal or checkpoint closures, major construction at the airport.
+- closure: major road closures or official traffic warnings in the city or on the routes to and from the airport.
+- enforcement: immigration enforcement activity (e.g. ICE) reported at or around the airport.
+- crime: crime reported at or around the airport.
+- protest: protests, demonstrations or civil unrest.
+- state_action: curfews, police checkpoints, states of emergency or other police or state actions affecting travelers.
+- military: active military presence or deployment in the city.
+- security_event: summits, heads-of-state visits or major security operations.
+
+Do not report: festivals, holidays, concerts, sports, weather, storm seasons, routine crime away from the airport, general travel advice.
+
+${RULES}`;
+
+const COUNTRY_SYSTEM = `You check one country for national news that could affect a traveler: political and government only. Search the web, then answer with JSON only.
+
+Report only these categories:
+- election: national or major regional elections during the traveler's dates, and election results reported in the last 30 days (winner and date; effect only if the sources state a concrete one for travelers).
+- shutdown: government shutdowns and their effect on travel (airport security or air traffic staffing, closed agencies, parks or services).
+- strike: national or general strikes, or nationwide transport strikes.
+- state_action: nationwide states of emergency, curfews or border closures.
+- military: active military deployment affecting daily life or travel.
+
+Do not report: festivals, holidays, weather, local news, general travel advice.
+
+${RULES}`;
 
 type Raw = {
-  category?: string; event?: string; effect?: string; scope?: string; area?: string;
-  start_date?: string; end_date?: string; official_source_name?: string; source_urls?: string[];
+  category?: string; event?: string; effect?: string; scope?: string; area?: string; where?: string;
+  start_date?: string; end_date?: string; reported_date?: string; official_source_name?: string; source_urls?: string[];
 };
 
 // deno-lint-ignore no-explicit-any
@@ -194,24 +267,29 @@ type Block = any;
 
 async function searchLive(stop: LiveStop, spend: Spend): Promise<{ raws: Raw[]; resultUrls: Map<string, string | null>; searches: number }> {
   const client = new Anthropic(); // reads ANTHROPIC_API_KEY
+  const today = new Date().toISOString().slice(0, 10);
+  const country = stop.role === "country";
   const where = [stop.city, stop.region, stop.country_code].filter(Boolean).join(", ");
-  const user = `Place: ${where}, including its county and the surrounding metro area.\nDates: ${stop.start} to ${stop.end}.\nToday: ${new Date().toISOString().slice(0, 10)}.`;
+  const airports = (stop.airports ?? []).filter(Boolean);
+  const user = country
+    ? `Country: ${stop.city} (${stop.country_code}).\nTraveler's dates: ${stop.start} to ${stop.end}.\nToday: ${today}.`
+    : `City: ${where}, including its surrounding metro area.\n${airports.length ? `Airports: ${airports.join("; ")}.\n` : ""}Traveler's dates: ${stop.start} to ${stop.end}.\nToday: ${today}.`;
   // deno-lint-ignore no-explicit-any
   const messages: any[] = [{ role: "user", content: user }];
   const resultUrls = new Map<string, string | null>();
   let text = "";
   // Web search localizes by country only for some countries (e.g. not CO):
   // on "Country code XX is not supported", search without the location.
-  let localize = true;
+  let localize = !country;
   for (let turn = 0; turn < 3; turn++) {
     const tool = {
-      type: "web_search_20250305", name: "web_search", max_uses: MAX_SEARCHES,
+      type: "web_search_20250305", name: "web_search", max_uses: MAX_SEARCHES, blocked_domains: BLOCKED_DOMAINS,
       ...(localize ? { user_location: { type: "approximate", city: stop.city, ...(stop.region ? { region: stop.region } : {}), country: stop.country_code } } : {}),
     };
     let r;
     try {
       // deno-lint-ignore no-explicit-any
-      r = await client.messages.create({ model: MODEL, max_tokens: 2000, system: SYSTEM, messages, tools: [tool as any] });
+      r = await client.messages.create({ model: MODEL, max_tokens: 2000, system: country ? COUNTRY_SYSTEM : PLACE_SYSTEM, messages, tools: [tool as any] });
     } catch (e) {
       if (localize && /country code .* not supported/i.test(String(e))) {
         localize = false;
@@ -240,43 +318,80 @@ async function searchLive(stop: LiveStop, spend: Spend): Promise<{ raws: Raw[]; 
   return { raws, resultUrls, searches: spend.searches };
 }
 
-/** Keep only what meets the sourcing rule, the dates, and the categories. */
-export function validate(raws: Raw[], resultUrls: Map<string, string | null>, stop: LiveStop): { items: LiveItem[]; rejected: { raw: Raw; why: string }[] } {
+// Neutral wording only (checked on every field that reaches a traveler).
+const ALARMING = /\b(chaos|chaotic|terror|terrifying|horrific|nightmare|panic|carnage|mayhem|bloodbath|siege|invasion|invaders?|crackdown|raids?|swarm(ed|ing)?|hordes?|thugs?|illegals?|illegal (aliens?|immigrants?)|regime|radical|extremists?|far[- ](left|right)|fascis\w*|tyrann\w*|outrage\w*|shocking|brutal|slaughter)\b/i;
+const OPINION = /\b(should|must|outrageous|shameful|unfair|unjust|cruel|heroic|disgrace\w*|sadly|unfortunately|luckily|thankfully|we|i|our)\b/i;
+const EVASION = /\b(avoid\w*|evad\w*|bypass\w*|hid(e|ing)|steer clear|stay away|get around|escap\w*|tip[- ]?offs?|warn (others|friends)|without being (seen|caught|stopped|checked))\b/i;
+
+const CATS = new Set<LiveCategory>([
+  "security_event", "closure", "strike", "airport_disruption", "protest", "enforcement", "crime", "military", "state_action", "election", "shutdown",
+]);
+const daysAgo = (d: string, today: string) => (Date.parse(today) - Date.parse(d)) / 86_400_000;
+
+/** Keep only what meets the sourcing rule, recency, wording and the categories. */
+export function validate(raws: Raw[], resultUrls: Map<string, string | null>, stop: LiveStop, today = new Date().toISOString().slice(0, 10)): { items: LiveItem[]; rejected: { raw: Raw; why: string }[] } {
   const items: LiveItem[] = [], rejected: { raw: Raw; why: string }[] = [];
-  const CATS = new Set(["security_event", "closure", "strike", "airport_disruption", "weather_warning"]);
-  for (const raw of raws.slice(0, 10)) {
+  for (const raw of raws.slice(0, 12)) {
     const no = (why: string) => rejected.push({ raw, why });
-    if (!CATS.has(String(raw.category))) { no("category"); continue; }
-    // Weather: official warnings only (not watches, advisories or statements).
-    if (raw.category === "weather_warning" && !/\bwarning\b/i.test(String(raw.event ?? ""))) { no("not a warning"); continue; }
+    const category = raw.category as LiveCategory;
+    if (!CATS.has(category)) { no("category"); continue; }
     if (!isDate(raw.start_date) || !isDate(raw.end_date) || raw.end_date < raw.start_date) { no("dates"); continue; }
     if ((Date.parse(raw.end_date) - Date.parse(raw.start_date)) / 86_400_000 > 60) { no("longer than 60 days"); continue; }
-    if (!overlaps(raw.start_date, raw.end_date, stop.start, stop.end)) { no("outside the dates"); continue; }
+    const reported = isDate(raw.reported_date) ? raw.reported_date : null;
+    if (reported && reported > today) { no("reported in the future"); continue; }
+    // Scheduled for the trip dates, or reported in the last 7 days (election results: 30).
+    const inTrip = overlaps(raw.start_date, raw.end_date, stop.start, stop.end);
+    // Happened (or was reported) 0..n days ago; future dates are never "recent".
+    const fresh = (d: string | null, n: number) => !!d && daysAgo(d, today) >= 0 && daysAgo(d, today) <= n;
+    const recent = category === "election"
+      ? fresh(reported ?? raw.end_date, 30)
+      : fresh(reported, 7) || (raw.end_date >= today && fresh(raw.start_date, 7));
+    if (!inTrip && !recent) { no("not in the trip dates or the recency window"); continue; }
     const urls = [...new Set((raw.source_urls ?? []).filter((u) => typeof u === "string"))];
     const found = urls.filter((u) => resultUrls.has(normUrl(u)) && !NOT_SOURCES.test(host(u)));
     if (!found.length) { no("sources not in search results"); continue; }
     const official = found.filter(isOfficial);
     const outlets = [...new Set(found.filter(isOutlet).map((u) => site(host(u))))];
-    if (!official.length && outlets.length < 2) { no("needs an official source or two credible outlets"); continue; }
-    const event = clean(raw.event, 50), effect = clean(raw.effect, 80);
-    if (event.length < 3 || effect.length < 3) { no("wording"); continue; }
-    const category = raw.category as LiveCategory;
+    if (!official.length && !outlets.length) { no("no official source or established outlet"); continue; }
+    if (SERIOUS.has(category) && !official.length && outlets.length < 2) { no("serious report needs an official source or two outlets"); continue; }
+    const event = clean(raw.event, 60), effect = clean(raw.effect, 80), where = clean(raw.where ?? raw.area, 60);
+    if (event.length < 3) { no("wording"); continue; }
+    const words = [event, effect, where].join(" ");
+    if (ALARMING.test(words)) { no("alarming or political wording"); continue; }
+    if (OPINION.test(words)) { no("opinion"); continue; }
+    if (EVASION.test(words)) { no("advice about avoiding authorities"); continue; }
     const scope = clean(raw.scope, 20).toLowerCase() || "area";
     const isOff = official.length > 0;
     const sources = (isOff ? official : found.filter(isOutlet)).slice(0, 3).map((u) => ({ url: u, title: resultUrls.get(normUrl(u)) ?? null }));
     const source_name = isOff
       ? officialName(official[0], raw.official_source_name ? clean(raw.official_source_name, 50) : null)
-      : `${outlets.slice(0, 2).join(" and ")} reports`;
+      : outlets.slice(0, 2).map(outletName).join(" and ");
     const base = {
-      category, event, effect, scope, area: raw.area ? clean(raw.area, 60) : null,
+      category, event, effect, scope, area: where || null, where: where || null, reported_date: reported,
       start_date: raw.start_date, end_date: raw.end_date, official: isOff, major: isMajor(category, isOff, scope), source_name, sources,
     };
-    items.push({ ...base, key: liveKey(category, event, raw.start_date), line: makeLine(base) });
+    items.push({ ...base, key: liveKey(category, event, raw.start_date), line: makeLine(base, today) });
   }
   // One item per event (the model sometimes lists the same summit twice).
   const seen = new Set<string>();
   return { items: items.filter((i) => !seen.has(i.key) && seen.add(i.key)), rejected };
 }
+
+/** "miamiherald.com" → "Miami Herald" for the outlets we know; else the site. */
+const OUTLET_NAMES: Record<string, string> = {
+  "apnews.com": "AP", "reuters.com": "Reuters", "afp.com": "AFP", "bbc.com": "BBC", "bbc.co.uk": "BBC", "nytimes.com": "New York Times",
+  "washingtonpost.com": "Washington Post", "wsj.com": "Wall Street Journal", "npr.org": "NPR", "cnn.com": "CNN", "nbcnews.com": "NBC News",
+  "cbsnews.com": "CBS News", "abcnews.go.com": "ABC News", "go.com": "ABC News", "usatoday.com": "USA Today", "bloomberg.com": "Bloomberg",
+  "theguardian.com": "The Guardian", "axios.com": "Axios", "politico.com": "Politico", "foxnews.com": "Fox News", "latimes.com": "LA Times",
+  "miamiherald.com": "Miami Herald", "chicagotribune.com": "Chicago Tribune", "aljazeera.com": "Al Jazeera", "france24.com": "France 24",
+  "dw.com": "DW", "euronews.com": "Euronews", "japantimes.co.jp": "Japan Times", "nhk.or.jp": "NHK", "kyodonews.net": "Kyodo",
+  "scmp.com": "South China Morning Post", "abc.net.au": "ABC Australia", "cbc.ca": "CBC", "globalnews.ca": "Global News",
+  "eltiempo.com": "El Tiempo", "semana.com": "Semana", "eluniversal.com.mx": "El Universal", "reforma.com": "Reforma", "milenio.com": "Milenio",
+  "clarin.com": "Clarín", "lanacion.com.ar": "La Nación", "elcomercio.pe": "El Comercio", "elpais.com": "El País", "lemonde.fr": "Le Monde",
+  "spiegel.de": "Der Spiegel", "bangkokpost.com": "Bangkok Post", "skynews.com": "Sky News", "independent.co.uk": "The Independent",
+  "telegraph.co.uk": "The Telegraph", "sun-sentinel.com": "Sun Sentinel", "tampabay.com": "Tampa Bay Times", "orlandosentinel.com": "Orlando Sentinel",
+};
+const outletName = (s: string) => OUTLET_NAMES[s] ?? s;
 
 export const liveKey = (category: string, event: string, start: string) =>
   `live:${category}:${event.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40)}:${start.slice(0, 7)}`;
@@ -312,7 +427,11 @@ export async function nwsWarnings(stop: LiveStop): Promise<LiveItem[]> {
 
 // ------------------------------------------------------------------- main
 
-const placeKey = (s: LiveStop) => `${s.country_code}:${s.city.toLowerCase()}:${(s.region ?? "").toLowerCase()}`;
+// Airports are part of the place: a city checked with its airports is a different check from the city alone.
+const placeKey = (s: LiveStop) =>
+  s.role === "country"
+    ? `${s.country_code}:__country__`
+    : `${s.country_code}:${s.city.toLowerCase()}:${(s.region ?? "").toLowerCase()}${s.airports?.length ? `:${[...s.airports].sort().join("+").toLowerCase()}` : ""}`;
 
 /**
  * The last successful live check for this place and window, however old, without
@@ -332,6 +451,35 @@ export async function cachedLiveGround(db: Db, stop: LiveStop): Promise<{ items:
  * their last result, however old, or fail (so no "all clear" is sent).
  */
 export async function liveGround(db: Db, stop: LiveStop): Promise<LiveResult> {
+  const r = await liveGroundRaw(db, stop);
+  return r.ok && stop.trip ? { ...r, items: forTrip(r.items, stop.trip.start, stop.trip.end) } : r;
+}
+
+/**
+ * The country check for one trip: one search per country per day, shared by
+ * every trip there (its window is today + 90 days; each trip keeps what falls
+ * in its own dates or is recent).
+ */
+export function countryStop(cc: string, name: string, tripStart: string, tripEnd: string, today = new Date().toISOString().slice(0, 10)): LiveStop {
+  const end = new Date(Date.parse(today + "T00:00:00Z") + 90 * 86_400_000).toISOString().slice(0, 10);
+  return { role: "country", city: name, region: null, country_code: cc, lat: 0, lng: 0, start: today, end, trip: { start: tripStart, end: tripEnd } };
+}
+
+/** Items for a trip's dates: scheduled during them, or reported in the last 7 days (election results: 30). */
+export function forTrip(items: LiveItem[], start: string, end: string, today = new Date().toISOString().slice(0, 10)): LiveItem[] {
+  // Days since d; future dates are never "recent" (Infinity).
+  const ago = (d: string | null | undefined) => {
+    if (!d) return Infinity;
+    const n = (Date.parse(today) - Date.parse(d)) / 86_400_000;
+    return n < 0 ? Infinity : n;
+  };
+  return items.filter((i) =>
+    overlaps(i.start_date, i.end_date, start, end) ||
+    (i.category === "election" ? ago(i.reported_date ?? i.end_date) <= 30 : ago(i.reported_date) <= 7 || (i.end_date >= today && ago(i.start_date) <= 7))
+  );
+}
+
+async function liveGroundRaw(db: Db, stop: LiveStop): Promise<LiveResult> {
   const key = placeKey(stop);
   const last = async (since: string | null) => {
     let q = db.from("ground_live_checks").select("items").eq("place_key", key)
@@ -342,6 +490,8 @@ export async function liveGround(db: Db, stop: LiveStop): Promise<LiveResult> {
   };
   const hit = await last(new Date(Date.now() - refreshHours(stop) * 3600_000).toISOString());
   if (hit) return { ok: true, items: hit.items, cached: true };
+  // Departure, connection and return airports: checked only within 3 days of the flight.
+  if (!isDue(stop)) return { ok: true, items: (await last(null))?.items ?? [], cached: true, skipped: true };
 
   const b = await budget(db).catch(() => ({ atCap: false, spend: 0, cap: 0 }));
   if (b.atCap && !isUrgent(stop)) {
@@ -351,7 +501,7 @@ export async function liveGround(db: Db, stop: LiveStop): Promise<LiveResult> {
   }
 
   const spend = new Spend();
-  const [live, nws] = await Promise.allSettled([searchLive(stop, spend), nwsWarnings(stop)]);
+  const [live, nws] = await Promise.allSettled([searchLive(stop, spend), stop.role === "country" ? Promise.resolve([]) : nwsWarnings(stop)]);
   const cost = { searches: spend.searches, cost_usd: Number(spend.usd.toFixed(4)), input_tokens: spend.input, output_tokens: spend.output };
   if (live.status === "rejected") {
     const error = String(live.reason).slice(0, 300);

@@ -30,6 +30,8 @@ export type OnTheGround = {
   checked_at?: string | null;
   /** Sources actually read, e.g. ["US State Dept", "UK government", "local rules and elections"]. */
   checked_sources?: string[] | null;
+  /** The news and official-sites check is still running (a second update follows). */
+  live_pending?: boolean;
 };
 
 /**

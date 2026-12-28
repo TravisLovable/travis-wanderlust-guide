@@ -6,14 +6,23 @@ import type { GroundItem, OnTheGround } from "@/hooks/useVerifiedTripFacts";
  * (elections, protests, strikes, government actions, advisories, curfews,
  * civic rules such as ley seca, city or airport closures), for this city and
  * these dates. Festival seasons are in Events and weather seasons in Weather.
- * Every word comes from the on-the-ground Edge Function (curated civic rules,
- * US State Department); nothing is generated.
+ * Scheduled items come from the on-the-ground Edge Function (curated civic
+ * rules, US and UK advisories); live items from the news and official-sites
+ * check (groundLive.ts), worded by code: what, where, when, source.
  */
 export function GroundCard({ ground }: { ground: OnTheGround | null }) {
   if (!ground) {
     return <Note text="We couldn't check local conditions for this trip right now." />;
   }
   const items = ground.items.filter((i) => (i.section ?? "ground") === "ground");
+  if (items.length === 0 && ground.live_pending) {
+    return (
+      <div style={{ margin: "4px 6px 8px" }}>
+        <p style={{ fontSize: 17, lineHeight: 1.4, color: "var(--ink-2)", margin: 0 }}>Checking news and official sites…</p>
+        <CheckedLine ground={ground} style={{ margin: "6px 0 0" }} />
+      </div>
+    );
+  }
   if (items.length === 0) {
     return (
       <div style={{ margin: "4px 6px 8px" }}>

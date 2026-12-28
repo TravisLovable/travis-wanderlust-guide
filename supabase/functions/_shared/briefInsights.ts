@@ -8,7 +8,7 @@
 // tile (visa status, stay length, exchange rate, time difference) or generic
 // advice: no candidate template produces them.
 
-import { blankPagesFor, onTheGround } from "./onTheGround.ts";
+import { blankPagesFor, type GroundItem, onTheGround } from "./onTheGround.ts";
 import {
   atCutoff, cutoffPhrase, EXPIRY_RE, formatExpiry, isUSPassport, needPhrase, parseValidity, passportOk,
   stricterThanSixMonths,
@@ -70,6 +70,8 @@ export type BriefInput = {
    * holidays) is picked. Dates should start today.
    */
   here?: boolean;
+  /** Live Ground items (news and official sites) already checked for this trip. */
+  liveGround?: GroundItem[];
   /** The trip's flights (countries resolved), so form windows can be dated. */
   legs?: PlanLeg[];
   /** CDC: a yellow fever vaccine is required to enter (US travelers). */
@@ -112,8 +114,8 @@ async function groundCandidates(db: Db, i: BriefInput): Promise<Candidate[]> {
   const places = i.place.formatted_address.split(",").slice(0, -1).map((s) => s.trim()).filter(Boolean);
   const g = await onTheGround(db, { country_code: i.place.country_code, start_date: i.start, end_date: i.end, places });
   // Each item goes to its own card's dot: Ground (civic), Events (festival
-  // seasons) or Weather (weather seasons).
-  return g.items.map((it) =>
+  // seasons) or Weather (weather seasons). Live items are Ground.
+  return [...g.items, ...(i.liveGround ?? [])].map((it) =>
     candidate({
       source: it.section === "events" ? "events" : it.section === "weather" ? "weather" : "ground",
       tier: "disruption",

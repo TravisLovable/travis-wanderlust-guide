@@ -23,6 +23,7 @@ import { cached, DAY, hashKey, HOUR } from "../_shared/tripCache.ts";
 import { buildBrief, THRESHOLD } from "../_shared/briefInsights.ts";
 import { phrase } from "../_shared/briefPhrasing.ts";
 import { approvedFormUrls, briefLinks } from "../_shared/briefLinks.ts";
+import { type TripLive, tripLive, tripStops } from "../_shared/groundTrip.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
@@ -163,16 +164,20 @@ Deno.serve(async (req) => {
     : Promise.resolve(null);
 
   const places = [name, ...address.split(",").slice(0, -1)].map((x) => x.trim()).filter(Boolean);
-  const groundP = want("ground") && dated && cc
+  // Scheduled sources (advisories, civic rules, elections calendar): sent with the live layer below.
+  const schedP: Promise<Json | null> = want("ground") && dated && cc
     ? (async () => {
+      const s = performance.now();
       const since = uid ? await watchedSince(db, uid, p.lat, p.lng, checkin!, checkout!).catch(() => null) : null;
       // checked_at: when the sources were read (the card shows "Checked 3 hr ago").
-      return source("ground", `ground:v3:${await hashKey([cc, checkin, checkout, places, since])}`, DAY,
+      const v = await cached(db, `ground:v3:${await hashKey([cc, checkin, checkout, places, since])}`, DAY,
         async () => {
           const g = await callFn("on-the-ground", { country_code: cc, start_date: checkin, end_date: checkout, places, watched_since: since }, `Bearer ${ANON}`);
           return g && Array.isArray((g as Json).items) ? { ...(g as Json), checked_at: new Date().toISOString() } : g;
         },
-        (v) => !!v && Array.isArray((v as Json).items));
+        { ok: (v) => !!v && Array.isArray((v as Json).items), onWrite: (w) => writes.push(w) }).catch((e) => (console.error("[trip-facts] ground", String(e)), null));
+      timings.ground = { ms: Math.round(performance.now() - s), hit: null };
+      return v as Json | null;
     })()
     : Promise.resolve(null);
 
@@ -185,51 +190,89 @@ Deno.serve(async (req) => {
 
   // ------------------------------------------------------------- brief
   const br = b.brief as Json | undefined;
+
+  // Live Ground (news and official sites) for the destination city and its
+  // airports, the country, and the home airport within 3 days of travel
+  // (groundTrip.ts). Usually cached; a fresh check can take ~30 s, so the card
+  // and brief first go out with what's ready, then again when it's in.
+  const liveP: Promise<TripLive | null> = want("ground") && dated && cc
+    ? tripStops(db, {
+      place: { name, formatted_address: address, country_code: cc, lat: p.lat, lng: p.lng }, start: checkin!, end: checkout!,
+      homeCity: typeof br?.originCity === "string" ? br.originCity : null,
+    }).then((stops) => tripLive(db, stops)).catch((e) => (console.error("[trip-facts] live ground", String(e)), null))
+    : Promise.resolve(null);
+  const NOT_YET = Symbol("pending");
+  const soon = <T>(q: Promise<T>, ms: number) => Promise.race([q, new Promise<typeof NOT_YET>((r) => setTimeout(() => r(NOT_YET), ms))]);
+  const mergeGround = (g: Json, l: TripLive | null, pending: boolean) => ({
+    ...g,
+    // Advisories first (US, then UK), then live items.
+    items: [...((g.items as Json[]) ?? []), ...(l?.items ?? [])],
+    checked_sources: [...((g.checked_sources as string[]) ?? []), ...(l?.complete && l.checked.length ? ["news and official sites"] : [])],
+    live_pending: pending,
+  });
+  const groundP = (async () => {
+    const g = await schedP;
+    if (!g) return send("ground", null);
+    const first = await soon(liveP, 2500);
+    send("ground", mergeGround(g, first === NOT_YET ? null : first, first === NOT_YET));
+    if (first === NOT_YET) send("ground", mergeGround(g, await liveP, false));
+  })();
   const briefP = want("brief") && br && dated
     ? (async () => {
       const s = performance.now();
-      const visa = (await visaP) as Json | null;
-      const entry = entryFacts(visa);
-      const start = isDate(br.start) ? br.start : checkin!;
-      const end = isDate(br.end) ? br.end : checkout!;
-      const firstName = typeof br.firstName === "string" && !/^traveler$/i.test(br.firstName.trim()) ? br.firstName.trim() : "";
-      const hour = typeof br.localHour === "number" && br.localHour >= 0 && br.localHour < 24 ? br.localHour : new Date().getUTCHours();
-      const timeOfDay = hour < 12 ? "Morning" : hour < 17 ? "Afternoon" : "Evening";
-      const place = { name, formatted_address: address, country_code: cc, lat: p.lat, lng: p.lng, is_country: p.is_country === true };
-      const input = {
-        place, start, end, firstName, timeOfDay, entry, currency: null,
-        passport: { country: br.originCountry ?? null, expires: br.passportExpires ?? null },
-        here: br.here === true, yellowFever: br.yellowFever === true,
+      const runBrief = async (liveItems: TripLive["items"]) => {
+        const visa = (await visaP) as Json | null;
+        const entry = entryFacts(visa);
+        const start = isDate(br.start) ? br.start : checkin!;
+        const end = isDate(br.end) ? br.end : checkout!;
+        const firstName = typeof br.firstName === "string" && !/^traveler$/i.test(br.firstName.trim()) ? br.firstName.trim() : "";
+        const hour = typeof br.localHour === "number" && br.localHour >= 0 && br.localHour < 24 ? br.localHour : new Date().getUTCHours();
+        const timeOfDay = hour < 12 ? "Morning" : hour < 17 ? "Afternoon" : "Evening";
+        const place = { name, formatted_address: address, country_code: cc, lat: p.lat, lng: p.lng, is_country: p.is_country === true };
+        const input = {
+          place, start, end, firstName, timeOfDay, entry, currency: null,
+          passport: { country: br.originCountry ?? null, expires: br.passportExpires ?? null },
+          here: br.here === true, yellowFever: br.yellowFever === true,
+          // Live Ground items count in the chip and can lead the brief.
+          liveGround: liveItems,
+        };
+        // Picks: cached per input set (sources inside have their own lifetimes).
+        const picks = await cached(db, `brief:v3:${await hashKey(input)}`, DAY, () => buildBrief(db, input), {
+          onWrite: (w) => writes.push(w),
+        });
+        // Every eligible item, in order: the status chip counts these, and the
+        // brief is the first one or two. One source, so they can't disagree.
+        // Each item carries the results-page category it belongs to: the app
+        // dots those icons and the chip counts the dotted categories.
+        const beforeYouGo = picks.candidates.filter((c) => c.eligible).map((c) => ({ text: c.text, section: SECTION[c.source] ?? "entry" }));
+        const base = { greeting: picks.greeting, beforeYouGo, ms: 0 };
+        // Form names link to their official sites: approved curated forms only, re-read here (briefLinks.ts).
+        const approved = await approvedFormUrls(db, cc).catch(() => new Set<string>());
+        const linksFor = (text: string) => {
+          const r = briefLinks(`${picks.greeting} ${text}`, picks.picked, approved);
+          if (r.rejected.length) console.warn("[trip-facts] brief links dropped:", r.rejected.join("; "));
+          return r.links;
+        };
+        send("brief", { ...base, summary: picks.summary, summaryLinks: linksFor(picks.summary), source: "template", ms: Math.round(performance.now() - s) });
+        const profile = { firstName, homeCity: br.originCity ?? null, passportCountry: br.originCountry ?? null };
+        // Wording: cached until the picked lines or the profile change.
+        const ph = await cached(db, `phrase:v2:${await hashKey([picks.picked.map((c) => c.text), picks.summary, profile])}`, 7 * DAY,
+          () => phrase(picks.picked, picks.summary, profile), { ok: (x) => !!x, onWrite: (w) => writes.push(w), hit: (h) => (timings.phraseHit = { ms: 0, hit: h }) });
+        timings.brief = { ms: Math.round(performance.now() - s), hit: null };
+        if (ph.source === "ai") send("brief", { ...base, summary: ph.text, summaryLinks: linksFor(ph.text), source: "ai", ms: timings.brief.ms });
+        writes.push(Promise.resolve(db.from("brief_logs").insert({
+          destination: address, country_code: cc, start_date: start, end_date: end,
+          brief: `${picks.greeting} ${ph.text}`, picked: picks.picked, candidates: picks.candidates, threshold: THRESHOLD,
+          template_text: ph.template, ai_text: ph.ai, ai_valid: ph.ai ? ph.valid : null, ai_errors: ph.errors, shown: ph.source,
+        }).then(({ error }: { error: { message: string } | null }) => void (error && console.error("[trip-facts] log:", error.message)))));
       };
-      // Picks: cached per input set (sources inside have their own lifetimes).
-      const picks = await cached(db, `brief:v3:${await hashKey(input)}`, DAY, () => buildBrief(db, input), {
-        onWrite: (w) => writes.push(w),
-      });
-      // Every eligible item, in order: the status chip counts these, and the
-      // brief is the first one or two. One source, so they can't disagree.
-      // Each item carries the results-page category it belongs to: the app
-      // dots those icons and the chip counts the dotted categories.
-      const beforeYouGo = picks.candidates.filter((c) => c.eligible).map((c) => ({ text: c.text, section: SECTION[c.source] ?? "entry" }));
-      const base = { greeting: picks.greeting, beforeYouGo, ms: 0 };
-      // Form names link to their official sites: approved curated forms only, re-read here (briefLinks.ts).
-      const approved = await approvedFormUrls(db, cc).catch(() => new Set<string>());
-      const linksFor = (text: string) => {
-        const r = briefLinks(`${picks.greeting} ${text}`, picks.picked, approved);
-        if (r.rejected.length) console.warn("[trip-facts] brief links dropped:", r.rejected.join("; "));
-        return r.links;
-      };
-      send("brief", { ...base, summary: picks.summary, summaryLinks: linksFor(picks.summary), source: "template", ms: Math.round(performance.now() - s) });
-      const profile = { firstName, homeCity: br.originCity ?? null, passportCountry: br.originCountry ?? null };
-      // Wording: cached until the picked lines or the profile change.
-      const ph = await cached(db, `phrase:v2:${await hashKey([picks.picked.map((c) => c.text), picks.summary, profile])}`, 7 * DAY,
-        () => phrase(picks.picked, picks.summary, profile), { ok: (x) => !!x, onWrite: (w) => writes.push(w), hit: (h) => (timings.phraseHit = { ms: 0, hit: h }) });
-      timings.brief = { ms: Math.round(performance.now() - s), hit: null };
-      if (ph.source === "ai") send("brief", { ...base, summary: ph.text, summaryLinks: linksFor(ph.text), source: "ai", ms: timings.brief.ms });
-      writes.push(Promise.resolve(db.from("brief_logs").insert({
-        destination: address, country_code: cc, start_date: start, end_date: end,
-        brief: `${picks.greeting} ${ph.text}`, picked: picks.picked, candidates: picks.candidates, threshold: THRESHOLD,
-        template_text: ph.template, ai_text: ph.ai, ai_valid: ph.ai ? ph.valid : null, ai_errors: ph.errors, shown: ph.source,
-      }).then(({ error }: { error: { message: string } | null }) => void (error && console.error("[trip-facts] log:", error.message)))));
+      // Live items that are already cached go into the first brief; a fresh check that finds something resends it.
+      const first = await soon(liveP, 2500);
+      await runBrief(first === NOT_YET ? [] : first?.items ?? []);
+      if (first === NOT_YET) {
+        const l = await liveP;
+        if (l?.items.length) await runBrief(l.items);
+      }
     })().catch((e) => console.error("[trip-facts] brief", String(e)))
     : Promise.resolve();
 
