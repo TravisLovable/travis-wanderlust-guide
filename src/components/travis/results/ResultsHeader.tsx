@@ -62,6 +62,28 @@ export function ResultsHeader({
     nights !== null ? `${nights} night${nights === 1 ? "" : "s"}` : null,
   ].filter(Boolean).join(" · ");
   const meta = local ? `${line} · ${local}` : line;
+  // Without the country (the city is right above it): used when the full line doesn't fit.
+  const short = here || !country ? meta : [dateRange, nights !== null ? `${nights} night${nights === 1 ? "" : "s"}` : null, local]
+    .filter(Boolean).join(" · ");
+  const metaRef = React.useRef<HTMLDivElement>(null);
+  const [fits, setFits] = React.useState(true);
+  React.useLayoutEffect(() => {
+    const el = metaRef.current;
+    if (!el) return;
+    const measure = () => {
+      // Measure the full line off-screen at the same font, against the line's width.
+      const probe = el.cloneNode() as HTMLDivElement;
+      probe.textContent = meta;
+      Object.assign(probe.style, { position: "absolute", visibility: "hidden", width: "auto", left: "-9999px" });
+      el.parentElement?.appendChild(probe);
+      setFits(probe.scrollWidth <= el.clientWidth + 0.5);
+      probe.remove();
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [meta]);
 
   // Long names shrink so the city always fits on one line at phone width.
   const cityFont = `min(clamp(40px, 11vw, 72px), calc((100vw - 40px) / ${Math.max(city.length, 6) * 0.62}))`;
@@ -130,10 +152,11 @@ export function ResultsHeader({
 
       <div
         // One line, always (checked at iPhone SE and 17 Pro widths).
+        ref={metaRef}
         className="font-travis whitespace-nowrap overflow-hidden"
         style={{ fontSize: 15, letterSpacing: "0", color: "rgba(255,255,255,0.55)" }}
       >
-        {meta}
+        {fits ? meta : short}
       </div>
     </header>
   );
