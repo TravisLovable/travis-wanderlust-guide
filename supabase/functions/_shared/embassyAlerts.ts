@@ -8,8 +8,11 @@
 //   - Kept types: demonstration, security, weather, natural disaster, health.
 //     Routine messages (holiday hours, voting), travel advisories (already
 //     covered by the State Dept source) and worldwide cautions are dropped.
-//   - Time: posted in the last 7 days, the trip hasn't ended, and it starts
-//     within 14 days of the alert being posted.
+//   - Time, for an alert that names an event date ("a march on December 30"):
+//     shown until that date passes, as long as it falls within the trip,
+//     however long ago it was posted.
+//   - Time, otherwise: posted in the last 7 days, and the trip starts within
+//     14 days of the alert or the traveler is on it now.
 //   - Place: the alert's "Location" line (or its title, when there's none)
 //     names the traveler's city or region, or is the whole country.
 // Read at most every 3 hours per country, cached in embassy_alerts.
@@ -39,7 +42,10 @@ export type EmbassyAlert = {
   /** The "Event:" text, when the alert has one. */
   event: string | null;
 };
-export type EmbassyHit = EmbassyAlert & { place: string };
+/** A day or a span of days the alert names, YYYY-MM-DD. */
+export type EventSpan = { from: string; to: string };
+/** `event`: the span within the trip, when the alert names one. */
+export type EmbassyHit = EmbassyAlert & { place: string; event_span: EventSpan | null };
 
 export const feedUrl = (cc: string) => `https://${SUBDOMAIN[cc] ?? cc.toLowerCase()}.usembassy.gov/category/alert/feed/`;
 
@@ -99,6 +105,56 @@ const NATIONWIDE = /\b(nationwide|countrywide|country-wide)\b/i;
  * Alerts that affect this trip. `places` is city first, then region, as
  * onTheGround gets them; `today` is YYYY-MM-DD.
  */
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const MONTH = "(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\.?";
+const ORD = "(?:st|nd|rd|th)?";
+// "December 30", "Dec. 30th, 2026", "December 30–31", or day first: "30 December 2026".
+const DATE_RE = new RegExp(
+  `\\b(?:${MONTH}\\s+(\\d{1,2})${ORD}(?:\\s*(?:-|–|—|through|thru|to|until)\\s*(\\d{1,2})${ORD}(?![\\d:]|\\s*(?:am|pm|a\\.m|p\\.m)))?(?:,?\\s+(\\d{4}))?|(\\d{1,2})${ORD}\\s+${MONTH}(?:,?\\s+(\\d{4}))?)\\b`,
+  "gi",
+);
+const RANGE_GAP = /^\s*(?:-|–|—|through|thru|to|until|till)\s*$/i;
+const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+const dayMs = (d: string) => Date.parse(`${d}T00:00:00Z`);
+
+/**
+ * The days an alert names for its event, from the title and the Event text.
+ * A date with no year is read as the next such date from the posting day.
+ * Dates before the posting day (background: "the July 27 earthquake") don't
+ * count; an alert naming only those has no event date.
+ */
+export function eventSpans(a: Pick<EmbassyAlert, "title" | "event" | "posted_at">): EventSpan[] {
+  const posted = a.posted_at.slice(0, 10);
+  const py = Number(posted.slice(0, 4));
+  const out: EventSpan[] = [];
+  for (const src of [a.title, a.event ?? ""]) {
+    const found: { span: EventSpan; at: number; end: number }[] = [];
+    for (const m of src.matchAll(DATE_RE)) {
+      const mon = MONTHS.indexOf((m[1] ?? m[6]).slice(0, 3).toLowerCase());
+      const day = Number(m[2] ?? m[5]);
+      const yr = m[4] ?? m[7];
+      if (mon < 0 || day < 1 || day > 31) continue;
+      let y = yr ? Number(yr) : py;
+      // No year: a date well before posting is next year's ("posted Dec 28: on January 2").
+      if (!yr && dayMs(iso(y, mon, day)) < dayMs(posted) - 60 * DAY_MS) y += 1;
+      const from = iso(y, mon, day);
+      const to = m[3] && Number(m[3]) >= day ? iso(y, mon, Number(m[3])) : from;
+      found.push({ span: { from, to }, at: m.index!, end: m.index! + m[0].length });
+    }
+    // "from December 30 through January 2": two dates joined into one span.
+    for (let i = 0; i < found.length; i++) {
+      const next = found[i + 1];
+      if (next && RANGE_GAP.test(src.slice(found[i].end, next.at)) && next.span.to >= found[i].span.from) {
+        out.push({ from: found[i].span.from, to: next.span.to });
+        i++;
+      } else out.push(found[i].span);
+    }
+  }
+  // Allow a day for time zones: the feed's posting time is UTC.
+  const floor = dayMs(posted) - DAY_MS;
+  return out.filter((s) => dayMs(s.to) >= floor);
+}
+
 export function matchEmbassyAlerts(alerts: EmbassyAlert[], o: { places: string[]; country: string; start: string; end: string; today: string }): EmbassyHit[] {
   if (o.end < o.today) return [];
   const names = o.places.map((p) => p.trim()).filter((p) => p.length >= 3);
@@ -106,16 +162,32 @@ export function matchEmbassyAlerts(alerts: EmbassyAlert[], o: { places: string[]
   const hits: EmbassyHit[] = [];
   for (const a of alerts) {
     const posted = Date.parse(a.posted_at);
-    if (posted > now || now - posted > RECENT_DAYS * DAY_MS) continue;
-    const postedDay = a.posted_at.slice(0, 10);
-    if (Date.parse(`${o.start}T00:00:00Z`) - Date.parse(`${postedDay}T00:00:00Z`) > LEAD_DAYS * DAY_MS) continue;
+    if (posted > now) continue;
+    const spans = eventSpans(a);
+    let event_span: EventSpan | null = null;
+    if (spans.length) {
+      // Event-dated: a day of it, today or later, within the trip.
+      const from = o.start > o.today ? o.start : o.today;
+      const s = spans.find((x) => x.to >= from && x.from <= o.end);
+      if (!s) continue;
+      event_span = { from: s.from < from ? from : s.from, to: s.to > o.end ? o.end : s.to };
+    } else {
+      if (now - posted > RECENT_DAYS * DAY_MS) continue;
+      const onTrip = o.start <= o.today && o.today <= o.end;
+      const soon = dayMs(o.start) - dayMs(a.posted_at.slice(0, 10)) <= LEAD_DAYS * DAY_MS;
+      if (!onTrip && !soon) continue;
+    }
     // Where it is: the Location line, or the title when there's none.
     const where = a.location ?? a.title.replace(/^[^:–-]*[:–-]\s*/, "");
     const loc = fold(where).replace(/^(all of|throughout|across|(various|multiple) (locations|cities|areas) (in|across|throughout))\s+/, "").replace(/[.;]$/, "");
-    const place = names.find((n) => word(n).test(fold(where)))
-      ?? (NATIONWIDE.test(where) || loc === fold(o.country) ? o.country : null);
+    const named = names.find((n) => word(n).test(fold(where)));
+    const country = !named && (NATIONWIDE.test(where) || loc === fold(o.country));
+    // Location "Mexico", Event "…near the US Embassy in Mexico City and downtown
+    // Guadalajara": the traveler's city named in the Event is the place.
+    const inEvent = country ? names.find((n) => word(n).test(fold(a.event ?? ""))) : undefined;
+    const place = named ?? inEvent ?? (country ? o.country : null);
     if (!place) continue;
-    hits.push({ ...a, place });
+    hits.push({ ...a, ...(inEvent ? { location: null } : {}), place, event_span });
   }
   return hits;
 }
@@ -160,6 +232,10 @@ export async function embassyAlertsFor(db: Db, cc: string): Promise<{ alerts: Em
   return { alerts, url };
 }
 
+/** The card an alert goes on: weather and natural disasters on Weather, health on Health, the rest on Ground. */
+export const embassySection = (t: AlertType): "ground" | "weather" | "health" =>
+  t === "weather" || t === "disaster" ? "weather" : t === "health" ? "health" : "ground";
+
 const NOUN: Record<AlertType, string> = {
   demonstration: "demonstration", security: "security", weather: "weather", disaster: "natural disaster", health: "health",
 };
@@ -180,18 +256,47 @@ export function firstWords(s: string, max = 220): string {
   return out;
 }
 
-/** Template wording for one alert: what, where, when, source. */
-export function embassyWording(h: EmbassyHit): { headline: string; short: string; when: string; body: string } {
+const range = (s: EventSpan) => s.from === s.to ? shortDay(s.from) : `${shortDay(s.from)}–${shortDay(s.to)}`;
+
+/** "in Mexico City, from the Monument …" / "outside the US Embassy" / "on Federal Highway 15": where, as a phrase. */
+function wherePhrase(h: EmbassyHit, max = 90): string {
+  let l = (h.location ?? "").replace(/[.;]$/, "").replace(/\bU\.S\.\s/g, "US ").trim();
+  if (!l) return `in ${h.place}`;
+  if (l.length > max) l = l.slice(0, max).replace(/[\s,;(]+\S*$/, "");
+  if (/^(outside|near|along|at|on|in|between|around|across|throughout|nationwide)\b/i.test(l)) return l.replace(/^./, (c) => c.toLowerCase());
+  if (/^(various|multiple|several)\b/i.test(l)) return `at ${l.replace(/^./, (c) => c.toLowerCase())}`;
+  if (/\b(highway|road|route|toll|bridge|motorway|expressway)\b/i.test(l)) return `on ${l}`;
+  return `in ${l}`;
+}
+
+/** What the embassy reports, as a noun phrase: "a demonstration planned", "a weather alert". */
+function whatPhrase(h: EmbassyHit): string {
+  if (h.type === "demonstration") return h.event_span && h.event_span.from > h.posted_at.slice(0, 10) ? "a demonstration planned" : "a demonstration";
+  return `a ${NOUN[h.type]} alert`;
+}
+
+/**
+ * Template wording for one alert: what, where, when, source.
+ * `fact` is the text's key line ("the US Embassy reports a demonstration
+ * planned in Mexico City, from … on Dec 30"); `fact_short` drops the
+ * location detail, for when the text would run long.
+ */
+export function embassyWording(h: EmbassyHit): { headline: string; short: string; when: string; body: string; fact: string; fact_short: string } {
   const noun = NOUN[h.type];
-  const day = shortDay(h.posted_at);
+  const posted = shortDay(h.posted_at);
+  const when = h.event_span ? range(h.event_span) : null;
+  const whenTail = !h.event_span ? ` (posted ${posted})` : h.event_span.from === h.event_span.to ? ` on ${when}` : ` from ${shortDay(h.event_span.from)} to ${shortDay(h.event_span.to)}`;
   // "for Mexico City, from the Monument to the Revolution to the Zócalo," or "for Tokyo (Shibuya),".
   const l = h.location?.replace(/[.;]$/, "").trim();
   const where = !l ? h.place : fold(l).startsWith(fold(h.place)) ? `${l},` : `${h.place} (${l})`;
+  const what = whatPhrase(h);
   return {
     headline: `US Embassy ${noun} alert for ${h.place}`,
-    short: `US Embassy ${noun} alert for ${h.place} (${day})`,
-    when: `Posted ${day}`,
-    body: `The US Embassy posted a ${noun} alert for ${where} on ${day}.` +
+    short: `US Embassy ${noun} alert for ${h.place} (${when ?? posted})`,
+    when: when ?? `Posted ${posted}`,
+    body: `The US Embassy posted a ${noun} alert for ${where} on ${posted}.` +
       (h.event ? ` It says: "${firstWords(h.event)}"` : ""),
+    fact: `the US Embassy reports ${what} ${wherePhrase(h)}${whenTail}`,
+    fact_short: `the US Embassy reports ${what} in ${h.place}${whenTail}`,
   };
 }

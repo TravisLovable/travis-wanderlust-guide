@@ -258,11 +258,19 @@ export function WeatherPanel({
         </div>
       )}
       {seasons.map((x, i) => (
-        <p key={`season-${i}`} className="font-travis" style={{ margin: "12px 0 0", fontSize: 14, lineHeight: 1.4, color: "var(--ink)" }}>
-          {x.body}
-        </p>
+        <div key={`season-${i}`} className="font-travis" style={{ margin: "12px 0 0" }}>
+          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.4, color: "var(--ink)" }}>{x.body}</p>
+          {x.ages_out && (
+            <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--ink-3)" }}>
+              {x.when} ·{" "}
+              <a href={x.source_url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
+                {x.source_name} ↗
+              </a>
+            </p>
+          )}
+        </div>
       ))}
-      {pattern && !seasons.length && (
+      {pattern && !seasons.some((x) => !x.ages_out) && (
         <p className="font-travis" style={{ margin: "12px 0 0", fontSize: 14, lineHeight: 1.4, color: "var(--ink)" }}>
           {pattern}
         </p>

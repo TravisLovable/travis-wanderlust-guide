@@ -15,7 +15,7 @@
 import { FIPS_TO_ISO2, ISO3_TO_ISO2 } from "./isoCodes.ts";
 import { alertRegionRechecks, regionWarningsFor } from "./regionWarnings.ts";
 import { matchUkAreas, ukAdviceFor } from "./ukAdvice.ts";
-import { embassyAlertsFor, embassyWording, matchEmbassyAlerts } from "./embassyAlerts.ts";
+import { embassyAlertsFor, embassySection, embassyWording, matchEmbassyAlerts } from "./embassyAlerts.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -37,7 +37,7 @@ export type GroundItem = {
    * holiday seasons (cherry blossom, Golden Week) go to Events; weather
    * seasons (monsoon, hurricane season) to Weather. Texts and alerts use all.
    */
-  section: "ground" | "events" | "weather";
+  section: "ground" | "events" | "weather" | "health";
   /** Plain headline, e.g. "No alcohol sales on election weekend". */
   headline: string;
   /** One short clause (~12 words) for the brief and texts, e.g.
@@ -67,6 +67,11 @@ export type GroundItem = {
    * leaving isn't news: no "no longer applies" text when it does.
    */
   ages_out?: boolean;
+  /**
+   * For a text about a US embassy alert: the key fact (what, where, when), and
+   * a shorter one without the location detail. The text adds the alert's link.
+   */
+  alert_text?: { fact: string; fact_short: string };
 };
 
 export type OnTheGround = {
@@ -650,15 +655,17 @@ export async function onTheGround(db: Db, input: GroundInput): Promise<OnTheGrou
   if (embassy) {
     const today = new Date().toISOString().slice(0, 10);
     for (const h of matchEmbassyAlerts(embassy.alerts, { places, country, start, end, today })) {
-      const w = embassyWording(h);
+      const { fact, fact_short, ...w } = embassyWording(h);
       items.push({
-        kind: "safety", section: h.type === "weather" ? "weather" : "ground",
+        kind: "safety",
+        section: embassySection(h.type),
         ...w,
         why: null,
-        what_to_do: "Read the embassy's alert for the details.",
+        what_to_do: null,
         source_name: "US Embassy", source_url: h.url,
-        start_date: h.posted_at.slice(0, 10), end_date: null,
-        dot: true, ages_out: true,
+        // Event-dated alerts carry the event's days; others the posting day.
+        start_date: h.event_span?.from ?? h.posted_at.slice(0, 10), end_date: h.event_span?.to ?? null,
+        dot: true, ages_out: true, alert_text: { fact, fact_short },
       });
     }
   }
