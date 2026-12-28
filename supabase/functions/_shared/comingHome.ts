@@ -193,7 +193,8 @@ export async function groundForStop(db: Db, stop: LiveStop, opts: { scheduled?: 
     }).catch((e) => (console.error("[ground] scheduled sources failed", stop.city, String(e).slice(0, 120)), null)),
   ]);
   if (!live.ok) return live;
-  const scheduled: LiveItem[] = (sched?.items ?? []).filter((g) => g.dot).map((g) => {
+  // Seasonal rules (storm season, monsoon) never become texts: alerts are for changes.
+  const scheduled: LiveItem[] = (sched?.items ?? []).filter((g) => g.dot && !g.seasonal).map((g) => {
     const start = g.start_date ?? stop.start, end = g.end_date ?? stop.end;
     const category = g.kind === "safety" ? "safety" as const : "civic_rule" as const;
     return {
