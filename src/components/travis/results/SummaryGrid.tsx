@@ -3,9 +3,14 @@ import { entryVerdict } from "@/lib/entryVerdict";
 import { useTempUnit, type TempUnit } from "@/lib/tempUnit";
 import { startsBeyondForecast, useTypicalWeather, type TypicalDay } from "@/lib/climate";
 import { LockedEntry, PassportChangeLine } from "../EntryPassport";
+import type { AirportGuide } from "@/lib/transportGuide";
 
 /** Where and when, for the past-year averages on trips beyond the forecast. */
-export type GridTrip = { lat?: number; lng?: number; checkin: string; checkout: string };
+export type GridTrip = {
+  lat?: number; lng?: number; checkin: string; checkout: string;
+  /** Best way in from the arrival (else main) airport, for the Transport tile. */
+  airport?: AirportGuide | null;
+};
 type Typical = { days: TypicalDay[] | "none" | null; label: string } | null;
 
 const SKELETON_LINE = (
@@ -17,7 +22,7 @@ const SKELETON_LINE = (
 );
 
 /**
- * The 2x2 summary under the AI brief (Entry, Weather, Currency, Time). Built
+ * The 2x2 summary under the AI brief (Entry, Weather, Currency, Transport). Built
  * straight from verified facts, no AI wording. Temperatures use the
  * traveler's home unit (°F for US homes).
  */
@@ -29,7 +34,7 @@ export function SummaryGrid({ facts, trip }: { facts: VerifiedTripFacts | null; 
       ? { days, label: `Typical for ${shortRange(trip.checkin, trip.checkout || trip.checkin)}` }
       : null;
   const cells: Cell[] = !facts
-    ? ["Entry", "Weather", "Currency", "Time"].map((k) => ({ k, a: "", d: "", tone: "plain" }))
+    ? ["Entry", "Weather", "Currency", "Transport"].map((k) => ({ k, a: "", d: "", tone: "plain" }))
     : fillGrid(facts, unit, typical, trip);
 
   return (
@@ -116,7 +121,7 @@ const shortDate = (iso: string) =>
 /**
  * Always 4 tiles when the data allows: the decision-relevant cells first, then
  * the next most relevant ones in place of any that have nothing to show
- * (e.g. Time with no difference, Weather with no forecast days left).
+ * (e.g. no transport guide for the city, Weather with no forecast days left).
  */
 export function fillGrid(f: VerifiedTripFacts, unit: TempUnit, typical: Typical = null, trip?: GridTrip): Cell[] {
   const out = factCells(f, unit, typical, trip);
@@ -137,8 +142,6 @@ function fillerCells(f: VerifiedTripFacts, unit: TempUnit): Cell[] {
     out.push({ k: "Weather", a: `Now ${t}°${F ? "F" : "C"}`.replace("-", "−"), d: f.weather.currentCondition ?? "", tone: "plain" });
   }
   if (f.time) {
-    const local = new Date().toLocaleTimeString("en-US", { timeZone: f.time.destinationTimeZone, hour: "numeric", minute: "2-digit" });
-    out.push({ k: "Time", a: "Same time", d: `It's ${local} there`, tone: "plain" });
     if (f.time.sunset) out.push({ k: "Sun", a: `Sunset ${f.time.sunset.replace(/^0/, "")}`, d: f.time.sunrise ? `Sunrise ${f.time.sunrise.replace(/^0/, "")}` : "", tone: "plain" });
   }
   if (f.power) {
@@ -222,18 +225,10 @@ function factCells(f: VerifiedTripFacts, unit: TempUnit, typical: Typical, trip?
     out.push({ k: "Currency", a, d: "", tone: "plain" });
   }
 
-  if (f.time) {
-    const m = Math.round(f.time.hoursVsTravelerNow * 60);
-    if (m !== 0) {
-      const h = Math.floor(Math.abs(m) / 60);
-      const r = Math.abs(m) % 60;
-      const local = new Date().toLocaleTimeString("en-US", {
-        timeZone: f.time.destinationTimeZone,
-        hour: "numeric",
-        minute: "2-digit",
-      });
-      out.push({ k: "Time", a: `${h}h${r ? ` ${r}m` : ""} ${m > 0 ? "ahead" : "behind"}`, d: `It's ${local} there`, tone: "plain" });
-    }
+  // Local time is in the header; this slot shows the best way in from the airport.
+  const best = trip?.airport?.best;
+  if (best) {
+    out.push({ k: "Transport", a: best.tile || best.label, d: best.cost ?? "", tone: "plain" });
   }
 
   if (f.holidaysDuringTrip?.length) {

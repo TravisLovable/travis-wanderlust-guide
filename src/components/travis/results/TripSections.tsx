@@ -35,6 +35,8 @@ type Props = {
    * (the server's beforeYouGo list), so dots and chip always match.
    */
   dots?: Partial<Record<SectionKey, string>>;
+  /** The watched trip, when saved (its flights pick the arrival airport). */
+  tripId?: string | null;
 };
 
 // Fixed order (the row scrolls; the partial icon at the edge shows there's
@@ -53,7 +55,7 @@ const SECTIONS: { key: SectionKey; label: string; title: string; Icon: LucideIco
   { key: "local", label: "Local", title: "Water, power & help", Icon: MapPin, show: true },
 ];
 
-export function TripSections({ placeDetails, dates, destination, passport, facts, ground = null, dots = {} }: Props) {
+export function TripSections({ placeDetails, dates, destination, passport, facts, ground = null, dots = {}, tripId = null }: Props) {
   const [open, setOpen] = React.useState<SectionKey | null>(null);
   // Entry's status, shown as the overlay title's badge.
   const [entryKind, setEntryKind] = React.useState<StatusKind | null>(null);
@@ -141,6 +143,7 @@ export function TripSections({ placeDetails, dates, destination, passport, facts
               destination={destination}
               passport={passport}
               ground={ground}
+              tripId={tripId}
               onEntryKind={setEntryKind}
             />
           </SectionErrorBoundary>
@@ -157,6 +160,7 @@ function SectionBody({
   destination,
   passport,
   ground,
+  tripId,
   onEntryKind,
 }: { k: SectionKey; onEntryKind?: (k: StatusKind | null) => void } & Omit<Props, "facts">) {
   const domestic =
@@ -187,7 +191,7 @@ function SectionBody({
     case "ground":
       return <GroundCard ground={ground ?? null} />;
     case "transfer":
-      return <TransportCard placeDetails={placeDetails} />;
+      return <TransportCard placeDetails={placeDetails} tripId={tripId} />;
     case "money":
       return <CurrencyCard placeDetails={placeDetails} />;
     case "time":

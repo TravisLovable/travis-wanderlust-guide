@@ -25,7 +25,12 @@ export type GroundItem = {
 };
 
 /** checked_at: when the sources were read (ISO). */
-export type OnTheGround = { items: GroundItem[]; checked_at?: string | null };
+export type OnTheGround = {
+  items: GroundItem[];
+  checked_at?: string | null;
+  /** Sources actually read, e.g. ["US State Dept", "UK government", "local rules and elections"]. */
+  checked_sources?: string[] | null;
+};
 
 /**
  * Collects the facts the AI brief is allowed to talk about — every value here

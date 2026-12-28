@@ -49,6 +49,8 @@ export type Candidate = {
   total: number;
   eligible: boolean;
   note?: string;
+  /** A form the line names, linked to its official site (approved curated forms only). */
+  link?: { text: string; url: string } | null;
 };
 
 export type BriefInput = {
@@ -282,27 +284,30 @@ export function formLines(country: string, goingIn: FormItem[], leaving: FormIte
       : { specific: 2, non_obvious: 2, actionable: 3 };
   const src = (it: FormItem) => (it.rule.source === "curated" ? "Official site" : "Travel Buddy");
   const used = new Set<FormItem>();
+  // Only owner-approved curated forms carry a link (never Travel Buddy's).
+  const link = (it: FormItem) => (it.rule.source === "curated" && /^https:\/\//.test(it.rule.official_url) ? { text: it.rule.name, url: it.rule.official_url } : null);
+  const push = (c: Candidate, l: Candidate["link"]) => out.push(l ? { ...c, link: l } : c);
   // Same form both ways (Check-Mig): one line.
   for (const a of goingIn) {
     const b = leaving.find((x) => x.rule.name === a.rule.name && !used.has(x));
     if (!b) continue;
     used.add(a).add(b);
-    out.push(candidate({
+    push(candidate({
       source: "entry", tier: "entry",
       text: `${country}'s ${a.rule.name} form is filed online twice, for entry and for exit, ${when(a).replace("the flight", "each flight")}${deadline(b)}.${free(a)}`,
       dates: null, source_name: src(a), scores: scores(b.window ? b : a), shown_in_tile: false,
-    }));
+    }), link(a));
   }
   for (const it of [...goingIn, ...leaving]) {
     if (used.has(it)) continue;
     used.add(it);
     const kind = it.direction === "exit" ? "exit form" : "arrival form";
     const label = it.rule.name.toLowerCase().includes(kind.split(" ")[0]) ? it.rule.name : `${it.rule.name} ${kind}`;
-    out.push(candidate({
+    push(candidate({
       source: it.direction === "exit" ? "exit" : "entry", tier: "entry",
       text: `${country} ${it.rule.requirement === "required" ? "requires" : "asks for"} the ${label}, filed online ${when(it)}${deadline(it)}.${free(it)}`,
       dates: null, source_name: src(it), scores: scores(it), shown_in_tile: false,
-    }));
+    }), link(it));
   }
   return out;
 }

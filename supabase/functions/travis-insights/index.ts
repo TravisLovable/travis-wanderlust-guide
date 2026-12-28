@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { buildBrief, greetingFor, THRESHOLD } from "../_shared/briefInsights.ts";
 import { phrase } from "../_shared/briefPhrasing.ts";
+import { approvedFormUrls, briefLinks } from "../_shared/briefLinks.ts";
 import { adminClient } from "../_shared/sendblue.ts";
 
 const corsHeaders = {
@@ -121,6 +122,10 @@ serve(async (req) => {
         homeCity: user?.originCity ?? null,
         passportCountry: user?.originCountry ?? null,
       });
+      // Form names link to their official sites: approved curated forms only, re-checked here.
+      const shown = `${r.greeting} ${p.text}`;
+      const { links, rejected } = briefLinks(shown, r.picked, await approvedFormUrls(db, place.country_code).catch(() => new Set<string>()));
+      if (rejected.length) console.warn("[travis-insights] links dropped:", rejected.join("; "));
       await db.from("brief_logs").insert({
         destination: place.formatted_address,
         country_code: place.country_code,
@@ -140,7 +145,7 @@ serve(async (req) => {
         ["weather", "localTime", "waterSafety", "uvIndex", "pharmacyIntel", "powerAdapter", "currency", "visa",
           "localHolidays", "healthEntry", "transportation", "culturalInsights", "localEvents"].map((k) => [k, null]),
       );
-      return new Response(JSON.stringify({ ...nulls, greeting: r.greeting, summary: p.text, insiderAsides: [] }), {
+      return new Response(JSON.stringify({ ...nulls, greeting: r.greeting, summary: p.text, summaryLinks: links, insiderAsides: [] }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

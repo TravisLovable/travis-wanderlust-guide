@@ -28,6 +28,8 @@ type ResultsHeaderProps = {
   shareState?: "idle" | "busy" | "copied";
   /** Traveler is there now: "In Palomino · through Dec 13" instead of the trip line. */
   here?: boolean;
+  /** Destination IANA time zone: adds the local time to the meta line ("· 9:42 AM"). */
+  timeZone?: string | null;
 };
 
 export function ResultsHeader({
@@ -40,7 +42,9 @@ export function ResultsHeader({
   onShare,
   shareState = "idle",
   here = false,
+  timeZone = null,
 }: ResultsHeaderProps) {
+  const local = useLocalTime(timeZone);
   const start = toDate(checkin);
   const end = toDate(checkout);
   const nights = start && end ? Math.max(0, differenceInDays(end, start)) : null;
@@ -57,6 +61,7 @@ export function ResultsHeader({
     dateRange,
     nights !== null ? `${nights} night${nights === 1 ? "" : "s"}` : null,
   ].filter(Boolean).join(" · ");
+  const meta = local ? `${line} · ${local}` : line;
 
   // Long names shrink so the city always fits on one line at phone width.
   const cityFont = `min(clamp(40px, 11vw, 72px), calc((100vw - 40px) / ${Math.max(city.length, 6) * 0.62}))`;
@@ -124,10 +129,11 @@ export function ResultsHeader({
       </h1>
 
       <div
-        className="font-travis"
+        // One line, always (checked at iPhone SE and 17 Pro widths).
+        className="font-travis whitespace-nowrap overflow-hidden"
         style={{ fontSize: 15, letterSpacing: "0", color: "rgba(255,255,255,0.55)" }}
       >
-        {line}
+        {meta}
       </div>
     </header>
   );
@@ -137,4 +143,24 @@ function toDate(iso: string): Date | null {
   if (!iso) return null;
   const d = new Date(iso + (iso.length === 10 ? "T00:00:00" : ""));
   return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** "9:42 AM" in the destination, kept current to the minute; null without a time zone. */
+function useLocalTime(timeZone: string | null): string | null {
+  const fmt = React.useCallback(() => {
+    if (!timeZone) return null;
+    try {
+      return new Date().toLocaleTimeString("en-US", { timeZone, hour: "numeric", minute: "2-digit" });
+    } catch {
+      return null;
+    }
+  }, [timeZone]);
+  const [t, setT] = React.useState(fmt);
+  React.useEffect(() => {
+    setT(fmt());
+    if (!timeZone) return;
+    const id = setInterval(() => setT(fmt()), 15_000);
+    return () => clearInterval(id);
+  }, [fmt, timeZone]);
+  return t;
 }

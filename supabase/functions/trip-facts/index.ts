@@ -22,6 +22,7 @@ import { adminClient } from "../_shared/sendblue.ts";
 import { cached, DAY, hashKey, HOUR } from "../_shared/tripCache.ts";
 import { buildBrief, THRESHOLD } from "../_shared/briefInsights.ts";
 import { phrase } from "../_shared/briefPhrasing.ts";
+import { approvedFormUrls, briefLinks } from "../_shared/briefLinks.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
@@ -166,7 +167,7 @@ Deno.serve(async (req) => {
     ? (async () => {
       const since = uid ? await watchedSince(db, uid, p.lat, p.lng, checkin!, checkout!).catch(() => null) : null;
       // checked_at: when the sources were read (the card shows "Checked 3 hr ago").
-      return source("ground", `ground:v2:${await hashKey([cc, checkin, checkout, places, since])}`, DAY,
+      return source("ground", `ground:v3:${await hashKey([cc, checkin, checkout, places, since])}`, DAY,
         async () => {
           const g = await callFn("on-the-ground", { country_code: cc, start_date: checkin, end_date: checkout, places, watched_since: since }, `Bearer ${ANON}`);
           return g && Array.isArray((g as Json).items) ? { ...(g as Json), checked_at: new Date().toISOString() } : g;
@@ -201,7 +202,7 @@ Deno.serve(async (req) => {
         here: br.here === true, yellowFever: br.yellowFever === true,
       };
       // Picks: cached per input set (sources inside have their own lifetimes).
-      const picks = await cached(db, `brief:v2:${await hashKey(input)}`, DAY, () => buildBrief(db, input), {
+      const picks = await cached(db, `brief:v3:${await hashKey(input)}`, DAY, () => buildBrief(db, input), {
         onWrite: (w) => writes.push(w),
       });
       // Every eligible item, in order: the status chip counts these, and the
@@ -210,13 +211,20 @@ Deno.serve(async (req) => {
       // dots those icons and the chip counts the dotted categories.
       const beforeYouGo = picks.candidates.filter((c) => c.eligible).map((c) => ({ text: c.text, section: SECTION[c.source] ?? "entry" }));
       const base = { greeting: picks.greeting, beforeYouGo, ms: 0 };
-      send("brief", { ...base, summary: picks.summary, source: "template", ms: Math.round(performance.now() - s) });
+      // Form names link to their official sites: approved curated forms only, re-read here (briefLinks.ts).
+      const approved = await approvedFormUrls(db, cc).catch(() => new Set<string>());
+      const linksFor = (text: string) => {
+        const r = briefLinks(`${picks.greeting} ${text}`, picks.picked, approved);
+        if (r.rejected.length) console.warn("[trip-facts] brief links dropped:", r.rejected.join("; "));
+        return r.links;
+      };
+      send("brief", { ...base, summary: picks.summary, summaryLinks: linksFor(picks.summary), source: "template", ms: Math.round(performance.now() - s) });
       const profile = { firstName, homeCity: br.originCity ?? null, passportCountry: br.originCountry ?? null };
       // Wording: cached until the picked lines or the profile change.
       const ph = await cached(db, `phrase:v2:${await hashKey([picks.picked.map((c) => c.text), picks.summary, profile])}`, 7 * DAY,
         () => phrase(picks.picked, picks.summary, profile), { ok: (x) => !!x, onWrite: (w) => writes.push(w), hit: (h) => (timings.phraseHit = { ms: 0, hit: h }) });
       timings.brief = { ms: Math.round(performance.now() - s), hit: null };
-      if (ph.source === "ai") send("brief", { ...base, summary: ph.text, source: "ai", ms: timings.brief.ms });
+      if (ph.source === "ai") send("brief", { ...base, summary: ph.text, summaryLinks: linksFor(ph.text), source: "ai", ms: timings.brief.ms });
       writes.push(Promise.resolve(db.from("brief_logs").insert({
         destination: address, country_code: cc, start_date: start, end_date: end,
         brief: `${picks.greeting} ${ph.text}`, picked: picks.picked, candidates: picks.candidates, threshold: THRESHOLD,
