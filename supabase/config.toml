@@ -43,6 +43,10 @@ verify_jwt = false
 [functions.sendblue-inbound]
 verify_jwt = false
 
+[functions.revenuecat-webhook]
+# RevenueCat sends no Supabase JWT; the Authorization header secret is the check.
+verify_jwt = false
+
 [functions.watch-trip]
 # Signed-in users only (Supabase checks the JWT); the function also resolves the profile from it.
 verify_jwt = true
