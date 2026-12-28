@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { alertType, embassySection, embassyWording, eventSpans, failureReason, feedUrl, matchEmbassyAlerts, parseEmbassyFeed } from "./embassyAlerts.ts";
+import { alertType, embassySection, embassyWording, eventSpans, errorChain, failureReason, feedUrl, matchEmbassyAlerts, parseEmbassyFeed } from "./embassyAlerts.ts";
 import { diffStates, embassyAlertText, MAX_CHARS, type Trip } from "./tripAlerts.ts";
 
 // Shaped like the real mx.usembassy.gov and jp.usembassy.gov feeds.
@@ -196,4 +196,14 @@ Deno.test("failure reason: status, content type, page title, or the error", () =
   assertEquals(failureReason(404, null, ""), "HTTP 404 no content type");
   const e = new DOMException("Signal timed out.", "TimeoutError");
   assertEquals(failureReason(null, null, null, e), "TimeoutError: Signal timed out.");
+});
+
+Deno.test("full error: long messages and their causes are kept", () => {
+  const msg = "error sending request from [2600:1f18:5427:6508:bae9:b60c:baf7:64d6]:46750 for https://jp.usembassy.gov/category/alert/feed/ ([2600:9000:2508:8000:3:228f:7440:93a1]:443): client error (SendRequest): connection error: connection reset by peer (os error 104)";
+  const inner = Object.assign(new Error("connection reset by peer"), { code: "ECONNRESET" });
+  const e = new TypeError(msg, { cause: inner });
+  assertEquals(errorChain(e), `TypeError: ${msg} ← Error [ECONNRESET]: connection reset by peer`);
+  assertEquals(failureReason(null, null, null, e), errorChain(e));
+  assertEquals(errorChain(new Error("x".repeat(2000))).length, 1000);
+  assertEquals(errorChain("plain string"), "Error: plain string");
 });
