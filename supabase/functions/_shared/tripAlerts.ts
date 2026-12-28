@@ -43,6 +43,8 @@ type GroundAlertItem = {
   what_to_do: string | null;
   source_name: string;
   urgent: boolean;
+  /** A dated alert (US embassy) that drops off after a week: its leaving isn't news. */
+  ages_out?: boolean;
 };
 type LiveAlertItem = { line: string; city: string; role: string; major: boolean; source_name: string; start_date: string; end_date: string };
 type PassportState =
@@ -136,6 +138,7 @@ export async function collectState(db: Db, trip: Trip, who: Traveler): Promise<A
         what_to_do: it.what_to_do,
         source_name: it.source_name,
         urgent: it.kind === "safety",
+        ...(it.ages_out ? { ages_out: true } : {}),
       };
     }
   }
@@ -335,13 +338,16 @@ export function diffStates(trip: Trip, prev: AlertState, next: AlertState): { ch
       add({
         key: `ground+:${k}`, kind: "ground_new", urgent: it.urgent, resolution: false, detail: it,
         parts: {
-          lead: it.what_to_do ? `${action}: ${it.short} during your ${T}.` : `${action}: ${it.short}.`,
+          // "Heads up for your Mexico City trip: US Embassy demonstration alert for Mexico City (Dec 27). Read …"
+          lead: it.ages_out
+            ? `Heads up for your ${T}: ${it.short}.${it.what_to_do ? ` ${it.what_to_do}` : ""}`
+            : it.what_to_do ? `${action}: ${it.short} during your ${T}.` : `${action}: ${it.short}.`,
           source: it.source_name,
         },
       });
     }
     for (const [k, it] of Object.entries(prev.ground)) {
-      if (next.ground[k] || !it.urgent) continue;
+      if (next.ground[k] || !it.urgent || it.ages_out) continue;
       add({
         key: `ground-:${k}`, kind: "ground_resolved", urgent: false, resolution: true, detail: it,
         parts: { lead: `Good news for your ${T}: "${it.headline}" no longer applies.`, source: it.source_name },

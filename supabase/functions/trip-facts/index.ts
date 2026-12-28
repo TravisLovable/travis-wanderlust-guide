@@ -170,7 +170,8 @@ Deno.serve(async (req) => {
       const s = performance.now();
       const since = uid ? await watchedSince(db, uid, p.lat, p.lng, checkin!, checkout!).catch(() => null) : null;
       // checked_at: when the sources were read (the card shows "Checked 3 hr ago").
-      const v = await cached(db, `ground:v3:${await hashKey([cc, checkin, checkout, places, since])}`, DAY,
+      // 3 hours: US embassy alerts are "happening now" (their feed is read at most every 3 hours too).
+      const v = await cached(db, `ground:v4:${await hashKey([cc, checkin, checkout, places, since])}`, 3 * HOUR,
         async () => {
           const g = await callFn("on-the-ground", { country_code: cc, start_date: checkin, end_date: checkout, places, watched_since: since }, `Bearer ${ANON}`);
           return g && Array.isArray((g as Json).items) ? { ...(g as Json), checked_at: new Date().toISOString() } : g;
@@ -206,7 +207,8 @@ Deno.serve(async (req) => {
   const mergeGround = (g: Json, l: TripLive | null, pending: boolean) => ({
     ...g,
     // Advisories first (US, then UK), then live items.
-    items: [...((g.items as Json[]) ?? []), ...(l?.items ?? [])],
+    // A live item that links to an alert already listed (an embassy alert) isn't shown twice.
+    items: [...((g.items as Json[]) ?? []), ...(l?.items ?? []).filter((it) => !((g.items as Json[]) ?? []).some((x) => x.source_url && x.source_url === it.source_url))],
     checked_sources: [...((g.checked_sources as string[]) ?? []), ...(l?.complete && l.checked.length ? ["news and official sites"] : [])],
     live_pending: pending,
   });
