@@ -23,6 +23,17 @@ export function GroundCard({ ground }: { ground: OnTheGround | null }) {
       </div>
     );
   }
+  if (items.length === 0 && ground.live_failed) {
+    return (
+      <div style={{ margin: "4px 6px 8px" }}>
+        <p style={{ fontSize: 17, lineHeight: 1.4, color: "var(--ink)", margin: 0 }}>Couldn't check the news and airports just now.</p>
+        <p style={{ fontSize: 15, lineHeight: 1.45, color: "var(--ink-2)", margin: "6px 0 0" }}>
+          Nothing in official advisories for your trip. We'll check again; look up your flight with the airline before you go.
+        </p>
+        <CheckedLine ground={ground} style={{ margin: "6px 0 0" }} />
+      </div>
+    );
+  }
   if (items.length === 0) {
     return (
       <div style={{ margin: "4px 6px 8px" }}>
@@ -36,6 +47,11 @@ export function GroundCard({ ground }: { ground: OnTheGround | null }) {
       {items.map((i, n) => (
         <Item key={`${i.kind}-${n}`} item={i} />
       ))}
+      {ground.live_failed && (
+        <p className="font-travis" style={{ fontSize: 12, lineHeight: 1.45, color: "var(--ink-2)", margin: "0 2px" }}>
+          Couldn't check the news{ground.live_failed_places?.length ? ` for ${ground.live_failed_places.join(", ")}` : ""} just now; there may be more.
+        </p>
+      )}
       <CheckedLine ground={ground} style={{ margin: "0 2px" }} />
     </div>
   );

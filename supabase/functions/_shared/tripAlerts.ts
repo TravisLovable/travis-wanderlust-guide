@@ -12,6 +12,7 @@ import {
 } from "./passportRules.ts";
 import { entry, events, type Place, type ToolContext } from "./tripTools.ts";
 import { groundForStop, homePlace, locateLegs, type StopLeg, stopsFor, surfaced } from "./comingHome.ts";
+import { type AirportRef, airportByCode, aviationFor, nearestAirport, signalItem, type TripAirports } from "./airportStatus.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -50,7 +51,13 @@ type GroundAlertItem = {
   fact_short?: string;
   url?: string;
 };
-type LiveAlertItem = { line: string; city: string; role: string; major: boolean; source_name: string; start_date: string; end_date: string };
+type LiveAlertItem = {
+  line: string; city: string; role: string; major: boolean; source_name: string; start_date: string; end_date: string;
+  /** The next flight through the airport it's about (UTC): within 72 h, an urgent text goes out at any hour. */
+  flight_utc?: string | null;
+  /** FAA / flight-data signal (airportStatus.ts) rather than a news item. */
+  aviation?: boolean;
+};
 type PassportState =
   | { kind: "unknown" }
   | { kind: "ok" | "short" | "cutoff"; expires: string; validity: string; until: string };
@@ -434,6 +441,8 @@ export const SEND_UNTIL_HOUR = 20; // local, exclusive
 export const DAILY_CAP = 2;
 /** Urgent alerts for a trip starting within this many hours (or under way) go out at any hour. */
 export const URGENT_ANY_HOUR_WITHIN_H = 48;
+/** Urgent alerts about an airport on the trip go out at any hour within this many hours of a flight through it. */
+export const URGENT_FLIGHT_WITHIN_H = 72;
 
 export const hoursUntil = (startDate: string, now: Date) => (Date.parse(`${startDate}T00:00:00Z`) - now.getTime()) / 3_600_000;
 
@@ -442,10 +451,12 @@ export const hoursUntil = (startDate: string, now: Date) => (Date.parse(`${start
  * are never capped and never count toward the cap (deliveredTodayForTrip
  * counts non-urgent texts only).
  */
-export function deliveryDecision(a: { localHour: number; urgent: boolean; deliveredTodayForTrip: number; hoursUntilStart: number }):
+export function deliveryDecision(a: { localHour: number; urgent: boolean; deliveredTodayForTrip: number; hoursUntilStart: number; hoursUntilFlight?: number | null }):
   "deliver" | "wait_hours" | "wait_cap" {
   // Urgent and the trip is close or under way: the traveler needs it now, even overnight.
   if (a.urgent && a.hoursUntilStart <= URGENT_ANY_HOUR_WITHIN_H) return "deliver";
+  // Urgent, about an airport they fly through within 72 hours (or just did): quiet hours don't apply.
+  if (a.urgent && a.hoursUntilFlight != null && a.hoursUntilFlight > -6 && a.hoursUntilFlight <= URGENT_FLIGHT_WITHIN_H) return "deliver";
   if (a.localHour < SEND_FROM_HOUR || a.localHour >= SEND_UNTIL_HOUR) return "wait_hours";
   if (!a.urgent && a.deliveredTodayForTrip >= DAILY_CAP) return "wait_cap";
   return "deliver";
@@ -453,27 +464,87 @@ export function deliveryDecision(a: { localHour: number; urgent: boolean; delive
 
 // ------------------------------------------------------------ live layer
 
+/** Airports and routes of a watched trip: from its flights, else the nearest airports to home and the destination on the trip's first and last days. */
+export function watchedAirports(trip: Trip, legs: StopLeg[], home: { lat: number; lng: number } | null): { trip: TripAirports; flightUtc: (iata: string) => string | null } {
+  const out: TripAirports = { airports: [], routes: [] };
+  const times = new Map<string, string[]>();
+  const add = (a: AirportRef | null, day: string, utc: string | null) => {
+    if (!a) return;
+    const x = out.airports.find((y) => y.ref.iata === a.iata);
+    if (x) x.days = [...new Set([...x.days, day])];
+    else out.airports.push({ ref: a, days: [day] });
+    times.set(a.iata, [...(times.get(a.iata) ?? []), utc ?? `${day}T12:00:00Z`]);
+  };
+  if (legs.length) {
+    for (const l of legs) {
+      const dep = airportByCode(l.dep_iata), arr = airportByCode(l.arr_iata);
+      const arrDay = (l.sched_arr_utc ?? "").slice(0, 10) || l.dep_date;
+      add(dep, l.dep_date, l.sched_dep_utc);
+      add(arr, arrDay, l.sched_arr_utc);
+      if (dep && arr) out.routes.push({ from: dep, to: arr, day: l.dep_date });
+    }
+  } else {
+    const dest = nearestAirport(trip.latitude, trip.longitude), from = home ? nearestAirport(home.lat, home.lng) : null;
+    if (dest && from && dest.iata !== from.iata) {
+      add(from, trip.start_date, null);
+      add(dest, trip.start_date, null);
+      add(dest, trip.end_date, null);
+      add(from, trip.end_date, null);
+      out.routes.push({ from, to: dest, day: trip.start_date }, { from: dest, to: from, day: trip.end_date });
+    }
+  }
+  // The next flight through this airport that hasn't happened more than 6 hours ago.
+  const flightUtc = (iata: string) => {
+    const now = Date.now();
+    return (times.get(iata) ?? []).filter((t) => Date.parse(t) > now - 6 * 3_600_000).sort()[0] ?? null;
+  };
+  return { trip: out, flightUtc };
+}
+
 /**
  * Ground live items for every place the traveler is in on this trip, for the
- * days they're there. Undefined if any place couldn't be checked (the
- * previous baseline is kept, so nothing is reported as gone).
+ * days they're there, plus FAA and flight-data disruptions at the trip's
+ * airports within 72 hours of a flight. complete: false if any place couldn't
+ * be checked (the caller keeps the previous items, so nothing is reported as gone).
  */
-export async function collectLive(db: Db, trip: Trip, who: Traveler, legs: StopLeg[], homeCC: string | null): Promise<AlertState["live"]> {
+export async function collectLive(db: Db, trip: Trip, who: Traveler, legs: StopLeg[], homeCC: string | null): Promise<{ items: NonNullable<AlertState["live"]>; complete: boolean }> {
   const ctx: ToolContext = { passport: who.passport_country, homeCity: who.home_city, homeTimeZone: null, placeCache: new Map() };
   const [located, home] = await Promise.all([locateLegs(ctx, legs), homePlace(ctx, who.home_city)]);
+  const air = watchedAirports(trip, legs, home?.place ?? null);
   const stops = stopsFor(trip, located, home, homeCC);
-  const results = await Promise.all(stops.map((s) => groundForStop(db, s, { scheduled: s.role !== "destination" }).catch((e) => ({ ok: false as const, error: String(e) }))));
+  const [results, av] = await Promise.all([
+    Promise.all(stops.map((s) => groundForStop(db, s, { scheduled: s.role !== "destination" }).catch((e) => ({ ok: false as const, error: String(e) })))),
+    aviationFor(db, air.trip).catch((e) => (console.error("[trip-alerts] aviation", trip.id, String(e).slice(0, 160)), null)),
+  ]);
   const out: NonNullable<AlertState["live"]> = {};
+  let complete = !!av?.complete;
+  // Severe airport signals only: a 30-minute delay is on the Ground card, not worth a text.
+  for (const sig of av?.signals ?? []) {
+    if (!sig.severe) continue;
+    const it = signalItem(sig);
+    out[it.key] = {
+      line: it.line, city: sig.airport, role: "airport", major: true, source_name: it.source_name,
+      start_date: it.start_date, end_date: it.end_date, flight_utc: air.flightUtc(sig.iata), aviation: true,
+    };
+  }
   for (const [i, r] of results.entries()) {
-    if (!r.ok) return (console.error("[trip-alerts] live unavailable", stops[i].city, r.error), undefined);
+    if (!r.ok) {
+      complete = false;
+      console.error("[trip-alerts] live unavailable", stops[i].city, r.error);
+      continue;
+    }
+    // News about one of the trip's airports counts as an airport disruption for the 72-hour rule.
+    const codes = (stops[i].airports ?? []).map((l) => l.match(/\b([A-Z]{3})\b/)?.[1]).filter((c): c is string => !!c);
+    const flight = codes.map(air.flightUtc).filter((t): t is string => !!t).sort()[0] ?? null;
     for (const it of surfaced(stops[i], r.items)) {
       out[it.key] ??= {
         line: it.line, city: stops[i].city, role: stops[i].role, major: it.major, source_name: it.source_name,
         start_date: it.start_date, end_date: it.end_date,
+        ...(it.category === "airport_disruption" && flight ? { flight_utc: flight } : {}),
       };
     }
   }
-  return out;
+  return { items: out, complete };
 }
 
 /**
@@ -487,6 +558,13 @@ export function liveChanges(trip: Trip, prev: AlertState["live"] | undefined, ne
   const out: AlertChange[] = [];
   for (const [k, it] of Object.entries(next)) {
     if (prev?.[k] || seen[k]) continue;
+    if (it.aviation) {
+      out.push({
+        key: `live+:${k}`, kind: "airport_disruption", urgent: true, resolution: false, detail: { key: k, ...it },
+        body: fit({ lead: `Heads up for your ${T}: ${it.line} Check your flight with the airline before you go to the airport.` }),
+      });
+      continue;
+    }
     const where = it.role === "destination" ? "" : it.role === "home" ? ` Back home in ${it.city}:` : ` In ${it.city}:`;
     out.push({
       key: `live+:${k}`, kind: "live_new", urgent: it.major, resolution: false, detail: { key: k, ...it },

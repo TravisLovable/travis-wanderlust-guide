@@ -34,6 +34,9 @@ export type OnTheGround = {
   checked_sources?: string[] | null;
   /** The news and official-sites check is still running (a second update follows). */
   live_pending?: boolean;
+  /** The news check or the airport checks didn't run for every place: don't say "nothing affecting your trip". */
+  live_failed?: boolean;
+  live_failed_places?: string[];
 };
 
 /**
