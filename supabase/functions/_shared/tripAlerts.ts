@@ -13,7 +13,7 @@ import {
 } from "./passportRules.ts";
 import { entry, events, type Place, type ToolContext } from "./tripTools.ts";
 import { groundForStop, homePlace, locateLegs, type StopLeg, stopsFor, surfaced } from "./comingHome.ts";
-import { type AirportRef, airportByCode, aviationFor, nearestAirport, signalItem, type TripAirports } from "./airportStatus.ts";
+import { type AirportRef, airportByCode, aviationFor, leadFor, nearestAirport, signalItem, type TripAirports } from "./airportStatus.ts";
 import type { LiveResult } from "./groundLive.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -564,11 +564,15 @@ export async function collectLive(db: Db, trip: Trip, who: Traveler, legs: StopL
   const ctx: ToolContext = { passport: who.passport_country, homeCity: who.home_city, homeTimeZone: null, placeCache: new Map() };
   const [located, home] = await Promise.all([locateLegs(ctx, legs), homePlace(ctx, who.home_city)]);
   const air = watchedAirports(trip, legs, home?.place ?? null);
-  const stops = stopsFor(trip, located, home, homeCC);
-  const [results, av] = await Promise.all([
-    Promise.all(stops.map((s) => groundForStop(db, s, { scheduled: s.role !== "destination" }).catch((e): LiveResult => ({ ok: false, error: String(e) })))),
-    aviationFor(db, air.trip).catch((e) => (console.error("[trip-alerts] aviation", trip.id, String(e).slice(0, 160)), null)),
-  ]);
+  const stops0 = stopsFor(trip, located, home, homeCC);
+  // Free signals first (FAA, flight data): what they show goes to the airport's news check as a lead, to find the cause.
+  const av = await aviationFor(db, air.trip).catch((e) => (console.error("[trip-alerts] aviation", trip.id, String(e).slice(0, 160)), null));
+  const stops = stops0.map((s) => {
+    const codes = (s.airports ?? []).map((l) => l.match(/\(([A-Z]{3})\)/)?.[1]).filter((c): c is string => !!c).map(canonicalIata);
+    const leads = (av?.signals ?? []).filter((g) => codes.includes(g.iata)).map(leadFor);
+    return leads.length ? { ...s, leads } : s;
+  });
+  const results = await Promise.all(stops.map((s) => groundForStop(db, s, { scheduled: s.role !== "destination" }).catch((e): LiveResult => ({ ok: false, error: String(e) }))));
   const out: NonNullable<AlertState["live"]> = {};
   let complete = !!av?.complete;
   // Severe airport signals only: a 30-minute delay is on the Ground card, not worth a text.

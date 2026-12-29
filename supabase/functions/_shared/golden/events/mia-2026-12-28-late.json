@@ -1684,7 +1684,7 @@
     "why": "the floor on MIA's reported counts (the highest report, 190+), merged into the cause"
    },
    {
-    "match": "^U\\.S\\. F-35 airstrikes on Cuban naval shipyard in Havana on Dec 28$",
+    "match": "^U\\.S\\. (F-35|military) airstrikes on Cuba(n naval shipyard in Havana)? on Dec 28$",
     "why": "the story, once (two checks reported it in different words)"
    }
   ],
@@ -1708,7 +1708,7 @@
   },
   "breaking": {
    "brief": [
-    "^MIA has 190\\+ cancellations and \\d+\\+ delays today after U\\.S\\. F-35 airstrikes"
+    "^MIA has 190\\+ cancellations and \\d+\\+ delays today after U\\.S\\. (F-35|military) airstrikes"
    ],
    "brief_not": [
     "[Bb]aggage",

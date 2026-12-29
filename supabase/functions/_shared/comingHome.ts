@@ -236,7 +236,7 @@ export async function groundForStop(db: Db, stop: LiveStop, opts: { scheduled?: 
     };
   });
   // The news check failing doesn't hide the advisories: they come back as `partial`.
-  if (!live.ok) return { ...live, partial: scheduled };
+  if (!live.ok) return { ...live, partial: [...scheduled, ...(live.partial ?? [])] };
   return { ...live, items: [...scheduled, ...live.items] };
 }
 

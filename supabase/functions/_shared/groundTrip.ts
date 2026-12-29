@@ -340,13 +340,15 @@ export async function tripLive(db: Db, stops: LiveStop[], timeoutMs = 45_000, op
   }
   res.forEach((r, i) => {
     const s = stops[i];
+    // One of the stop's checks failed (its city or an airport): it's not complete, but what the others found still shows.
     if (!r.ok) {
       failed.push(s.city);
-      return void (complete = false, console.error("[ground-trip] live unavailable", s.city, r.error));
+      complete = false;
+      console.error("[ground-trip] live unavailable", s.city, r.error);
     }
-    if (r.skipped) return;
-    checked.push(s.role === "country" ? s.city : [s.city, ...(s.airports ?? [])].join(", "));
-    for (const it of r.items) {
+    if (r.ok && r.skipped) return;
+    if (r.ok) checked.push(s.role === "country" ? s.city : [s.city, ...(s.airports ?? [])].join(", "));
+    for (const it of r.ok ? r.items : r.partial ?? []) {
       if (it.category === "weather_warning" || keys.has(it.key)) continue;
       // Away from the destination, only items that matter everywhere, on the days the traveler is there
       // (a protest in Miami on Dec 28 isn't "Back home" for a Dec 31 return).
