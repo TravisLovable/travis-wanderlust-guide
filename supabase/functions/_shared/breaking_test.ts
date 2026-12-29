@@ -74,3 +74,13 @@ Deno.test("merge: the airport's local date, not UTC (10 pm in Miami is tomorrow 
   assertEquals(m.counts.MIA.floor, "reported:cancelled_count");
   assertEquals(m.merged.map((x) => x.card.headline), ["FAA Cuba airspace closure: 150+ cancellations and 500+ delays at MIA today"]);
 });
+
+Deno.test("merge: a count reported yesterday isn't today's, though the cause still runs", () => {
+  const ban = item({ category: "airport_disruption", event: "FAA Cuba airspace closure", effect: "150+ cancellations", airport: "MIA", cancelled: 150, delayed: null, start_date: "2026-12-28", end_date: "2026-12-30", reported_date: "2026-12-28" });
+  const traffic = { MIA: { date: "2026-12-29", day: { cancelled: 4, delayed: 30, flights: 900 } } } as never;
+  const m = mergeAirports([{ it: ban, stop: MIA }], traffic, "2026-12-29");
+  assertEquals(m.merged, [], "no floor from yesterday's report");
+  // Reported today: it counts.
+  const again = mergeAirports([{ it: { ...ban, reported_date: "2026-12-29" }, stop: MIA }], traffic, "2026-12-29");
+  assertEquals(again.counts.MIA.floor, "reported:cancelled_count");
+});

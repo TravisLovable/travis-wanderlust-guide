@@ -35,6 +35,9 @@ Deno.test("stage: past the first day there is no departure stop", () => {
   assert(roles("2026-12-28").includes("departure"));
   assert(!roles("2026-12-29").includes("departure"));
   assert(roles("2026-12-29").includes("home"));
+  // The first day with the phone already in Tokyo: left.
+  assert(!buildTripStops({ ...trip, today: "2026-12-28", departed: true }).some((s) => s.role === "departure"));
+  assert(!airportRelevant("MIA", stops, { today: "2026-12-28", start: "2026-12-28", end: "2026-12-31", departed: true }));
 });
 
 const ev = JSON.parse(await Deno.readTextFile(new URL("./golden/events/mia-2026-12-28.json", import.meta.url))) as GoldenEvent;
