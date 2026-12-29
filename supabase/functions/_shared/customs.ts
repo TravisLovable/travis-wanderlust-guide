@@ -2,6 +2,8 @@
 // arrival hour, and what the traveler's Global Entry / NEXUS means there.
 // Facts only from cbp_wait_stats (CBP data) and the traveler's own profile.
 
+import { canonicalIata, codeVariants } from "./airportCodes.ts";
+
 // deno-lint-ignore no-explicit-any
 type Db = any;
 
@@ -42,8 +44,9 @@ export function summarize(rows: CbpRow[], now = new Date()): StatRow[] {
       const w = num(t === "us" ? r.us_citizen_avg_wait : r.non_us_citizen_avg_wait);
       const n = num(t === "us" ? r.us_citizen_count : r.non_us_citizen_count);
       if (!Number.isFinite(w) || !(n > 0)) continue;
-      add(`${r.airport}|${r.terminal}|${h}|${t}`, w, d);
-      add(`${r.airport}|*|${h}|${t}`, w, d);
+      const ap = canonicalIata(String(r.airport));
+      add(`${ap}|${r.terminal}|${h}|${t}`, w, d);
+      add(`${ap}|*|${h}|${t}`, w, d);
     }
   }
   const out: StatRow[] = [];
@@ -107,7 +110,7 @@ export async function cbpWait(
   const h = Number(a.arr_local?.slice(11, 13));
   if (!Number.isFinite(h)) return null;
   const traveler = a.usCitizen ? "us" : "non_us";
-  const { data } = await db.from("cbp_wait_stats").select("terminal, p25, p75, samples").eq("airport", a.arr_iata).eq("hour", h).eq("traveler", traveler);
+  const { data } = await db.from("cbp_wait_stats").select("terminal, p25, p75, samples").in("airport", codeVariants(a.arr_iata)).eq("hour", h).eq("traveler", traveler);
   const rows = (data ?? []) as { terminal: string; p25: number; p75: number }[];
   if (!rows.length) return null;
   const term = matchTerminal(a.arr_terminal, rows.map((r) => r.terminal).filter((t) => t !== "*"));
@@ -131,7 +134,7 @@ export async function customsLine(
   const ge = a.programs.global_entry, nx = a.programs.nexus;
   if (validOn(ge, date) || validOn(nx, date)) {
     line += ` Your ${validOn(ge, date) ? "Global Entry" : "NEXUS"} lets you use the Global Entry kiosks, which CBP doesn't time separately.`;
-  } else if (a.programs.mpc && a.usCitizen && MPC_AIRPORTS.has(a.arr_iata)) {
+  } else if (a.programs.mpc && a.usCitizen && MPC_AIRPORTS.has(canonicalIata(a.arr_iata))) {
     line += ` ${a.arr_city ?? a.arr_iata} takes Mobile Passport Control, so you can use the MPC lane.`;
   } else if (ge?.expires && ge.expires < date.slice(0, 7)) {
     const past = ge.expires < new Date().toISOString().slice(0, 7);

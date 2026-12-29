@@ -3,6 +3,7 @@
 // modelled figures are skipped. Builds the history for "well above normal".
 
 import { adminClient } from "../_shared/sendblue.ts";
+import { canonicalIata } from "../_shared/airportCodes.ts";
 
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
@@ -57,7 +58,7 @@ export function parseSwt(raw: unknown, now = Date.now()): Reading[] {
     if (a.measurement !== "live" || a.iata === "SEA") continue;
     const at = Date.parse(String(a.updated_at).replace(" ", "T") + "Z");
     if (!Number.isFinite(at) || now - at > MAX_AGE_MIN * 60_000) continue;
-    const base = { airport: String(a.iata), checkpoint: "*", is_open: null, precheck_open: null, source: "securitywaittimes", read_at: new Date(at).toISOString() };
+    const base = { airport: canonicalIata(String(a.iata)), checkpoint: "*", is_open: null, precheck_open: null, source: "securitywaittimes", read_at: new Date(at).toISOString() };
     if (Number.isFinite(Number(a.standard_minutes))) out.push({ ...base, lane: "standard", minutes: Number(a.standard_minutes) });
     if (a.precheck_measurement === "live" && Number.isFinite(Number(a.precheck_minutes))) {
       out.push({ ...base, lane: "precheck", minutes: Number(a.precheck_minutes) });

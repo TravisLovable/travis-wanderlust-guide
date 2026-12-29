@@ -16,6 +16,7 @@
 // Feeds are cached in aviation_feeds and shared by every trip: FAA 10 min,
 // today's board 1 h, past boards 90 days, time zones and holidays 30 days.
 
+import { canonicalIata } from "./airportCodes.ts";
 import airportsData from "./data/airports.json" with { type: "json" };
 import { AdbError, adbGet } from "./aerodatabox.ts";
 import { now, nowMs } from "./clock.ts";
@@ -42,7 +43,7 @@ export type AirportRef = { iata: string; name: string; country_code: string; lat
 const ref = (r: Row): AirportRef => ({ iata: r[0], lat: r[1], lng: r[2], country_code: r[4], name: r[5], major: r[3] === "L" });
 
 export const airportByCode = (iata: string): AirportRef | null => {
-  const r = BY_CODE.get(iata.toUpperCase());
+  const r = BY_CODE.get(canonicalIata(iata));
   return r ? ref(r) : null;
 };
 
@@ -68,7 +69,7 @@ export function nearestAirport(lat: number, lng: number): AirportRef | null {
 
 /** The IATA code in an airport label ("Haneda Airport (HND)"), or the airport of that name near (lat, lng). */
 export function airportFromLabel(label: string, near?: { lat: number; lng: number }): AirportRef | null {
-  const m = label.match(/\(([A-Z]{3})\)/);
+  const m = label.match(/\(([A-Za-z]{3})\)/);
   if (m) return airportByCode(m[1]);
   const f = fold(label).replace(/\b(international|intl|airport|aeropuerto|aeroporto|aéroport)\b/g, "").replace(/\s+/g, " ").trim();
   if (!f) return null;
@@ -140,7 +141,7 @@ const hhmmUtc = (iso: string | null | undefined) => (iso && /T\d{2}:\d{2}/.test(
 /** FAA airport events (nasstatus.faa.gov/api/airport-events) for one US airport. */
 export function faaSignals(events: Json[], a: AirportRef, today: string): AviationSignal[] {
   if (a.country_code !== "US") return [];
-  const e = (events ?? []).find((x: Json) => String(x?.airportId ?? "").toUpperCase() === a.iata);
+  const e = (events ?? []).find((x: Json) => canonicalIata(String(x?.airportId ?? "")) === a.iata);
   if (!e) return [];
   const out: AviationSignal[] = [];
   const base = { iata: a.iata, airport: label(a), source_name: "FAA" };
@@ -523,6 +524,7 @@ const BOARD_TODAY_MIN = 60, BOARD_PAST_MIN = 90 * 24 * 60;
  * call (2 boards = 4 requests), the canary fills in the rest for the hubs.
  */
 export async function airportTraffic(db: Db, iata: string, opts: { maxFetch?: number } = {}): Promise<{ anomaly: Anomaly; missing: string[] } | null> {
+  iata = canonicalIata(iata);
   const a = airportByCode(iata);
   const tz = await airportTz(db, iata);
   if (!tz || !a) return null;

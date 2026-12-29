@@ -9,6 +9,7 @@
 // Every leg is looked up in AeroDataBox before it's saved, so the times,
 // airports and terminals come from flight data, not from what was typed.
 
+import { canonicalIata } from "../_shared/airportCodes.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.54.0";
 import { adbChannel, AdbError, adbGet, flightStatus, type AdbFlight } from "../_shared/aerodatabox.ts";
 import { hashPnr, julianToDate, parseBcbp } from "../_shared/bcbp.ts";
@@ -80,7 +81,7 @@ Deno.serve(async (req) => {
   if (body?.action === "departures") {
     const secret = Deno.env.get("SYNC_SECRET");
     if (!secret || req.headers.get("x-sync-secret") !== secret) return json({ error: "unauthorized" }, 401);
-    const iata = String(body.iata ?? "").toUpperCase(), date = String(body.date ?? ""), from = String(body.from ?? ""), to = String(body.to ?? "");
+    const iata = canonicalIata(String(body.iata ?? "")), date = String(body.date ?? ""), from = String(body.from ?? ""), to = String(body.to ?? "");
     if (!/^[A-Z]{3}$/.test(iata) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(from) || !/^\d{2}:\d{2}$/.test(to)) return json({ error: "iata, date, from, to" }, 400);
     try {
       // deno-lint-ignore no-explicit-any
