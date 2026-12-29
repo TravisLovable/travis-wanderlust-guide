@@ -6,15 +6,22 @@
 //   - FAA airspace flow programs whose area the trip's route crosses (e.g. a
 //     Caribbean flow program on BAQ–MIA).
 //   - AeroDataBox flight boards, any airport: today's cancellations and
-//     delays against the same weekday last week. A big spike becomes an item
-//     ("MIA: 80+ cancellations and 150+ delays so far today") even before
-//     the news explains why; the news check is then told to look for the cause.
+//     delays against the median of the same weekday over 8 weeks (the anomaly
+//     rule, below). An anomaly becomes an item ("MIA: 80+ cancellations and
+//     150+ delays so far today") even before the news explains why; the news
+//     check is then told to look for the cause.
 //
+// Each source stands alone: one that fails doesn't stop the others, and its
+// state goes to source_health (the canary texts when one fails over an hour).
 // Feeds are cached in aviation_feeds and shared by every trip: FAA 10 min,
-// today's board 1 h, last week's board for the day, airport time zones 30 days.
+// today's board 1 h, past boards 90 days, time zones and holidays 30 days.
 
 import airportsData from "./data/airports.json" with { type: "json" };
 import { AdbError, adbGet } from "./aerodatabox.ts";
+import { now, nowMs } from "./clock.ts";
+import { noteSource } from "./sourceHealth.ts";
+
+const nowIso = () => now().toISOString();
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -30,8 +37,9 @@ type Row = [string, number, number, "L" | "M", string, string];
 const AIRPORTS = (airportsData as unknown as { airports: Row[] }).airports;
 const BY_CODE = new Map(AIRPORTS.map((r) => [r[0], r]));
 
-export type AirportRef = { iata: string; name: string; country_code: string; lat: number; lng: number };
-const ref = (r: Row): AirportRef => ({ iata: r[0], lat: r[1], lng: r[2], country_code: r[4], name: r[5] });
+/** major: a large airport (OurAirports "large_airport"): the absolute floor applies. */
+export type AirportRef = { iata: string; name: string; country_code: string; lat: number; lng: number; major: boolean };
+const ref = (r: Row): AirportRef => ({ iata: r[0], lat: r[1], lng: r[2], country_code: r[4], name: r[5], major: r[3] === "L" });
 
 export const airportByCode = (iata: string): AirportRef | null => {
   const r = BY_CODE.get(iata.toUpperCase());
@@ -252,16 +260,19 @@ export function routeSignals(programs: FlowProgram[], from: AirportRef, to: Airp
 }
 
 // ---------------------------------------------------- traffic against normal
+//
+// The anomaly rule (one place, used by Ground, texts and the canary):
+//   Baseline: the median of the same weekday over the last 8 weeks, holidays
+//   (the airport country's public holidays, Dec 24–26, Dec 31, Jan 1)
+//   excluded. Relative rules need at least 3 baseline days.
+//   Absolute floor at a major airport (always triggers): 40+ cancellations,
+//   10%+ of the day's scheduled flights cancelled, or 30%+ of flights so far
+//   delayed 15+ minutes.
+//   Evaluated for the full day and for a rolling 3-hour window (the window:
+//   the same percentages with 30+ flights, or a jump over its own baseline).
 
 /** Counts by scheduled local hour (0–23). */
 export type HourCounts = { c: number[]; d: number[]; n: number[] };
-export type Traffic = {
-  cancelled: number; delayed: number; total: number; base_cancelled: number | null; base_delayed: number | null;
-  /** Flights scheduled up to this hour (the delays' denominator). */
-  total_so_far?: number;
-  /** At the airport: today's date, the hour, the weekday. */
-  date: string; local_hour: number; weekday: string;
-};
 
 const DELAY_MIN = 15; // FAA/DOT definition of a delayed flight
 const empty = (): HourCounts => ({ c: Array(24).fill(0), d: Array(24).fill(0), n: Array(24).fill(0) });
@@ -280,79 +291,143 @@ export function tally(board: Json, into = empty()): HourCounts {
         into.c[h]++;
         continue;
       }
-      const s = Date.parse(mv?.scheduledTime?.utc ?? ""), r = Date.parse(mv?.revisedTime?.utc ?? mv?.runwayTime?.utc ?? "");
+      // Gate times, as the DOT counts delays. A departure's runway time is its
+      // takeoff, 15–25 minutes of taxiing after the gate, and isn't used: it
+      // made a normal MIA day look 40% delayed. An arrival's touchdown is
+      // before the gate, so it's kept as a fallback (it can only undercount).
+      const s = Date.parse(mv?.scheduledTime?.utc ?? "");
+      const r = Date.parse(mv?.revisedTime?.utc ?? (side === "arrival" ? mv?.runwayTime?.utc : "") ?? "");
       if (Number.isFinite(s) && Number.isFinite(r) && r - s >= DELAY_MIN * MIN) into.d[h]++;
     }
   }
   return into;
 }
 
-const sum = (a: number[], upto = 24) => a.slice(0, upto).reduce((x, y) => x + y, 0);
-
-/** Today vs the same weekday last week: cancellations for the whole day, delays up to this hour. */
-export function compare(todayH: HourCounts, baseH: HourCounts | null, localHour: number, weekday: string, date: string): Traffic {
-  const upto = localHour + 1;
-  return {
-    cancelled: sum(todayH.c), delayed: sum(todayH.d, upto), total: sum(todayH.n), total_so_far: sum(todayH.n, upto),
-    base_cancelled: baseH ? sum(baseH.c) : null, base_delayed: baseH ? sum(baseH.d, upto) : null, date, local_hour: localHour, weekday,
-  };
+const sum = (a: number[], from = 0, to = 24) => a.slice(from, to).reduce((x, y) => x + y, 0);
+export function median(xs: number[]): number | null {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b), m = s.length >> 1;
+  return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
 }
 
-/** A big jump over normal. Without last week's numbers, only a very large count counts. */
-/**
- * Without last week's numbers, judge by share of flights, not a count: about
- * 500 delays is a normal day at MIA (562 of 1,426 on Dec 28, 596 of 1,379 on
- * Dec 21). Cancellations: 10% of the day's flights; delays: 60% of flights
- * scheduled so far.
- */
-export function isSpike(t: Traffic): { cancellations: boolean; delays: boolean } {
-  const soFar = Math.max(1, t.total_so_far ?? t.total);
-  const cancellations = t.cancelled >= Math.max(15, 0.04 * t.total) &&
-    (t.base_cancelled == null ? t.cancelled >= 0.1 * t.total : t.cancelled >= 3 * t.base_cancelled + 10);
-  const delays = t.delayed >= Math.max(40, 0.2 * soFar) &&
-    (t.base_delayed == null ? t.delayed >= 0.6 * soFar : t.delayed >= 2 * t.base_delayed + 25);
-  return { cancellations, delays };
+export const BASELINE_WEEKS = 8;
+export const MIN_BASELINE_DAYS = 3;
+export const FLOOR = { cancelled: 40, cancelled_share: 0.10, delayed_share: 0.30, min_so_far: 50, window_min_flights: 30 } as const;
+export const WINDOW_H = 3;
+
+export type Counts = { cancelled: number; delayed: number; flights: number; base_cancelled: number | null; base_delayed: number | null };
+export type Anomaly = {
+  iata: string; date: string; local_hour: number; weekday: string; major: boolean;
+  /** Cancellations for the whole day (known so far); delays and flights up to this hour. */
+  day: Counts & { scheduled: number };
+  /** The last 3 hours, this one included. */
+  window: Counts & { from_hour: number; to_hour: number };
+  baseline_days: string[];
+  /** What fired, e.g. ["day:delayed_share", "window:delayed_vs_normal"]. Empty: a normal day. */
+  triggers: string[];
+};
+
+/** Today against its baseline days (see the rule above). */
+export function evaluate(iata: string, today: HourCounts, base: { date: string; h: HourCounts }[], hour: number, weekday: string, date: string, major: boolean): Anomaly {
+  const upto = hour + 1, w0 = Math.max(0, upto - WINDOW_H);
+  const enough = base.length >= MIN_BASELINE_DAYS;
+  const med = (f: (h: HourCounts) => number) => (enough ? median(base.map((b) => f(b.h))) : null);
+  const day = {
+    cancelled: sum(today.c), scheduled: sum(today.n), delayed: sum(today.d, 0, upto), flights: sum(today.n, 0, upto),
+    base_cancelled: med((h) => sum(h.c)), base_delayed: med((h) => sum(h.d, 0, upto)),
+  };
+  const window = {
+    from_hour: w0, to_hour: hour, cancelled: sum(today.c, w0, upto), delayed: sum(today.d, w0, upto), flights: sum(today.n, w0, upto),
+    base_cancelled: med((h) => sum(h.c, w0, upto)), base_delayed: med((h) => sum(h.d, w0, upto)),
+  };
+  const t: string[] = [];
+  if (major) {
+    if (day.cancelled >= FLOOR.cancelled) t.push("day:cancelled_count");
+    else if (day.scheduled >= FLOOR.min_so_far && day.cancelled >= FLOOR.cancelled_share * day.scheduled) t.push("day:cancelled_share");
+    if (day.flights >= FLOOR.min_so_far && day.delayed >= FLOOR.delayed_share * day.flights) t.push("day:delayed_share");
+    if (window.flights >= FLOOR.window_min_flights) {
+      if (window.cancelled >= FLOOR.cancelled_share * window.flights) t.push("window:cancelled_share");
+      if (window.delayed >= FLOOR.delayed_share * window.flights) t.push("window:delayed_share");
+    }
+  }
+  if (enough) {
+    if (day.cancelled >= Math.max(15, 3 * day.base_cancelled! + 10)) t.push("day:cancelled_vs_normal");
+    if (day.delayed >= Math.max(40, 2 * day.base_delayed! + 25)) t.push("day:delayed_vs_normal");
+    if (window.cancelled >= Math.max(8, 3 * window.base_cancelled! + 5)) t.push("window:cancelled_vs_normal");
+    if (window.delayed >= Math.max(20, 2 * window.base_delayed! + 15)) t.push("window:delayed_vs_normal");
+  }
+  return { iata, date, local_hour: hour, weekday, major, day, window, baseline_days: base.map((b) => b.date), triggers: t };
 }
 
 /** 7 → "7"; 83 → "80+"; 154 → "150+". */
 export const approx = (n: number) => (n < 20 ? `${n}` : `${Math.floor(n / 10) * 10}+`);
+const pct = (a: number, b: number) => `${Math.round((100 * a) / Math.max(1, b))}%`;
+const hh = (h: number) => `${((h + 11) % 12) + 1} ${h < 12 ? "am" : "pm"}`;
 
-/** The day is the airport's own (7 pm in Miami is still Dec 28 there). */
-export function trafficSignal(a: AirportRef, t: Traffic): AviationSignal | null {
-  const s = isSpike(t);
-  if (!s.cancellations && !s.delays) return null;
+/** The Ground item for an anomaly, or null on a normal day. The day is the airport's own. */
+export function trafficSignal(a: AirportRef, x: Anomaly): AviationSignal | null {
+  if (!x.triggers.length) return null;
+  const d = x.day, w = x.window;
   const parts = [
-    ...(s.cancellations || t.cancelled >= 10 ? [`${approx(t.cancelled)} cancellation${t.cancelled === 1 ? "" : "s"}`] : []),
-    ...(s.delays || t.delayed >= 30 ? [`${approx(t.delayed)} delays`] : []),
+    ...(d.cancelled >= 10 || x.triggers.some((t) => t.includes("cancelled")) ? [`${approx(d.cancelled)} cancellation${d.cancelled === 1 ? "" : "s"}`] : []),
+    `${approx(d.delayed)} delays`,
   ];
-  const normal = t.base_cancelled != null && t.base_delayed != null
-    ? ` A normal ${t.weekday} by this time: about ${t.base_cancelled} cancellation${t.base_cancelled === 1 ? "" : "s"} and ${t.base_delayed} delays.`
+  const normal = d.base_cancelled != null && d.base_delayed != null
+    ? ` A normal ${x.weekday} by this time (median of ${x.baseline_days.length} weeks): ${d.base_cancelled} cancellation${d.base_cancelled === 1 ? "" : "s"} and ${d.base_delayed} delays.`
+    : "";
+  const win = x.triggers.some((t) => t.startsWith("window:"))
+    ? ` ${hh(w.from_hour)}–${hh((w.to_hour + 1) % 24)}: ${w.delayed} of ${w.flights} flights delayed${w.cancelled ? `, ${w.cancelled} cancelled` : ""}.`
     : "";
   return {
-    key: `adb:${a.iata}:traffic:${t.date}`, iata: a.iata, kind: "traffic_spike", airport: label(a),
+    key: `adb:${a.iata}:traffic:${x.date}`, iata: a.iata, kind: "traffic_spike", airport: label(a),
     event: `${parts.join(" and ")} so far today`,
-    effect: `${a.iata} has ${parts.join(" and ")} so far today (flight data, arrivals and departures).${normal}`,
+    effect: `${a.iata} has ${parts.join(" and ")} so far today (${pct(d.delayed, d.flights)} of flights delayed; flight data, arrivals and departures).${win}${normal}`,
     severe: true, source_name: "AeroDataBox flight data", source_url: "https://aerodatabox.com/",
-    start_date: t.date, end_date: t.date,
+    start_date: x.date, end_date: x.date,
   };
 }
 
+// ---------------------------------------------------------------- holidays
+
+const FIXED_EXCLUDED = ["12-24", "12-25", "12-26", "12-31", "01-01"];
+
+/** Same weekday, 1–8 weeks back, minus holidays. */
+export function baselineDates(date: string, holidays: Set<string>, weeks = BASELINE_WEEKS): { use: string[]; excluded: string[] } {
+  const use: string[] = [], excluded: string[] = [];
+  for (let k = 1; k <= weeks; k++) {
+    const d = minusDays(date, 7 * k);
+    (holidays.has(d) || FIXED_EXCLUDED.includes(d.slice(5)) ? excluded : use).push(d);
+  }
+  return { use, excluded };
+}
+
+const sourceOf = (key: string) => (key === "faa:events" ? "faa_events" : key === "faa:flow" ? "faa_flow" : key.startsWith("adb:") ? "aerodatabox" : null);
+
 // --------------------------------------------------------------------- feeds
+
+/** A cached feed row, without loading (no cost). */
+async function peek<T>(db: Db, key: string): Promise<T | null> {
+  const { data: row } = await db.from("aviation_feeds").select("data, ok").eq("key", key).maybeSingle();
+  return row?.ok ? row.data as T : null;
+}
 
 async function cached<T>(db: Db, key: string, maxAgeMin: number, load: () => Promise<T>): Promise<T | null> {
   const { data: row } = await db.from("aviation_feeds").select("data, ok, fetched_at").eq("key", key).maybeSingle();
-  if (row?.ok && Date.now() - Date.parse(row.fetched_at) < maxAgeMin * MIN) return row.data as T;
+  if (row?.ok && nowMs() - Date.parse(row.fetched_at) < maxAgeMin * MIN) return row.data as T;
+  const src = sourceOf(key);
   try {
     const data = await load();
-    await db.from("aviation_feeds").upsert({ key, ok: true, data, fetched_at: new Date().toISOString(), last_error: null });
+    await db.from("aviation_feeds").upsert({ key, ok: true, data, fetched_at: nowIso(), last_error: null });
+    if (src) await noteSource(db, src, true);
     return data;
   } catch (e) {
     const err = String((e as Error)?.message ?? e).slice(0, 500);
     console.error("[aviation]", key, err);
-    await db.from("aviation_feeds").upsert(row?.ok ? { key, ok: true, data: row.data, fetched_at: row.fetched_at, last_error: err } : { key, ok: false, data: null, fetched_at: new Date().toISOString(), last_error: err });
+    await db.from("aviation_feeds").upsert(row?.ok ? { key, ok: true, data: row.data, fetched_at: row.fetched_at, last_error: err } : { key, ok: false, data: null, fetched_at: nowIso(), last_error: err });
+    if (src) await noteSource(db, src, false, `${key}: ${err}`);
     // The last good copy, up to 6 hours old for FAA (short-lived events), a day otherwise.
     const keep = key.startsWith("faa:") ? 6 * 60 : 24 * 60;
-    return row?.ok && Date.now() - Date.parse(row.fetched_at) < keep * MIN ? row.data as T : null;
+    return row?.ok && nowMs() - Date.parse(row.fetched_at) < keep * MIN ? row.data as T : null;
   }
 }
 
@@ -383,10 +458,26 @@ const airportTz = (db: Db, iata: string) =>
     return r.timeZone;
   });
 
+/** Public holidays (date.nager.at), cached 30 days. Empty on failure (no exclusion). */
+async function holidays(db: Db, cc: string, years: number[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const y of [...new Set(years)]) {
+    const list = await cached<string[]>(db, `holidays:${cc}:${y}`, 30 * 24 * 60, async () => {
+      const r = await fetch(`https://date.nager.at/api/v3/PublicHolidays/${y}/${cc}`, { headers: UA, signal: AbortSignal.timeout(10_000) });
+      if (r.status === 204 || r.status === 404) return [];
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      // deno-lint-ignore no-explicit-any
+      return ((await r.json()) as any[]).filter((h) => h.global !== false).map((h) => String(h.date));
+    }).catch(() => null);
+    for (const d of list ?? []) out.add(d);
+  }
+  return out;
+}
+
 /** Local date, hour and weekday at the airport. */
-export function localNow(tz: string, now = new Date()): { date: string; hour: number; weekday: string } {
+export function localNow(tz: string, at = now()): { date: string; hour: number; weekday: string } {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23", weekday: "long" })
-    .formatToParts(now).map((x) => [x.type, x.value]));
+    .formatToParts(at).map((x) => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), weekday: p.weekday };
 }
 const minusDays = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") - n * 86_400_000).toISOString().slice(0, 10);
@@ -417,16 +508,37 @@ async function board(iata: string, date: string): Promise<HourCounts> {
   return h;
 }
 
-/** Today's traffic at one airport against the same weekday last week. */
-export async function airportTraffic(db: Db, iata: string): Promise<Traffic | null> {
+/** Hour counts by airport and day (v2: gate-time delays). A past day's doesn't change: kept 90 days. Today's: 1 hour. */
+export const BOARD_KEY = "adb:hours2";
+const BOARD_TODAY_MIN = 60, BOARD_PAST_MIN = 90 * 24 * 60;
+
+/**
+ * Today's traffic at one airport against its baseline. Baseline days already
+ * cached are used as they are; at most `maxFetch` missing ones are loaded per
+ * call (2 boards = 4 requests), the canary fills in the rest for the hubs.
+ */
+export async function airportTraffic(db: Db, iata: string, opts: { maxFetch?: number } = {}): Promise<{ anomaly: Anomaly; missing: string[] } | null> {
+  const a = airportByCode(iata);
   const tz = await airportTz(db, iata);
-  if (!tz) return null;
-  const now = localNow(tz);
-  const [todayH, baseH] = await Promise.all([
-    cached<HourCounts>(db, `adb:board:${iata}:${now.date}`, 60, () => board(iata, now.date)),
-    cached<HourCounts>(db, `adb:board:${iata}:${minusDays(now.date, 7)}`, 7 * 24 * 60, () => board(iata, minusDays(now.date, 7))),
-  ]);
-  return todayH ? compare(todayH, baseH, now.hour, now.weekday, now.date) : null;
+  if (!tz || !a) return null;
+  const at = localNow(tz);
+  const todayH = await cached<HourCounts>(db, `${BOARD_KEY}:${iata}:${at.date}`, BOARD_TODAY_MIN, () => board(iata, at.date));
+  if (!todayH) return null;
+  const hol = await holidays(db, a.country_code, [Number(at.date.slice(0, 4)), Number(minusDays(at.date, 7 * BASELINE_WEEKS).slice(0, 4))]);
+  const { use } = baselineDates(at.date, hol);
+  const base: { date: string; h: HourCounts }[] = [], missing: string[] = [];
+  let budget = opts.maxFetch ?? 2;
+  for (const d of use) {
+    const key = `${BOARD_KEY}:${iata}:${d}`;
+    const hit = await peek<HourCounts>(db, key);
+    if (hit) base.push({ date: d, h: hit });
+    else if (budget-- > 0) {
+      const h = await cached<HourCounts>(db, key, BOARD_PAST_MIN, () => board(iata, d));
+      if (h) base.push({ date: d, h });
+      else missing.push(d);
+    } else missing.push(d);
+  }
+  return { anomaly: evaluate(iata, todayH, base, at.hour, at.weekday, at.date, a.major), missing };
 }
 
 // ---------------------------------------------------------------- one trip
@@ -438,47 +550,59 @@ export type TripAirports = {
   routes: { from: AirportRef; to: AirportRef; day: string }[];
 };
 
-/** Within 72 hours of a flight day, or that day itself. */
+/** Within 72 hours of a flight day, or that day itself (a day's grace: local dates vs UTC). */
 export const LOOKAHEAD_H = 72;
-export function inWindow(days: string[], now = new Date()): boolean {
-  const today = now.toISOString().slice(0, 10);
-  return days.some((d) => d >= today && Date.parse(d + "T00:00:00Z") - now.getTime() <= LOOKAHEAD_H * 3_600_000);
+export function inWindow(days: string[], at = now()): boolean {
+  const yesterday = new Date(at.getTime() - 86_400_000).toISOString().slice(0, 10);
+  return days.some((d) => d >= yesterday && Date.parse(d + "T00:00:00Z") - at.getTime() <= LOOKAHEAD_H * 3_600_000);
 }
 
-export type AviationResult = { signals: (AviationSignal & { days: string[] })[]; checked: string[]; complete: boolean };
+export type AviationResult = {
+  signals: (AviationSignal & { days: string[] })[];
+  checked: string[];
+  complete: boolean;
+  /** Per airport: the traffic numbers and the baseline (for the canary and reports). */
+  traffic: Record<string, Anomaly>;
+  /** Sources that failed this time, e.g. ["faa_events", "aerodatabox:BAQ"]. */
+  failed: string[];
+};
 
 /**
  * Signals for every airport and route of the trip flown within the next 72
- * hours. Best-effort per source: a feed that fails is left out of `checked`.
+ * hours. Each source on its own: one that fails is left out of `checked`
+ * and listed in `failed`; the others still give their items.
  */
-export async function aviationFor(db: Db, trip: TripAirports, now = new Date()): Promise<AviationResult> {
-  const today = now.toISOString().slice(0, 10);
-  const due = trip.airports.filter((a) => inWindow(a.days, now));
-  const routes = trip.routes.filter((r) => inWindow([r.day], now));
-  if (!due.length && !routes.length) return { signals: [], checked: [], complete: true };
+export async function aviationFor(db: Db, trip: TripAirports, opts: { maxFetch?: number } = {}): Promise<AviationResult> {
+  const at = now(), today = at.toISOString().slice(0, 10);
+  const due = trip.airports.filter((a) => inWindow(a.days, at));
+  const routes = trip.routes.filter((r) => inWindow([r.day], at));
+  const out: AviationResult = { signals: [], checked: [], complete: true, traffic: {}, failed: [] };
+  if (!due.length && !routes.length) return out;
   const usDue = due.some((a) => a.ref.country_code === "US") || routes.some((r) => r.from.country_code === "US" || r.to.country_code === "US");
   const [events, flows] = await Promise.all([
     usDue ? faaEvents(db).catch(() => null) : Promise.resolve([]),
     routes.length ? faaFlowPrograms(db).catch(() => null) : Promise.resolve([]),
   ]);
-  const traffic = await Promise.all(due.map((a) => airportTraffic(db, a.ref.iata).catch((e) => (console.error("[aviation] traffic", a.ref.iata, String(e).slice(0, 160)), null))));
-  const out: AviationResult = { signals: [], checked: [], complete: true };
+  const traffic = await Promise.all(due.map((a) =>
+    airportTraffic(db, a.ref.iata, opts).catch((e) => (console.error("[aviation] traffic", a.ref.iata, String(e).slice(0, 160)), null))
+  ));
   const seen = new Set<string>();
   const push = (s: AviationSignal, days: string[]) => !seen.has(s.key) && (seen.add(s.key), out.signals.push({ ...s, days }));
+  if (usDue && !events) out.failed.push("faa_events");
+  if (routes.length && !flows) out.failed.push("faa_flow");
   due.forEach((a, i) => {
-    if (a.ref.country_code === "US") {
-      if (events) faaSignals(events, a.ref, today).forEach((s) => push(s, a.days));
-      else out.complete = false;
-    }
+    const us = a.ref.country_code === "US";
+    if (us && events) faaSignals(events, a.ref, today).forEach((s) => push(s, a.days));
     const t = traffic[i];
     if (t) {
-      const s = trafficSignal(a.ref, t);
+      out.traffic[a.ref.iata] = t.anomaly;
+      const s = trafficSignal(a.ref, t.anomaly);
       if (s) push(s, a.days);
-    } else out.complete = false;
-    if ((a.ref.country_code !== "US" || events) && t) out.checked.push(a.ref.iata);
+    } else out.failed.push(`aerodatabox:${a.ref.iata}`);
+    if ((!us || events) && t) out.checked.push(a.ref.iata);
   });
   if (flows) for (const r of routes) routeSignals(flows, r.from, r.to, today).forEach((s) => push(s, [r.day]));
-  else if (routes.length) out.complete = false;
+  out.complete = out.failed.length === 0;
   return out;
 }
 
@@ -486,7 +610,7 @@ export async function aviationFor(db: Db, trip: TripAirports, now = new Date()):
 export const leadFor = (s: AviationSignal) => `${s.airport}: ${s.effect}`;
 
 /** A signal in the live layer's shape (Ground items, texts). */
-export function signalItem(s: AviationSignal, today = new Date().toISOString().slice(0, 10)): import("./groundLive.ts").LiveItem {
+export function signalItem(s: AviationSignal, today = now().toISOString().slice(0, 10)): import("./groundLive.ts").LiveItem {
   const event = s.kind === "route_program" ? s.event : `${s.iata}: ${s.event.replace(/^./, (c) => c.toLowerCase())}`;
   return {
     key: s.key, category: "airport_disruption", event, effect: s.effect.replace(/\.$/, ""), scope: "airport", area: null,

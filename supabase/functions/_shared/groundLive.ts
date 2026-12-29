@@ -33,6 +33,8 @@
 // traffic warnings, travel strikes, airport disruptions, severe weather
 // warnings) are always surfaced, even in the traveler's home city.
 
+import { nowMs, todayUtc } from "./clock.ts";
+import { noteSource } from "./sourceHealth.ts";
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 import { alertApiBilling, alertIfNeeded, budget, isDue, isUrgent, refreshHours, Spend } from "./liveBudget.ts";
 
@@ -95,7 +97,8 @@ export type LiveItem = {
 };
 
 /** skipped: not checked this time (dates past); items are the last check's, if any. */
-export type LiveResult = { ok: true; items: LiveItem[]; cached: boolean; skipped?: boolean } | { ok: false; error: string };
+/** partial: items from the other sources when the news check failed (groundForStop). */
+export type LiveResult = { ok: true; items: LiveItem[]; cached: boolean; skipped?: boolean } | { ok: false; error: string; partial?: LiveItem[] };
 
 // --------------------------------------------------------------- sourcing
 
@@ -213,7 +216,7 @@ const SERIOUS = new Set<LiveCategory>(["crime", "enforcement", "protest", "milit
  * International Airport, Terminal D, Jan 3 (Miami Herald)." Elections:
  * "Presidential election: <winner> won, Dec 14 (Reuters)."
  */
-export function makeLine(it: Omit<LiveItem, "line" | "key">, today = new Date().toISOString().slice(0, 10)): string {
+export function makeLine(it: Omit<LiveItem, "line" | "key">, today = todayUtc()): string {
   const when = whenLabel(it);
   if (it.category === "rule") {
     return `${it.event}${it.where ? ` in ${it.where}` : ""}, in force ${when}${it.effect && it.effect !== it.event ? `: ${it.effect}` : ""} (${it.source_name}).`;
@@ -286,7 +289,7 @@ type Block = any;
 
 async function searchLive(stop: LiveStop, spend: Spend): Promise<{ raws: Raw[]; resultUrls: Map<string, string | null>; searches: number }> {
   const client = new Anthropic(); // reads ANTHROPIC_API_KEY
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayUtc();
   const country = stop.role === "country";
   const where = [stop.city, stop.region, stop.country_code].filter(Boolean).join(", ");
   const airports = (stop.airports ?? []).filter(Boolean);
@@ -384,7 +387,7 @@ const CATS = new Set<LiveCategory>([
 const daysAgo = (d: string, today: string) => (Date.parse(today) - Date.parse(d)) / 86_400_000;
 
 /** Keep only what meets the sourcing rule, recency, wording and the categories. */
-export function validate(raws: Raw[], resultUrls: Map<string, string | null>, stop: LiveStop, today = new Date().toISOString().slice(0, 10)): { items: LiveItem[]; rejected: { raw: Raw; why: string }[] } {
+export function validate(raws: Raw[], resultUrls: Map<string, string | null>, stop: LiveStop, today = todayUtc()): { items: LiveItem[]; rejected: { raw: Raw; why: string }[] } {
   const items: LiveItem[] = [], rejected: { raw: Raw; why: string }[] = [];
   for (let raw of raws.slice(0, 12)) {
     const no = (why: string) => rejected.push({ raw, why });
@@ -488,7 +491,7 @@ export async function nwsWarnings(stop: LiveStop): Promise<LiveItem[]> {
 // ------------------------------------------------------------------- main
 
 // Airports are part of the place: a city checked with its airports is a different check from the city alone.
-const placeKey = (s: LiveStop) =>
+export const placeKey = (s: LiveStop) =>
   s.role === "country"
     ? `${s.country_code}:__country__`
     : `${s.country_code}:${s.city.toLowerCase()}:${(s.region ?? "").toLowerCase()}${s.airports?.length ? `:${[...s.airports].sort().join("+").toLowerCase()}` : ""}`;
@@ -520,13 +523,13 @@ export async function liveGround(db: Db, stop: LiveStop): Promise<LiveResult> {
  * every trip there (its window is today + 90 days; each trip keeps what falls
  * in its own dates or is recent).
  */
-export function countryStop(cc: string, name: string, tripStart: string, tripEnd: string, today = new Date().toISOString().slice(0, 10)): LiveStop {
+export function countryStop(cc: string, name: string, tripStart: string, tripEnd: string, today = todayUtc()): LiveStop {
   const end = new Date(Date.parse(today + "T00:00:00Z") + 90 * 86_400_000).toISOString().slice(0, 10);
   return { role: "country", city: name, region: null, country_code: cc, lat: 0, lng: 0, start: today, end, trip: { start: tripStart, end: tripEnd } };
 }
 
 /** Items for a trip's dates: scheduled during them, or reported in the last 7 days (election results: 30). */
-export function forTrip(items: LiveItem[], start: string, end: string, today = new Date().toISOString().slice(0, 10)): LiveItem[] {
+export function forTrip(items: LiveItem[], start: string, end: string, today = todayUtc()): LiveItem[] {
   // Days since d; future dates are never "recent" (Infinity).
   const ago = (d: string | null | undefined) => {
     if (!d) return Infinity;
@@ -550,7 +553,7 @@ async function liveGroundRaw(db: Db, stop: LiveStop): Promise<LiveResult> {
   };
   // A disruption in the flight data: rerun a check older than an hour so the cause shows.
   const freshH = stop.leads?.length ? Math.min(1, refreshHours(stop)) : refreshHours(stop);
-  const hit = await last(new Date(Date.now() - freshH * 3600_000).toISOString());
+  const hit = await last(new Date(nowMs() - freshH * 3600_000).toISOString());
   if (hit) return { ok: true, items: hit.items, cached: true };
   if (!isDue(stop)) return { ok: true, items: (await last(null))?.items ?? [], cached: true, skipped: true };
 
@@ -569,6 +572,7 @@ async function liveGroundRaw(db: Db, stop: LiveStop): Promise<LiveResult> {
     await db.from("ground_live_checks").insert({ place_key: key, place: stop, start_date: stop.start, end_date: stop.end, ok: false, error, ...cost });
     await alertIfNeeded(db).catch((e) => console.error("[live-budget]", String(e).slice(0, 120)));
     await alertApiBilling(db, live.reason).catch((e) => console.error("[live-budget]", String(e).slice(0, 120)));
+    await noteSource(db, "news_search", false, `${stop.city}: ${error}`);
     return { ok: false, error };
   }
   const { items, rejected } = validate(live.value.raws, live.value.resultUrls, stop);
@@ -578,5 +582,6 @@ async function liveGroundRaw(db: Db, stop: LiveStop): Promise<LiveResult> {
     place_key: key, place: stop, start_date: stop.start, end_date: stop.end, ok: true, items, rejected, ...cost,
   });
   await alertIfNeeded(db).catch((e) => console.error("[live-budget]", String(e).slice(0, 120)));
+  await noteSource(db, "news_search", true);
   return { ok: true, items, cached: false };
 }

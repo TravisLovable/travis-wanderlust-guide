@@ -18,6 +18,7 @@
 // Only 2–4 "qualify" (worth a text on their own); the customs line rides along.
 
 import { adbGet } from "./aerodatabox.ts";
+import { airportByCode } from "./airportStatus.ts";
 import { customsLine, type Programs } from "./customs.ts";
 import { cachedLiveGround, countryStop, liveGround, type LiveItem, liveKey, type LiveResult, type LiveStop } from "./groundLive.ts";
 import { onTheGround } from "./onTheGround.ts";
@@ -138,11 +139,20 @@ export async function locateLegs(ctx: ToolContext, legs: StopLeg[]): Promise<Loc
   }));
 }
 
-const stopAt = (role: LiveStop["role"], city: string, p: Place | null, start: string, end: string, airports: string[] = []): LiveStop | null =>
-  p?.country_code ? { role, city, region: regionOf(p.formatted_address), country_code: p.country_code, lat: p.lat, lng: p.lng, start, end, ...(airports.length ? { airports } : {}) } : null;
+/** A stop; when the city couldn't be looked up, the airport's own location (the coverage contract: no place is dropped). */
+const stopAt = (role: LiveStop["role"], city: string, p: Place | null, start: string, end: string, airports: string[] = []): LiveStop | null => {
+  const code = airports.map((l) => l.match(/\(([A-Z]{3})\)/)?.[1]).find(Boolean);
+  const ap = code ? airportByCode(code) : null;
+  if (p?.country_code) return { role, city, region: regionOf(p.formatted_address), country_code: p.country_code, lat: p.lat, lng: p.lng, start, end, ...(airports.length ? { airports } : {}) };
+  if (ap) return { role, city, region: null, country_code: ap.country_code, lat: ap.lat, lng: ap.lng, start, end, airports };
+  return null;
+};
 
-/** "MIA airport": the model looks the code up. */
-const airportLabel = (iata: string) => `${iata} airport`;
+// "Miami International Airport (MIA)": the code in brackets lets the airport checks find it.
+const airportLabel = (iata: string) => {
+  const a = airportByCode(iata);
+  return a ? `${a.name} (${a.iata})` : `${iata} airport (${iata})`;
+};
 
 /** The first flight that lands in `homeCC` from abroad (the port of entry), if any. */
 export function returnLeg(legs: Located[], homeCC: string): Located | null {
@@ -168,14 +178,25 @@ export function stopsFor(trip: TripPlace | null, legs: Located[], home: { city: 
     out.push(countryStop(cc, countryName(cc), start, trip.end_date));
   }
   if (legs[0]) out.push(stopAt("departure", legs[0].dep_city ?? legs[0].dep_iata, legs[0].dep_place, legs[0].dep_date, legs[0].dep_date, [airportLabel(legs[0].dep_iata)]));
+  // Every connection airport (the coverage contract), short layovers included;
+  // a stay of 6+ hours also counts as being in that city (same stop).
+  const destCodes = new Set(legs.flatMap((l) => [
+    ...(trip?.country_code && l.arr_country === trip.country_code ? [l.arr_iata] : []),
+  ]));
   for (let i = 0; i + 1 < legs.length; i++) {
     const a = legs[i], b = legs[i + 1];
     const gapH = (Date.parse(b.sched_dep_utc ?? "") - Date.parse(a.sched_arr_utc ?? "")) / 3_600_000;
-    if (a.arr_iata === b.dep_iata && gapH >= LONG_LAYOVER_HOURS && gapH < 72) {
+    if (a.arr_iata === b.dep_iata && gapH < 72 && !(destCodes.has(a.arr_iata) && gapH >= 24)) {
       out.push(stopAt("connection", a.arr_city ?? a.arr_iata, a.arr_place, arrDate(a), b.dep_date, [airportLabel(a.arr_iata)]));
     }
   }
   const ret = homeCC ? returnLeg(legs, homeCC) : null;
+  // No port of entry (a domestic trip, or the home country unknown): the last flight's airport is the return airport.
+  const last = legs[legs.length - 1];
+  if (!ret && last && legs.length > 1 && last.arr_iata !== legs[0].arr_iata) {
+    const d = arrDate(last);
+    out.push(stopAt("home", last.arr_city ?? last.arr_iata, last.arr_place, d, d, [airportLabel(last.arr_iata)]));
+  }
   if (ret) {
     const d = arrDate(ret);
     out.push(stopAt("port_of_entry", ret.arr_city ?? ret.arr_iata, ret.arr_place, d, addDays(d, COMING_HOME_DAYS), [airportLabel(ret.arr_iata)]));
@@ -204,7 +225,6 @@ export async function groundForStop(db: Db, stop: LiveStop, opts: { scheduled?: 
       country_code: stop.country_code, start_date: stop.start, end_date: stop.end, places: [stop.city, stop.region ?? ""].filter(Boolean),
     }).catch((e) => (console.error("[ground] scheduled sources failed", stop.city, String(e).slice(0, 120)), null)),
   ]);
-  if (!live.ok) return live;
   // Seasonal rules (storm season, monsoon) never become texts: alerts are for changes.
   const scheduled: LiveItem[] = (sched?.items ?? []).filter((g) => g.dot && !g.seasonal).map((g) => {
     const start = g.start_date ?? stop.start, end = g.end_date ?? stop.end;
@@ -215,6 +235,8 @@ export async function groundForStop(db: Db, stop: LiveStop, opts: { scheduled?: 
       sources: [{ url: g.source_url, title: null }], line: `${g.headline}, ${g.when} (${g.source_name}).`,
     };
   });
+  // The news check failing doesn't hide the advisories: they come back as `partial`.
+  if (!live.ok) return { ...live, partial: scheduled };
   return { ...live, items: [...scheduled, ...live.items] };
 }
 

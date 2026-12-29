@@ -1,0 +1,124 @@
+{
+ "name": "Miami G20 summit closures, Dec 14–16, 2026",
+ "reported": "Golden event added 2026-12-28 at the owner's request (Miami G20 closures Dec 11–16).",
+ "at": "2026-12-13T12:10:00Z",
+ "note": "The news check as recorded in production on Dec 13 (US:miami:fl, Dec 14–16). FAA and flight data are offline in the replay: the news items alone must appear.",
+ "stops": [
+  {
+   "city": "Miami",
+   "country_code": "US",
+   "end": "2026-12-16",
+   "lat": 25.7616798,
+   "lng": -80.1917902,
+   "region": "FL",
+   "role": "port_of_entry",
+   "start": "2026-12-14"
+  }
+ ],
+ "feeds": {},
+ "live_checks": [
+  {
+   "place_key": "US:miami:fl",
+   "start_date": "2026-12-14",
+   "end_date": "2026-12-16",
+   "checked_at": "2026-12-13 12:07:02.178558+00",
+   "items": [
+    {
+     "area": "Miami-Dade County",
+     "category": "security_event",
+     "effect": "motorcade-driven road closures, checkpoints, security perimeters across Miami-Da",
+     "end_date": "2026-12-15",
+     "event": "G20 Leaders' Summit – National Special Security Ev",
+     "key": "live:security_event:g20-leaders-summit-national-special-secu:2026-12",
+     "line": "G20 Leaders' Summit – National Special Security Ev: motorcade-driven road closures, checkpoints, security perimeters across Miami-Da, Dec 14–15 (Miami-Dade County).",
+     "major": true,
+     "official": true,
+     "scope": "countywide",
+     "source_name": "Miami-Dade County",
+     "sources": [
+      {
+       "title": "G20 Leaders' Summit: Prepare for Countywide Traffic Impacts & ...",
+       "url": "https://www.miamidade.gov/g20/"
+      }
+     ],
+     "start_date": "2026-12-14"
+    },
+    {
+     "area": "Miami-Dade County and Palm Beach County",
+     "category": "closure",
+     "effect": "~70-mi Turnpike shutdown, NW 36th/41st St closed, Palmetto onramp restricted",
+     "end_date": "2026-12-15",
+     "event": "G20 Summit road closures – Turnpike, NW 36th St, S",
+     "key": "live:closure:g20-summit-road-closures-turnpike-nw-36t:2026-12",
+     "line": "G20 Summit road closures – Turnpike, NW 36th St, S: ~70-mi Turnpike shutdown, NW 36th/41st St closed, Palmetto onramp restricted, Dec 14–15 (Miami-Dade County).",
+     "major": true,
+     "official": true,
+     "scope": "regional",
+     "source_name": "Miami-Dade County",
+     "sources": [
+      {
+       "title": "G20 Leaders' Summit: Prepare for Countywide Traffic Impacts & ...",
+       "url": "https://www.miamidade.gov/g20/"
+      }
+     ],
+     "start_date": "2026-12-14"
+    },
+    {
+     "area": "Miami International Airport (MIA)",
+     "category": "airport_disruption",
+     "effect": "TFRs active near MIA; road access around airport disrupted by G20 security",
+     "end_date": "2026-12-15",
+     "event": "MIA Temporary Flight Restrictions & road access im",
+     "key": "live:airport_disruption:mia-temporary-flight-restrictions-road-a:2026-12",
+     "line": "MIA Temporary Flight Restrictions & road access im: TFRs active near MIA; road access around airport disrupted by G20 security, Dec 14–15 (Miami International Airport).",
+     "major": true,
+     "official": true,
+     "scope": "airport",
+     "source_name": "Miami International Airport",
+     "sources": [
+      {
+       "title": "Temporary Flight Restrictions near MIA during the G20 Leaders’ ...",
+       "url": "https://news.miami-airport.com/temporary-flight-restriction-at-mia-during-the-g20-leaders-summit/"
+      }
+     ],
+     "start_date": "2026-12-14"
+    },
+    {
+     "area": "South Florida including Miami-Dade County",
+     "category": "weather_warning",
+     "effect": "Gale-force winds offshore, hazardous surf, isolated tornadoes and damaging winds",
+     "end_date": "2026-12-15",
+     "event": "NWS Miami – Gale Warning, Beach Hazards Statement,",
+     "key": "live:weather_warning:nws-miami-gale-warning-beach-hazards-sta:2026-12",
+     "line": "NWS Miami – Gale Warning, Beach Hazards Statement,: Gale-force winds offshore, hazardous surf, isolated tornadoes and damaging winds, Dec 14–15 (National Weather Service).",
+     "major": true,
+     "official": true,
+     "scope": "regional",
+     "source_name": "National Weather Service",
+     "sources": [
+      {
+       "title": "Miami - South Florida",
+       "url": "https://www.weather.gov/mfl/"
+      }
+     ],
+     "start_date": "2026-12-14"
+    }
+   ]
+  }
+ ],
+ "expect": {
+  "ground": [
+   {
+    "match": "G20.*(Security|Leaders)",
+    "why": "the security event"
+   },
+   {
+    "match": "G20 Summit road closures",
+    "why": "the closures"
+   }
+  ],
+  "not": [
+   "Gale Warning"
+  ]
+ }
+}
