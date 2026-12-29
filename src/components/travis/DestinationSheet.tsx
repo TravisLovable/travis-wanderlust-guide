@@ -67,7 +67,7 @@ type BodyProps = {
 function Body({ initialQuery, onSelect }: BodyProps) {
   const [query, setQuery] = React.useState(initialQuery);
   const [resolving, setResolving] = React.useState<string | null>(null);
-  const { suggestions, isLoading, getPlaceDetails } = useGooglePlaces(
+  const { suggestions, isLoading, failed, retry, getPlaceDetails } = useGooglePlaces(
     query,
     true,
     'destination',
@@ -157,7 +157,21 @@ function Body({ initialQuery, onSelect }: BodyProps) {
             </button>
           </li>
         ))}
-        {!isLoading && query.length >= 2 && suggestions.length === 0 && (
+        {!isLoading && query.length >= 2 && suggestions.length === 0 && failed && (
+          <li className="font-travis text-center" style={{ padding: 18, color: "var(--ink-4)", fontSize: 13 }}>
+            Couldn't search right now.{" "}
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={retry}
+              className="font-travis"
+              style={{ color: "var(--ink)", textDecoration: "underline", background: "transparent", border: 0, padding: "8px 4px", fontSize: 13 }}
+            >
+              Try again
+            </button>
+          </li>
+        )}
+        {!isLoading && query.length >= 2 && suggestions.length === 0 && !failed && (
           <li
             className="font-travis text-center"
             style={{
