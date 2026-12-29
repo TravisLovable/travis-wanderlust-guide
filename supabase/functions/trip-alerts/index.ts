@@ -16,9 +16,11 @@
 //      Entry/exit forms: once a form's window opens (approved rules only, see
 //      _shared/entryForms.ts), one reminder per form per flight. Exit forms
 //      follow the flight out of the country.
-//   2. Deliver: queued alerts go out within 9 am–8 pm in the traveler's home
-//      time zone, at most 2 per trip per local day unless urgent.
-//      A form reminder that 9 am would deliver too late goes out now instead;
+//   2. Deliver: nothing goes out 9 pm–6 am in the traveler's current local
+//      time (where the itinerary puts them; home otherwise), at most 2 per trip
+//      per local day unless urgent. Always sent, at any hour: urgent safety
+//      items, and texts about a flight departing within 4 hours.
+//      A form reminder that 6 am would deliver too late goes out now instead;
 //      one whose deadline (or flight) has passed is skipped.
 //      ALERTS_MODE != "live" (the default) only RECORDS them; nothing is sent —
 //      except for beta testers (public.alert_testers), who get real texts.
@@ -27,7 +29,7 @@
 import { adminClient, sendText } from "../_shared/sendblue.ts";
 import { usersWithAccess } from "../_shared/billing.ts";
 import {
-  collectLive, collectState, deliveryDecision, diffStates, hoursUntil, liveChanges, MAX_CHARS, mergeBaseline, URGENT_ANY_HOUR_WITHIN_H,
+  collectLive, collectState, deliveryDecision, diffStates, hoursUntil, isUrgentSafety, liveChanges, whereNow, MAX_CHARS, mergeBaseline, URGENT_ANY_HOUR_WITHIN_H,
   type AlertChange, type AlertState, type Trip,
 } from "../_shared/tripAlerts.ts";
 import { comingHome, homePlace, locateLegs, returnLeg, type StopLeg } from "../_shared/comingHome.ts";
@@ -145,9 +147,9 @@ async function detect(db: Db, onlyTrip: string | null) {
   return summary;
 }
 
-/** Hours until the flight an airport alert is about (detail.flight_utc), if any. */
-const flightHours = (detail: unknown, now: Date) => {
-  const t = Date.parse(String((detail as { flight_utc?: string } | null)?.flight_utc ?? ""));
+/** Hours until the departure of the flight a text is about (detail.flight_dep_utc), if any. */
+const departureHours = (detail: unknown, now: Date) => {
+  const t = Date.parse(String((detail as { flight_dep_utc?: string } | null)?.flight_dep_utc ?? ""));
   return Number.isFinite(t) ? (t - now.getTime()) / 3_600_000 : null;
 };
 
@@ -249,6 +251,14 @@ async function checkComingHome(
 // ---------------------------------------------------------------- deliver
 
 const tzCache = new Map<string, Promise<string>>();
+/** Time zone at a point (the traveler's current place), home's if it can't be found. */
+function tzAt(p: { lat: number; lng: number }, fallback: string): Promise<string> {
+  const k = `${p.lat.toFixed(2)},${p.lng.toFixed(2)}`;
+  if (!tzCache.has(k)) {
+    tzCache.set(k, timeZoneAt(p.lat, p.lng).then((a) => (a?.timezone as string | undefined) ?? "").catch(() => ""));
+  }
+  return tzCache.get(k)!.then((tz) => tz || fallback);
+}
 function homeTz(homeCity: string | null): Promise<string> {
   if (!homeCity) return Promise.resolve(FALLBACK_TZ);
   if (!tzCache.has(homeCity)) {
@@ -276,7 +286,7 @@ async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
   const testers = new Set(((testerRows ?? []) as { user_id: string }[]).map((t) => t.user_id));
   const { data: queued, error } = await db
     .from("trip_alerts")
-    .select("id, trip_id, user_id, kind, urgent, body, detail, created_at, users!inner(home_city, sms_opt_in, sms_opted_out_at, phone_e164, phone_verified_at), trips!inner(status, start_date, end_date)")
+    .select("id, trip_id, user_id, kind, urgent, body, detail, created_at, users!inner(home_city, sms_opt_in, sms_opted_out_at, phone_e164, phone_verified_at), trips!inner(status, start_date, end_date, latitude, longitude)")
     .eq("status", "queued")
     .order("urgent", { ascending: false })
     .order("created_at", { ascending: true });
@@ -285,6 +295,11 @@ async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
   const out = { delivered: 0, sent_live: 0, waiting_hours: 0, waiting_cap: 0, skipped: 0, testers: testers.size };
   const access = await usersWithAccess(db, (queued ?? []).map((a: { user_id: string }) => a.user_id));
   const sentToday = new Map<string, number>(); // trip -> count this local day (this run + earlier)
+  const tripIds = [...new Set((queued ?? []).map((a: { trip_id: string }) => a.trip_id))];
+  const { data: legRows } = tripIds.length
+    ? await db.from("trip_flights").select("trip_id, arr_iata, dep_date, sched_dep_utc").in("trip_id", tripIds)
+    : { data: [] };
+  const legs = (legRows ?? []) as { trip_id: string; arr_iata: string; dep_date: string; sched_dep_utc: string | null }[];
 
   for (const a of queued ?? []) {
     const u = a.users, tr = a.trips;
@@ -302,7 +317,10 @@ async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
       continue;
     }
 
-    const tz = await homeTz(u.home_city);
+    // Quiet hours follow the traveler: home time, or where the itinerary puts them now.
+    const home = await homeTz(u.home_city);
+    const here = whereNow(tr, legs.filter((x) => x.trip_id === a.trip_id), now, local(now, home).day);
+    const tz = here === "home" ? home : await tzAt(here, home);
     const l = local(now, tz);
     if (!sentToday.has(a.trip_id)) {
         const { data: done } = await db
@@ -317,11 +335,11 @@ async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
     let decision = deliveryDecision({
       localHour: l.hour,
       urgent: a.urgent,
+      urgentSafety: isUrgentSafety(a),
       deliveredTodayForTrip: sentToday.get(a.trip_id)!,
-      hoursUntilStart: hoursUntil(tr.start_date, now),
-      hoursUntilFlight: flightHours(a.detail, now),
+      hoursUntilDeparture: departureHours(a.detail, now),
     });
-    // Forms: deadline first. Past it → skip; 9 am would be too late → send now.
+    // Forms: deadline first. Past it → skip; 6 am would be too late → send now.
     const deadline = a.kind === "entry_form" ? (a.detail as { deadline_utc?: string } | null)?.deadline_utc : undefined;
     if (deadline) {
       const f = formDeliveryOverride({ localHour: l.hour, localMinute: l.minute, now, deadlineUtc: deadline, decision });

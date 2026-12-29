@@ -40,12 +40,14 @@ Deno.test("no flight on the trip: undated item, no reminder", () => {
   assertEquals(itemReminder(it, [], new Date()), null);
 });
 
-Deno.test("quiet hours give way only when 9 am would miss the deadline", () => {
+Deno.test("quiet hours give way only when 6 am would miss the deadline", () => {
   const now = new Date("2026-12-14T03:00:00Z");
-  // 10 pm, deadline in 20 h: wait for 9 am.
+  // 10 pm, deadline in 20 h: wait for 6 am.
   assertEquals(formDeliveryOverride({ localHour: 22, localMinute: 0, now, deadlineUtc: "2026-12-14T23:00:00Z", decision: "wait_hours" }), "wait");
-  // 10 pm, deadline in 8 h: 9 am is too late, send now.
+  // 10 pm, deadline in 8 h: 6 am is 8 h away, too late with the 1-hour margin: send now.
   assertEquals(formDeliveryOverride({ localHour: 22, localMinute: 0, now, deadlineUtc: "2026-12-14T11:00:00Z", decision: "wait_hours" }), "deliver");
+  // 10 pm, deadline in 10 h: 6 am leaves 2 hours, so it waits.
+  assertEquals(formDeliveryOverride({ localHour: 22, localMinute: 0, now, deadlineUtc: "2026-12-14T13:00:00Z", decision: "wait_hours" }), "wait");
   assertEquals(formDeliveryOverride({ localHour: 12, localMinute: 0, now, deadlineUtc: "2026-12-14T02:00:00Z", decision: "deliver" }), "skip");
 });
 

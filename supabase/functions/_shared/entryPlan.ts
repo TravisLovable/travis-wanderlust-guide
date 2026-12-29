@@ -196,7 +196,7 @@ export async function dueFormReminders(db: Db, a: { passport: string | null; leg
 }
 
 /**
- * Quiet hours and the daily cap hold a text until 9 am home time — unless that
+ * Quiet hours and the daily cap hold a text until 6 am local time — unless that
  * would miss the form's deadline. Hours until the next send slot vs. hours left.
  */
 export function formDeliveryOverride(a: { localHour: number; localMinute: number; now: Date; deadlineUtc: string; decision: "deliver" | "wait_hours" | "wait_cap" }):
@@ -204,8 +204,8 @@ export function formDeliveryOverride(a: { localHour: number; localMinute: number
   const left = (Date.parse(a.deadlineUtc) - a.now.getTime()) / 3_600_000;
   if (!(left > 0)) return "skip";
   if (a.decision === "deliver") return "deliver";
-  const SEND_FROM = 9;
-  const toNine = (a.localHour < SEND_FROM ? SEND_FROM - a.localHour : 24 - a.localHour + SEND_FROM) - a.localMinute / 60;
+  const SEND_FROM = 6; // quiet hours end (tripAlerts.ts QUIET_UNTIL_HOUR)
+  const toMorning = (a.localHour < SEND_FROM ? SEND_FROM - a.localHour : 24 - a.localHour + SEND_FROM) - a.localMinute / 60;
   // Keep a margin so the traveler has time to fill it in.
-  return toNine + 1 >= left ? "deliver" : "wait";
+  return toMorning + 1 >= left ? "deliver" : "wait";
 }

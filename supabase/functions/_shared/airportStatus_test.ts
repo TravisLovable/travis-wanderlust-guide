@@ -223,12 +223,12 @@ Deno.test("watched trips: flights give the airports; an airport alert is urgent 
   assert(changes[0].urgent);
   assertEquals(changes[0].body, "Heads up for your Barranquilla trip (Dec 28–31): MIA has 80+ cancellations and 150+ delays so far today (flight data, arrivals and departures). A normal Monday by this time: about 6 cancellations and 40 delays. Check your flight with the airline before you go to the airport.");
 
-  // 3 am at home, the flight is in 50 hours (trip start 70 h away): still sent now.
-  assertEquals(deliveryDecision({ localHour: 3, urgent: true, deliveredTodayForTrip: 5, hoursUntilStart: 70, hoursUntilFlight: 50 }), "deliver");
-  // Flight 4 days out: quiet hours apply.
-  assertEquals(deliveryDecision({ localHour: 3, urgent: true, deliveredTodayForTrip: 0, hoursUntilStart: 100, hoursUntilFlight: 96 }), "wait_hours");
-  // Not urgent: quiet hours apply even close to the flight.
-  assertEquals(deliveryDecision({ localHour: 3, urgent: false, deliveredTodayForTrip: 0, hoursUntilStart: 100, hoursUntilFlight: 10 }), "wait_hours");
+  // 3 am, the flight departs in 3 hours: sent now, past the cap.
+  assertEquals(deliveryDecision({ localHour: 3, urgent: true, urgentSafety: false, deliveredTodayForTrip: 5, hoursUntilDeparture: 3 }), "deliver");
+  // Departs in 5 hours: waits for 6 am.
+  assertEquals(deliveryDecision({ localHour: 3, urgent: true, urgentSafety: false, deliveredTodayForTrip: 0, hoursUntilDeparture: 5 }), "wait_hours");
+  // Not urgent, still about a flight in 2 hours: sent.
+  assertEquals(deliveryDecision({ localHour: 3, urgent: false, urgentSafety: false, deliveredTodayForTrip: 0, hoursUntilDeparture: 2 }), "deliver");
 });
 
 Deno.test("wording: airport items in Travis's format, no role note; news items carry the role on the date line", () => {
