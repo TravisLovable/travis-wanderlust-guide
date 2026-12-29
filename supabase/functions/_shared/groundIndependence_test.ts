@@ -29,7 +29,7 @@ async function run<T>(f: () => Promise<T>): Promise<T> {
 Deno.test({ name: "news search down: the FAA status still puts MIA in Ground", ...sanitize, fn: () => run(async () => {
   const db = new FakeDb({ aviation_feeds: [{ key: "faa:events", ok: true, data: EVENTS, fetched_at: AT }, { key: "faa:flow", ok: true, data: [], fetched_at: AT }] });
   const live = await tripLive(db, [BAQ, MIA], 5_000);
-  assert(live.items.some((i) => /^MIA: departures delayed/.test(i.headline)), live.items.map((i) => i.headline).join(" | "));
+  assert(live.items.some((i) => /^FAA delays: departures delayed .* at MIA$/.test(i.headline)), live.items.map((i) => i.headline).join(" | "));
   assertEquals(live.complete, false);
   assertEquals(live.failed, ["Barranquilla", "Miami Beach"]);
   // The failure is on record for the canary.
@@ -40,7 +40,7 @@ Deno.test({ name: "FAA and flight data down: the news items still show", ...sani
   const items = [{ key: "closure|x|2026-12-28", category: "closure", event: "Vía 40 closed for works", effect: "Vía 40 closed between Calle 72 and the port", scope: "area", area: "Barranquilla", start_date: "2026-12-28", end_date: "2026-12-31", official: true, major: false, source_name: "Alcaldía de Barranquilla", sources: [{ url: "https://example.org/x", title: null }], line: "Vía 40 closed (Alcaldía)." }];
   const db = new FakeDb({ ground_live_checks: [{ place_key: "CO:barranquilla:atlantico:ernesto cortissoz airport (baq)", start_date: BAQ.start, end_date: BAQ.end, ok: true, items, checked_at: AT }] });
   const live = await tripLive(db, [BAQ], 5_000);
-  assertEquals(live.items.map((i) => i.headline), ["Vía 40 closed for works"]);
+  assertEquals(live.items.map((i) => i.headline), ["Vía 40 closed for works in Barranquilla"]);
   assert(live.aviation_failed!.some((f) => f.startsWith("aerodatabox:BAQ")), live.aviation_failed!.join());
   assertEquals(live.complete, false);
 }) });

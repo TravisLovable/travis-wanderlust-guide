@@ -16,7 +16,9 @@
 // and the news check for that place is rerun (if over an hour old) with what
 // the flight data shows, so the cause appears.
 
-import { countryStop, liveGround, type LiveItem, type LiveResult, type LiveStop, OPEN_END, whenLabel } from "./groundLive.ts";
+import { countryStop, liveGround, type LiveItem, type LiveResult, type LiveStop, OPEN_END, rangeLabel, sourceLabel, stopAirports, whenLabel } from "./groundLive.ts";
+import { type AirportCounts, airportCode, airportCounts, cleanEffect, cleanWhat, composeHeadline, composeShort, countsBody, countsPhrase, type Facts, joinCauses, safeFacts, shortPlace, statedCounts } from "./groundHeadline.ts";
+import { todayUtc } from "./clock.ts";
 import type { GroundItem } from "./onTheGround.ts";
 import { isDue } from "./liveBudget.ts";
 import { type AirportRef, airportFromLabel, type Anomaly, aviationFor, type AviationResult, type AviationSignal, leadFor, nearestAirport, signalItem, type TripAirports } from "./airportStatus.ts";
@@ -39,6 +41,8 @@ export type TripLive = {
   traffic?: Record<string, Anomaly>;
   /** Airport sources that failed, e.g. ["faa_events"]. */
   aviation_failed?: string[];
+  /** Per airport: what the cancellation floor saw (flight data and news counts). */
+  airport_counts?: Record<string, AirportCounts>;
 };
 
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
@@ -134,37 +138,43 @@ export async function tripStops(db: Db, a: {
   return buildTripStops({ ...a, destAirports, home });
 }
 
-/**
- * The headline already says where: a part of the place ("MIA" of "Miami
- * International Airport (MIA)", "Torch of Friendship" of "301 Biscayne Blvd
- * (Torch of Friendship), downtown Miami") is in the event.
- */
-export function alreadyNamed(event: string, where: string): boolean {
-  const e = fold(event);
-  return where.split(/[,/()]/).map((p) => fold(p.trim())).filter((p) => p.length >= 3)
-    .some((p) => new RegExp(`(^|[^a-z0-9])${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`).test(e));
+/** The role's note on the card's date line: "Dec 28 · on your way out". */
+const roleNote = (stop: LiveStop) => (stop.role === "departure" ? " · on your way out" : stop.role === "home" ? " · back home" : "");
+
+/** The structured facts of a live item (what · where · when · source), checked; see groundHeadline.ts. */
+export function liveFacts(it: LiveItem, stop: LiveStop): Facts {
+  const airports = stopAirports(stop);
+  const { what, rest } = cleanWhat(it.event, it.category);
+  const effects = [it.effect && it.effect !== it.event ? cleanEffect(it.effect) : "", cleanEffect(rest)].filter(Boolean);
+  let place = it.airport ?? shortPlace(it.where ?? it.area, airports);
+  // "MIA Temporary Flight Restrictions" already says where: not "… at Miami International Airport" too.
+  if (place && /\bairport\b/i.test(place) && /\b[A-Z]{3}\b/.test(what)) place = null;
+  const f = { what, effect: effects[0] ?? "", place, when: whenLabel(it), source: sourceLabel(it.source_name) };
+  return safeFacts(f, [stop.city, ...airports.map((a) => a.iata)], effects.slice(1));
 }
 
-/** A live item as a Ground card item: what, where, when, source (the source links to the page). */
-export function toGroundItem(it: LiveItem, stop: LiveStop): GroundItem {
-  const where = it.where && !alreadyNamed(it.event, it.where)
-    ? ` ${/\b(airport|terminal|station|port|border|road|highway)\b/i.test(it.where) ? "at" : "in"} ${it.where}`
-    : "";
-  const home = stop.role === "departure" ? "On your way out: " : stop.role === "home" ? "Back home: " : "";
-  const headline = it.category === "election" ? it.event : `${it.event}${where}`;
+function card(f: Facts, it: { start_date: string; end_date: string; source_name: string; sources: { url: string }[] }, stop: LiveStop, body: string): GroundItem {
   return {
     kind: "safety", section: "ground",
-    headline: `${home}${headline}`,
-    // Lowercase the first letter only for a plain word ("Taxi strike"), never a code ("MIA: …").
-    short: `${home}${home ? headline.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()) : headline} (${whenLabel(it)})`,
-    when: whenLabel(it),
-    body: it.effect && it.effect !== it.event ? `${it.effect.replace(/^./, (c) => c.toUpperCase())}.` : it.line.replace(/ \([^()]*\)\.$/, "."),
+    headline: composeHeadline(f),
+    short: composeShort(f),
+    when: `${f.when}${roleNote(stop)}`,
+    body,
     why: null, what_to_do: null,
-    source_name: it.source_name, source_url: it.sources[0]?.url ?? "",
+    source_name: f.source, source_url: it.sources[0]?.url ?? "",
     start_date: it.start_date, end_date: it.end_date === OPEN_END ? null : it.end_date,
     dot: true,
   };
 }
+const sentence = (s: string) => (s ? `${s.replace(/^./, (c) => c.toUpperCase()).replace(/[.\s]+$/, "")}.` : "");
+
+/** A live item as a Ground card item: what, where, when, source (the source links to the page). */
+export function toGroundItem(it: LiveItem, stop: LiveStop): GroundItem {
+  const f = liveFacts(it, stop);
+  const body = sentence(it.effect && it.effect !== it.event ? noParensText(it.effect) : "") || sentence(composeHeadline({ ...f, effect: "" }));
+  return card(f, it, stop, body);
+}
+const noParensText = (s: string) => s.replace(/\s*\([^()]*\)/g, "").replace(/\s*;\s*/g, "; ").trim();
 
 /** The trip's airports with the days flown through them, and its routes (out: home → destination; back: destination → home). */
 /** The item's dates overlap the stop's days (an open end counts as still on). */
@@ -191,11 +201,70 @@ export function tripAirports(stops: LiveStop[]): { trip: TripAirports; refs: (Ai
   return { trip, refs };
 }
 
-/** A flight-data or FAA signal as a Ground card item. */
+/** An FAA or flight-data signal's facts: "FAA ground stop at MIA", "FAA delays: departures delayed 30–45 min at MIA". */
+export function signalFacts(sig: AviationSignal): Facts {
+  const when = rangeLabel(sig.start_date, sig.end_date < sig.start_date ? sig.start_date : sig.end_date);
+  const lc = (t: string) => t.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
+  const f: Facts = sig.kind === "route_program" ? { what: sig.event, effect: "", place: null, when, source: sig.source_name }
+    : sig.kind === "traffic_spike" ? { what: "Unusual flight disruption", effect: lc(sig.event).replace(/ so far today$/, ` at ${sig.iata} so far today`), place: sig.iata, when, source: sig.source_name }
+    : sig.kind === "delay" ? { what: "FAA delays", effect: lc(sig.event), place: sig.iata, when, source: sig.source_name }
+    : sig.kind === "closure" ? { what: "FAA airport closure", effect: "", place: sig.iata, when, source: sig.source_name }
+    : { what: sig.event, effect: "", place: sig.iata, when, source: sig.source_name };
+  return safeFacts(f, [sig.iata]);
+}
+
+/** A flight-data or FAA signal as a Ground card item (the airport code says where, so no role note). */
 export function signalGroundItem(sig: AviationSignal, stop: LiveStop | null): GroundItem {
-  // No "On your way out:" / "Back home:" prefix: the airport code says where.
   void stop;
-  return { ...toGroundItem(signalItem(sig), { role: "destination" } as LiveStop), kind: "safety" };
+  const it = signalItem(sig);
+  return card(signalFacts(sig), it, { role: "destination" } as LiveStop, sentence(sig.effect));
+}
+
+type Entry = { it: LiveItem; stop: LiveStop; sig?: AviationSignal };
+
+/** The airport and counts of an item checked before they were fields (cached items): from its wording. */
+export function withAirport(it: LiveItem, stop: LiveStop): LiveItem {
+  if (it.airport !== undefined) return it;
+  const airport = airportCode(`${it.where ?? it.area ?? ""} ${it.event}`, stopAirports(stop));
+  if (!airport) return { ...it, airport: null };
+  const c = statedCounts(`${it.event}; ${it.effect}`);
+  return { ...it, airport, cancelled: c.cancelled, delayed: c.delayed };
+}
+const EXPLAINS = new Set(["airport_disruption", "strike", "security_event", "military", "closure", "state_action", "shutdown"]);
+
+/**
+ * One item per disrupted airport: when the cancellation floor fires there (on
+ * the flight data, or on counts the news reports), the item that explains it
+ * takes the counts, together with the FAA's own program if there is one:
+ * "FAA delays and Cuban airspace ban: 150+ cancellations and 500+ delays at
+ * MIA today". The FAA item and the flight-data item for that airport fold in.
+ */
+export function mergeAirports(entries: Entry[], traffic: Record<string, Anomaly>, today: string): { items: (Entry | GroundItem)[]; counts: Record<string, AirportCounts> } {
+  const codes = new Set<string>([...Object.keys(traffic), ...entries.flatMap((e) => (e.it.airport ? [e.it.airport] : []))]);
+  let out: (Entry | GroundItem)[] = [...entries];
+  const counts: Record<string, AirportCounts> = {};
+  for (const iata of codes) {
+    const news = entries.filter((e) => !e.sig && e.it.airport === iata && EXPLAINS.has(e.it.category) && e.it.start_date <= today && e.it.end_date >= today);
+    const t = traffic[iata];
+    const x = airportCounts(iata, t ? { cancelled: t.day.cancelled, delayed: t.day.delayed, flights: t.day.flights } : null,
+      news.map((e) => ({ cancelled: e.it.cancelled ?? null, delayed: e.it.delayed ?? null, source: sourceLabel(e.it.source_name) })));
+    counts[iata] = x;
+    if (!x.floor || !news.length) continue;
+    const ex = news.reduce((b, e) => ((e.it.cancelled ?? -1) > (b.it.cancelled ?? -1) ? e : b));
+    const faa = entries.find((e) => e.sig?.iata === iata && e.sig.source_name === "FAA" && ["delay", "ground_delay", "ground_stop"].includes(e.sig.kind));
+    const spike = entries.find((e) => e.sig?.iata === iata && e.sig.kind === "traffic_spike");
+    const cause = cleanWhat(ex.it.event, ex.it.category).what;
+    const what = faa ? joinCauses(signalFacts(faa.sig!).what, cause) : cause;
+    const source = [...new Set([...(faa ? ["FAA"] : []), sourceLabel(ex.it.source_name)])].join(" and ");
+    // "today": the counts are the airport's own today (its local date), whatever dates the cause runs.
+    const f = safeFacts({ what, effect: countsPhrase(x), place: iata, when: rangeLabel(t?.date ?? today, t?.date ?? today), source }, [iata, ex.stop.city]);
+    // The cause's other effects (the counts are in the headline and the line below).
+    const other = cleanEffect(ex.it.effect).split(/\s*,\s*/).filter((c) => !/\d.*\b(cancell?|delay)/i.test(c)).join(", ");
+    const body = [sentence(other), countsBody(x), faa ? sentence(`FAA: ${faa.sig!.effect}`) : ""].filter(Boolean).join(" ");
+    const merged = card(f, ex.it, { role: "destination" } as LiveStop, body);
+    out = out.flatMap((e) => (e === ex ? [merged] : e === faa || e === spike ? [] : [e]));
+  }
+  return { items: out, counts };
 }
 
 /**
@@ -217,12 +286,12 @@ export async function tripLive(db: Db, stops: LiveStop[], timeoutMs = 45_000, op
   const res: LiveResult[] = opts.news === false
     ? stops.map(() => ({ ok: true, items: [], cached: true, skipped: true }))
     : await Promise.all(withLeads.map((s) => withTimeout(liveGround(db, s), timeoutMs, { ok: false as const, error: "timeout" })));
-  const items: GroundItem[] = [], checked: string[] = [], failed: string[] = [], keys = new Set<string>();
+  const entries: Entry[] = [], checked: string[] = [], failed: string[] = [], keys = new Set<string>();
   let complete = av.complete;
-  // Airport items: the stop that flies through that airport (for "On your way out:").
+  // Airport items: the stop that flies through that airport.
   for (const g of sigs) {
     const i = refs.findIndex((r) => r.some((a) => a?.iata === g.iata));
-    items.push(signalGroundItem(g, i >= 0 ? stops[i] : null));
+    entries.push({ it: signalItem(g), stop: i >= 0 ? stops[i] : stops[0], sig: g });
   }
   res.forEach((r, i) => {
     const s = stops[i];
@@ -238,13 +307,15 @@ export async function tripLive(db: Db, stops: LiveStop[], timeoutMs = 45_000, op
       // (a protest in Miami on Dec 28 isn't "Back home" for a Dec 31 return).
       if (s.role !== "destination" && s.role !== "country" && (!it.major || !onStopDays(it, s))) continue;
       keys.add(it.key);
-      items.push(toGroundItem(it, s));
+      entries.push({ it: withAirport(it, s), stop: s });
     }
   });
+  const m = mergeAirports(entries, av.traffic ?? {}, todayUtc());
+  const items = m.items.map((e) => ("it" in e ? (e.sig ? signalGroundItem(e.sig, e.stop) : toGroundItem(e.it, e.stop)) : e));
   const us = trip.airports.filter((a) => a.ref.country_code === "US" && av.checked.includes(a.ref.iata)).map((a) => a.ref.iata);
   const aviation_checked = [
     ...(us.length ? [`FAA airport status (${us.join(", ")})`] : []),
     ...(av.checked.length ? [`flight data (${av.checked.join(", ")})`] : []),
   ];
-  return { items, complete, checked, failed, aviation_checked, traffic: av.traffic, aviation_failed: av.failed };
+  return { items, complete, checked, failed, aviation_checked, traffic: av.traffic, aviation_failed: av.failed, airport_counts: m.counts };
 }

@@ -35,6 +35,7 @@
 
 import { nowMs, todayUtc } from "./clock.ts";
 import { noteSource } from "./sourceHealth.ts";
+import { airportCode, statedCounts } from "./groundHeadline.ts";
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 import { alertApiBilling, alertIfNeeded, budget, isDue, isUrgent, refreshHours, Spend } from "./liveBudget.ts";
 
@@ -84,6 +85,11 @@ export type LiveItem = {
   end_date: string;
   /** Where it is, e.g. "Miami International Airport, Terminal D". */
   where?: string | null;
+  /** The stop's airport it's at or affects, e.g. "MIA" (Cuban airspace closed: MIA's Cuba flights). */
+  airport?: string | null;
+  /** Counts the sources state for that airport, e.g. 150 for "150+ cancellations". */
+  cancelled?: number | null;
+  delayed?: number | null;
   /** The day the source reported it (breaking items). */
   reported_date?: string | null;
   /** A rule with no end date: end_date is OPEN_END and the line says "from <start>". */
@@ -240,12 +246,14 @@ const RULES = `Rules:
 - One item per event. If nothing qualifies, return {"items": []}.
 - Wording: neutral and factual, as a wire service would write it. No alarming or political words, no opinions, no advice, and never anything about avoiding authorities or enforcement.
 - event: what happened, at most 50 characters, e.g. "ICE enforcement activity", "Air traffic controller strike", "Presidential election: Jane Doe won".
-- where: the specific place, at most 60 characters, e.g. "Miami International Airport, Terminal D", "central Tokyo".
+- where: one specific place where it is happening, at most 40 characters, e.g. "Miami International Airport", "Little Havana", "central Tokyo". No addresses, no lists, no slashes, no parentheses, no comments. Empty if it happened elsewhere (e.g. a conflict abroad that closes airspace).
+- airport: the code of the listed airport it happens at or affects (e.g. "MIA" when flights there are cancelled because airspace elsewhere closed), else "".
+- cancellations, delays: the numbers of cancelled and delayed flights at that airport that a source states (e.g. 150 for "more than 150 cancellations"), else null.
 - effect: only a concrete effect on travelers, at most 80 characters, e.g. "some flights cancelled", "security lines of 2+ hours". Empty if none is stated.
 - scope: airport, area, citywide, countywide, regional, statewide or national.
 
 JSON shape:
-{"items":[{"category":"enforcement","event":"...","where":"...","effect":"","scope":"airport","start_date":"YYYY-MM-DD","end_date":"YYYY-MM-DD","reported_date":"YYYY-MM-DD","official_source_name":"","source_urls":["https://..."]}]}`;
+{"items":[{"category":"enforcement","event":"...","where":"...","airport":"","cancellations":null,"delays":null,"effect":"","scope":"airport","start_date":"YYYY-MM-DD","end_date":"YYYY-MM-DD","reported_date":"YYYY-MM-DD","official_source_name":"","source_urls":["https://..."]}]}`;
 
 const PLACE_SYSTEM = `You check one city and its airports for news that could affect a traveler: political, government, police/state and city or airport disruption only. Search the web, then answer with JSON only.
 
@@ -281,6 +289,7 @@ ${RULES}`;
 
 type Raw = {
   category?: string; event?: string; effect?: string; scope?: string; area?: string; where?: string;
+  airport?: string; cancellations?: number | null; delays?: number | null;
   start_date?: string; end_date?: string; reported_date?: string; official_source_name?: string; source_urls?: string[];
 };
 
@@ -429,8 +438,15 @@ export function validate(raws: Raw[], resultUrls: Map<string, string | null>, st
     const source_name = isOff
       ? officialName(official[0], raw.official_source_name ? clean(raw.official_source_name, 50) : null)
       : outlets.slice(0, 2).map(outletName).join(" and ");
+    // The airport and the counts, from the model's fields or the wording itself.
+    const codes = stopAirports(stop);
+    const rawCode = String(raw.airport ?? "").trim().toUpperCase();
+    const airport = codes.some((a) => a.iata === rawCode) ? rawCode : airportCode(`${where} ${event}`, codes);
+    const stated = statedCounts(`${event}; ${effect}`);
+    const count = (n: unknown, fallback: number | null) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.round(n) : fallback);
     const base = {
       category, event, effect, scope, area: where || null, where: where || null, reported_date: reported, ...(openEnded ? { open_ended: true } : {}),
+      ...(airport ? { airport, cancelled: count(raw.cancellations, stated.cancelled), delayed: count(raw.delays, stated.delayed) } : {}),
       start_date: raw.start_date, end_date: raw.end_date, official: isOff, major: isMajor(category, isOff, scope), source_name, sources,
     };
     items.push({ ...base, key: liveKey(category, event, raw.start_date), line: makeLine(base, today) });
@@ -446,7 +462,7 @@ const OUTLET_NAMES: Record<string, string> = {
   "washingtonpost.com": "Washington Post", "wsj.com": "Wall Street Journal", "npr.org": "NPR", "cnn.com": "CNN", "nbcnews.com": "NBC News",
   "cbsnews.com": "CBS News", "abcnews.go.com": "ABC News", "go.com": "ABC News", "usatoday.com": "USA Today", "bloomberg.com": "Bloomberg",
   "theguardian.com": "The Guardian", "axios.com": "Axios", "politico.com": "Politico", "foxnews.com": "Fox News", "latimes.com": "LA Times",
-  "miamiherald.com": "Miami Herald", "chicagotribune.com": "Chicago Tribune", "aljazeera.com": "Al Jazeera", "france24.com": "France 24",
+  "miamiherald.com": "Miami Herald", "nbcmiami.com": "NBC Miami", "local10.com": "Local 10", "wsvn.com": "WSVN 7News", "cbs12.com": "CBS12", "wlrn.org": "WLRN", "abc7ny.com": "ABC7 New York", "news.miami-airport.com": "Miami International Airport", "chicagotribune.com": "Chicago Tribune", "aljazeera.com": "Al Jazeera", "france24.com": "France 24",
   "dw.com": "DW", "euronews.com": "Euronews", "japantimes.co.jp": "Japan Times", "nhk.or.jp": "NHK", "kyodonews.net": "Kyodo",
   "scmp.com": "South China Morning Post", "abc.net.au": "ABC Australia", "cbc.ca": "CBC", "globalnews.ca": "Global News",
   "eltiempo.com": "El Tiempo", "semana.com": "Semana", "eluniversal.com.mx": "El Universal", "reforma.com": "Reforma", "milenio.com": "Milenio",
@@ -454,7 +470,17 @@ const OUTLET_NAMES: Record<string, string> = {
   "spiegel.de": "Der Spiegel", "bangkokpost.com": "Bangkok Post", "skynews.com": "Sky News", "independent.co.uk": "The Independent",
   "telegraph.co.uk": "The Telegraph", "sun-sentinel.com": "Sun Sentinel", "tampabay.com": "Tampa Bay Times", "orlandosentinel.com": "Orlando Sentinel",
 };
-const outletName = (s: string) => OUTLET_NAMES[s] ?? s;
+export const outletName = (s: string) => OUTLET_NAMES[s] ?? s;
+/** "Fox News and nbcmiami.com" → "Fox News and NBC Miami" (names stored before an outlet was known). */
+export const sourceLabel = (s: string) => s.split(/\s+and\s+/).map((p) => outletName(p.trim())).join(" and ");
+
+/** The stop's airports with codes: "Miami International Airport (MIA)" → { iata: "MIA", name }. */
+export function stopAirports(stop: { airports?: string[] }): { iata: string; name: string }[] {
+  return (stop.airports ?? []).flatMap((l) => {
+    const m = l.match(/^(.*?)\s*\(([A-Z]{3})\)\s*$/);
+    return m ? [{ iata: m[2], name: m[1] }] : [];
+  });
+}
 
 export const liveKey = (category: string, event: string, start: string) =>
   `live:${category}:${event.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40)}:${start.slice(0, 7)}`;
