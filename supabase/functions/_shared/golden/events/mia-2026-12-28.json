@@ -1537,7 +1537,7 @@
    ],
    "places": [
     "^US Embassy Colombia demonstration alert for Bogotá, Dec 28: Planned Protest at U\\.S\\. Embassy$",
-    "^Anti-war demonstration in downtown Miami",
+    "^Anti-war (demonstration|protest)",
     "^FAA ground stop"
    ],
    "flights": [

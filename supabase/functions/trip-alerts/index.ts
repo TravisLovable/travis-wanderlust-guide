@@ -38,8 +38,11 @@ import { resolvePlace, timeZoneAt, type ToolContext } from "../_shared/tripTools
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
 
+// Matches the shared checks' refresh (liveBudget.refreshHours): a trip's checks are rerun
+// about daily while it's more than 7 days out, every 6 h within 7 days, every 3 h within 48 h or under way.
 const RECHECK_MS = 20 * 60 * 60 * 1000;
-const RECHECK_SOON_MS = 4 * 60 * 60 * 1000; // trips starting within 48 h or under way
+const RECHECK_WEEK_MS = 6 * 60 * 60 * 1000;
+const RECHECK_SOON_MS = 3 * 60 * 60 * 1000; // trips starting within 48 h or under way
 const FALLBACK_TZ = "America/New_York";
 
 // deno-lint-ignore no-explicit-any
@@ -109,8 +112,10 @@ async function detect(db: Db, onlyTrip: string | null) {
         await queue(t, { key: f.key, kind: "entry_form", urgent: false, resolution: false, body: f.body, detail: { deadline_utc: f.deadline_utc, url: f.url } } as AlertChange);
       }
     }
-    const soon = hoursUntil(t.start_date, new Date()) <= URGENT_ANY_HOUR_WITHIN_H;
-    if (!onlyTrip && t.alert_checked_at && Date.now() - Date.parse(t.alert_checked_at) < (soon ? RECHECK_SOON_MS : RECHECK_MS)) {
+    const hrs = hoursUntil(t.start_date, new Date());
+    const every = hrs <= URGENT_ANY_HOUR_WITHIN_H ? RECHECK_SOON_MS : hrs <= 7 * 24 ? RECHECK_WEEK_MS : RECHECK_MS;
+    // A few minutes' slack so an hourly run doesn't miss the slot by seconds.
+    if (!onlyTrip && t.alert_checked_at && Date.now() - Date.parse(t.alert_checked_at) < every - 10 * 60_000) {
       summary.skipped_recent++;
       continue;
     }

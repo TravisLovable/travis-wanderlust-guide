@@ -9,7 +9,7 @@ import { buildTripStops, tripLive } from "./groundTrip.ts";
 import { stopsFor } from "./comingHome.ts";
 import { watchedAirports } from "./tripAlerts.ts";
 import { FakeDb, offline } from "./testing/fakeDb.ts";
-import { type LiveStop, placeKey } from "./groundLive.ts";
+import { checksFor, type LiveStop, placeKey } from "./groundLive.ts";
 
 const place = (name: string, cc: string, lat: number, lng: number, addr = `${name}, ${cc}`) => ({ name, formatted_address: addr, country_code: cc, lat, lng, is_country: false });
 const MIAMI_BEACH = { city: "Miami Beach", region: "FL", country_code: "US", lat: 25.79, lng: -80.13, airports: ["Miami International Airport (MIA)"] };
@@ -45,10 +45,15 @@ Deno.test("coverage: every place gets its news check (tripLive queries each one)
     const stops = buildTripStops(BAQ_TRIP);
     const live = await tripLive(db, stops, 5_000);
     const keys = new Set(db.reads.filter((r) => r.table === "ground_live_checks" && r.eq.place_key).map((r) => r.eq.place_key));
-    for (const s of stops) assert(keys.has(placeKey(s)), `${s.role} ${s.city} not checked: ${[...keys].join(" | ")}`);
-    // Every stop ran its own check (departure and return share a place, not a check).
-    const written = db.rows("ground_live_checks").map((r) => `${r.place_key}|${r.start_date}`);
-    for (const s of stops) assert(written.includes(`${placeKey(s)}|${s.start}`), `${s.role} ${s.city} ${s.start}: no check recorded`);
+    // Every stop's city and each of its airports (shared checks: departure and return read the same ones).
+    const written = new Set(db.rows("ground_live_checks").map((r) => r.place_key));
+    for (const s of stops) {
+      for (const c of checksFor(s)) {
+        assert(keys.has(placeKey(c)), `${s.role} ${s.city} (${placeKey(c)}) not checked: ${[...keys].join(" | ")}`);
+        assert(written.has(placeKey(c)), `${s.role} ${s.city} (${placeKey(c)}): no check recorded`);
+      }
+    }
+    assertEquals([...written].sort(), ["CO:__country__", "CO:barranquilla:atlantico", "US:miami beach:fl", "airport:BAQ", "airport:MIA"]);
     // Offline: every news check failed, and each is named (nothing silently dropped).
     assertEquals(live.complete, false);
     assertEquals(live.failed.length, stops.length);

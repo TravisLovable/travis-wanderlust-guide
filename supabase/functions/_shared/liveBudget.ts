@@ -1,8 +1,12 @@
 // Live layer cost guardrails.
 //
-// - Refresh policy: a place is re-checked once a day while its dates are more
-//   than 7 days out, every 12 hours within 7 days, and every 3 hours within
-//   3 days or while under way.
+// - Checks are shared: one per city and one per airport, for every user and
+//   trip (groundLive.checksFor). A check's refresh follows the soonest trip
+//   that reads it: once a day while the dates are more than 7 days out, every
+//   6 hours within 7 days, every 3 hours within 2 days or while under way.
+//   Airports: FAA and flight data (free) are always checked first; the
+//   airport's web search runs every 6 hours within 2 days of a flight through
+//   it, and otherwise only to find the cause of a disruption they show.
 // - Every place on the trip is checked (departure, connection and return
 //   airports included) until its dates are past.
 // - Monthly cap (ops_settings.live_search_cap_usd, default $100) on what live
@@ -17,8 +21,23 @@ import { nowMs, todayUtc } from "./clock.ts";
 // deno-lint-ignore no-explicit-any
 type Db = any;
 
-// claude-sonnet-4-6 list prices (platform.claude.com/docs/en/about-claude/pricing).
-const PRICE = { input: 3 / 1e6, output: 15 / 1e6, cacheRead: 0.3 / 1e6, cacheWrite: 3.75 / 1e6, search: 10 / 1000 };
+// List prices per token (platform.claude.com/docs/en/about-claude/pricing).
+// Haiku 5.5: $0.10 / $0.50 per MTok for prompts up to 100K tokens, $0.50 / $2.50 above
+// (cache prices assumed at the usual 0.1x read / 1.25x write).
+type Price = { input: number; output: number; cacheRead: number; cacheWrite: number };
+const M = 1e6;
+const PRICES: Record<string, Price | ((promptTokens: number) => Price)> = {
+  "claude-haiku-5-5": (n) => n <= 100_000
+    ? { input: 0.1 / M, output: 0.5 / M, cacheRead: 0.01 / M, cacheWrite: 0.125 / M }
+    : { input: 0.5 / M, output: 2.5 / M, cacheRead: 0.05 / M, cacheWrite: 0.625 / M },
+  "claude-sonnet-5-5": { input: 2 / M, output: 10 / M, cacheRead: 0.1 / M, cacheWrite: 2.5 / M },
+  "claude-sonnet-4-6": { input: 3 / M, output: 15 / M, cacheRead: 0.3 / M, cacheWrite: 3.75 / M },
+};
+const PRICE = { search: 10 / 1000 };
+const priceFor = (model: string, promptTokens: number): Price => {
+  const p = PRICES[model] ?? PRICES["claude-sonnet-5-5"];
+  return typeof p === "function" ? p(promptTokens) : p;
+};
 const DEFAULT_CAP_USD = 100;
 const DAY = 86_400_000;
 
@@ -28,29 +47,42 @@ export type Usage = {
   server_tool_use?: { web_search_requests?: number } | null;
 };
 
-/** Running cost of one live check (all model turns). */
+/** Running cost of one live check (all model turns, every model tried). */
 export class Spend {
   input = 0; output = 0; searches = 0; usd = 0;
-  add(u: Usage | undefined) {
+  add(u: Usage | undefined, model = "claude-sonnet-5-5") {
     if (!u) return;
     const inp = u.input_tokens ?? 0, out = u.output_tokens ?? 0;
     const cr = u.cache_read_input_tokens ?? 0, cw = u.cache_creation_input_tokens ?? 0;
     const s = u.server_tool_use?.web_search_requests ?? 0;
+    const p = priceFor(model, inp + cr + cw);
     this.input += inp + cr + cw;
     this.output += out;
     this.searches += s;
-    this.usd += inp * PRICE.input + out * PRICE.output + cr * PRICE.cacheRead + cw * PRICE.cacheWrite + s * PRICE.search;
+    this.usd += inp * p.input + out * p.output + cr * p.cacheRead + cw * p.cacheWrite + s * PRICE.search;
   }
 }
 
 const today = () => todayUtc();
 const daysUntil = (iso: string) => Math.floor((Date.parse(iso + "T00:00:00Z") - Date.parse(today() + "T00:00:00Z")) / DAY);
 
-/** Hours a live check stays fresh: 24 while >7 days out, 12 within 7 days, 3 within 3 days or under way. */
+/** Hours a city check stays fresh for a trip: 24 while >7 days out, 6 within 7 days, 3 within 2 days or under way. */
 export function refreshHours(stop: { start: string; end?: string; role?: string }): number {
   if (stop.role === "country") return 24; // one shared check a day
   const d = daysUntil(stop.start);
-  return d > 7 ? 24 : d > 3 ? 12 : 3;
+  return d > 7 ? 24 : d > 2 ? 6 : 3;
+}
+
+/**
+ * Airport news checks: every 6 hours within 2 days of a flight through the
+ * airport (its stop's first or last day). Further out, null: no web search
+ * unless FAA or flight data (free, always checked) shows a disruption to explain.
+ */
+export function airportRefreshHours(stop: { start: string; end?: string }): number | null {
+  const d = daysUntil(stop.start);
+  // The next flight: on the first day, or once under way, on the last.
+  const next = d >= 0 ? d : daysUntil(stop.end ?? stop.start);
+  return next <= 2 ? 6 : null;
 }
 
 /**

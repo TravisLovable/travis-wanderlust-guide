@@ -37,13 +37,19 @@ import { nowMs, todayUtc } from "./clock.ts";
 import { noteSource } from "./sourceHealth.ts";
 import { airportCode, statedCounts } from "./groundHeadline.ts";
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
-import { alertApiBilling, alertIfNeeded, budget, isDue, isUrgent, refreshHours, Spend } from "./liveBudget.ts";
+import { airportRefreshHours, alertApiBilling, alertIfNeeded, budget, isDue, isUrgent, refreshHours, Spend } from "./liveBudget.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
 
-const MODEL = "claude-sonnet-4-6"; // same model as the texting assistant
-const MAX_SEARCHES = 6;
+/**
+ * Cheapest first. The next model runs only when an answer fails the validator
+ * (not JSON, a refusal, or mostly unsourced or badly worded items).
+ */
+export const MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5"] as const;
+const MAX_SEARCHES = { city: 4, airport: 3, country: 4 };
+/** Shared checks cover today + this many days; trips starting later get a check of their own dates. */
+export const SHARED_DAYS = 60;
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export type LiveStop = {
@@ -59,8 +65,10 @@ export type LiveStop = {
   end: string;
   /** Airports checked with this place, e.g. ["Haneda Airport (HND)"]. Empty: the city only. */
   airports?: string[];
-  /** Country check: the trip's own dates (the check itself covers today + 90 days, shared by every trip). */
+  /** Shared checks (country, city, airport): the trip's own dates; the check itself covers a wider window. */
   trip?: { start: string; end: string };
+  /** Set by checksFor: a city-only check, or one airport. */
+  check?: "city" | "airport";
   /**
    * What flight data already shows here (airportStatus.ts), e.g. "MIA: 80+
    * cancellations so far today". The news check looks for the cause, and a
@@ -303,15 +311,21 @@ type Raw = {
 // deno-lint-ignore no-explicit-any
 type Block = any;
 
-async function searchLive(stop: LiveStop, spend: Spend): Promise<{ raws: Raw[]; resultUrls: Map<string, string | null>; searches: number }> {
+async function searchLive(stop: LiveStop, spend: Spend, model: string): Promise<{ raws: Raw[]; resultUrls: Map<string, string | null>; searches: number }> {
   const client = new Anthropic(); // reads ANTHROPIC_API_KEY
   const today = todayUtc();
   const country = stop.role === "country";
   const where = [stop.city, stop.region, stop.country_code].filter(Boolean).join(", ");
   const airports = (stop.airports ?? []).filter(Boolean);
+  const place = stop.check === "airport"
+    ? `Airport: ${airports[0]}, serving ${where}.\nReport only items at or around this airport, or on the routes to and from it.\n`
+    : stop.check === "city"
+    ? `City: ${where}, including its surrounding metro area.\nIts airports are checked separately: leave out items about them.\n`
+    : `City: ${where}, including its surrounding metro area.\n${airports.length ? `Airports: ${airports.join("; ")}.\n` : ""}`;
+  const maxUses = country ? MAX_SEARCHES.country : stop.check === "airport" ? MAX_SEARCHES.airport : MAX_SEARCHES.city;
   const user = country
     ? `Country: ${stop.city} (${stop.country_code}).\nTraveler's dates: ${stop.start} to ${stop.end}.\nToday: ${today}.`
-    : `City: ${where}, including its surrounding metro area.\n${airports.length ? `Airports: ${airports.join("; ")}.\n` : ""}Traveler's dates: ${stop.start} to ${stop.end}.\nToday: ${today}.` +
+    : `${place}Traveler's dates: ${stop.start} to ${stop.end}.\nToday: ${today}.` +
       (stop.leads?.length
         ? `\nFlight data already shows (find what caused it and report it as an airport_disruption item with that cause, if a source explains it):\n${stop.leads.map((l) => `- ${l}`).join("\n")}`
         : "");
@@ -327,13 +341,13 @@ async function searchLive(stop: LiveStop, spend: Spend): Promise<{ raws: Raw[]; 
   const system = country ? COUNTRY_SYSTEM : PLACE_SYSTEM;
   for (let turn = 0; turn < 3; turn++) {
     tool = {
-      type: "web_search_20250305", name: "web_search", max_uses: MAX_SEARCHES, blocked_domains: BLOCKED_DOMAINS,
+      type: "web_search_20250305", name: "web_search", max_uses: maxUses, blocked_domains: BLOCKED_DOMAINS,
       ...(localize ? { user_location: { type: "approximate", city: stop.city, ...(stop.region ? { region: stop.region } : {}), country: stop.country_code } } : {}),
     };
     let r;
     try {
       // deno-lint-ignore no-explicit-any
-      r = await client.messages.create({ model: MODEL, max_tokens: 2000, system, messages, tools: [tool as any] });
+      r = await client.messages.create({ model, max_tokens: 6000, system, messages, tools: [tool as any] });
     } catch (e) {
       if (localize && /country code .* not supported/i.test(String(e))) {
         localize = false;
@@ -342,7 +356,7 @@ async function searchLive(stop: LiveStop, spend: Spend): Promise<{ raws: Raw[]; 
       }
       throw e;
     }
-    spend.add(r.usage as never);
+    spend.add(r.usage as never, model);
     for (const b of r.content as Block[]) {
       if (b.type === "web_search_tool_result" && Array.isArray(b.content)) {
         for (const x of b.content) if (x?.url) resultUrls.set(normUrl(x.url), x.title ?? null);
@@ -362,9 +376,9 @@ async function searchLive(stop: LiveStop, spend: Spend): Promise<{ raws: Raw[]; 
     try {
       const r = await client.messages.create({
         // deno-lint-ignore no-explicit-any
-        model: MODEL, max_tokens: 2000, system, messages, tools: [tool as any], tool_choice: { type: "none" } as never,
+        model, max_tokens: 6000, system, messages, tools: [tool as any], tool_choice: { type: "none" } as never,
       });
-      spend.add(r.usage as never);
+      spend.add(r.usage as never, model);
       raws = parseItems((r.content as Block[]).map((b) => (b.type === "text" ? b.text : "")).join(""));
     } catch (e) {
       console.error("[ground-live] JSON retry failed", String(e).slice(0, 160));
@@ -530,22 +544,68 @@ export async function nwsWarnings(stop: LiveStop): Promise<LiveItem[]> {
 
 // ------------------------------------------------------------------- main
 
-// Airports are part of the place: a city checked with its airports is a different check from the city alone.
+// One check per city and one per airport, shared by every user and trip.
+// A city without known airports is checked with whatever airports it has nearby.
 export const placeKey = (s: LiveStop) =>
   s.role === "country"
     ? `${s.country_code}:__country__`
-    : `${s.country_code}:${s.city.toLowerCase()}:${(s.region ?? "").toLowerCase()}${s.airports?.length ? `:${[...s.airports].sort().join("+").toLowerCase()}` : ""}`;
+    : s.check === "airport"
+    ? `airport:${stopAirports(s)[0]?.iata ?? (s.airports?.[0] ?? "").toLowerCase()}`
+    : `${s.country_code}:${s.city.toLowerCase()}:${(s.region ?? "").toLowerCase()}${s.check === "city" ? "" : ":with-airports"}`;
+
+const addDays = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The shared checks one stop reads: its city (airports left out) and each of
+ * its airports, over today + 60 days. A trip starting later than that gets
+ * checks of its own dates. Flight-data leads go to the airport they're about.
+ */
+export function checksFor(stop: LiveStop, today = todayUtc()): LiveStop[] {
+  if (stop.role === "country") return [stop];
+  const horizon = addDays(today, SHARED_DAYS);
+  const win = stop.start > horizon ? { start: stop.start, end: stop.end } : { start: today, end: horizon };
+  const base: LiveStop = { ...stop, ...win, trip: { start: stop.start, end: stop.end } };
+  delete base.leads;
+  const labels = (stop.airports ?? []).filter(Boolean);
+  if (!labels.length) return [{ ...base }];
+  const codes = labels.map((l) => stopAirports({ airports: [l] })[0]?.iata ?? null);
+  const leadsFor = (i: number) => (stop.leads ?? []).filter((l) => (codes[i] && l.includes(codes[i]!)) || (i === 0 && !codes.some((c) => c && l.includes(c))));
+  return [
+    { ...base, airports: [], check: "city" },
+    ...labels.map((l, i): LiveStop => {
+      const leads = leadsFor(i);
+      return { ...base, airports: [l], check: "airport", ...(leads.length ? { leads } : {}) };
+    }),
+  ];
+}
+
+/** A shared check (today + 60 days): read by place alone, whatever trip ran it. */
+const isShared = (c: LiveStop, today = todayUtc()) => c.start <= today;
 
 /**
  * The last successful live check for this place and window, however old, without
  * running a new one (no cost). For read-only views like the Entry card.
  */
 export async function cachedLiveGround(db: Db, stop: LiveStop): Promise<{ items: LiveItem[]; checked_at: string } | null> {
-  const { data } = await db.from("ground_live_checks").select("items, checked_at").eq("place_key", placeKey(stop))
-    .eq("start_date", stop.start).eq("end_date", stop.end).eq("ok", true)
-    .order("checked_at", { ascending: false }).limit(1).maybeSingle();
-  return (data as { items: LiveItem[]; checked_at: string } | null) ?? null;
+  const found = await Promise.all(checksFor(stop).map((c) => lastCheck(db, c, null, "items, checked_at")));
+  const hits = found.filter((x): x is { items: LiveItem[]; checked_at: string } => !!x);
+  if (!hits.length) return null;
+  const items = dedupe(hits.flatMap((h) => h.items));
+  return { items: forTrip(items, stop.start, stop.end), checked_at: hits.map((h) => h.checked_at).sort()[0] };
 }
+
+async function lastCheck(db: Db, c: LiveStop, since: string | null, cols = "items") {
+  let q = db.from("ground_live_checks").select(cols).eq("place_key", placeKey(c)).eq("ok", true);
+  q = isShared(c) ? q.lte("start_date", todayUtc()) : q.eq("start_date", c.start).eq("end_date", c.end);
+  if (since) q = q.gte("checked_at", since);
+  const { data } = await q.order("checked_at", { ascending: false }).limit(1).maybeSingle();
+  return data as { items: LiveItem[]; checked_at: string } | null;
+}
+
+const dedupe = (items: LiveItem[]) => {
+  const seen = new Set<string>();
+  return items.filter((i) => !seen.has(i.key) && !!seen.add(i.key));
+};
 
 /**
  * Live Ground items for one place and window. Fresh for 24h while the dates
@@ -554,8 +614,17 @@ export async function cachedLiveGround(db: Db, stop: LiveStop): Promise<{ items:
  * their last result, however old, or fail (so no "all clear" is sent).
  */
 export async function liveGround(db: Db, stop: LiveStop): Promise<LiveResult> {
-  const r = await liveGroundRaw(db, stop);
-  return r.ok && stop.trip ? { ...r, items: forTrip(r.items, stop.trip.start, stop.trip.end) } : r;
+  if (stop.role === "country") {
+    const r = await runCheck(db, stop);
+    return r.ok && stop.trip ? { ...r, items: forTrip(r.items, stop.trip.start, stop.trip.end) } : r;
+  }
+  const rs = await Promise.all(checksFor(stop).map((c) => runCheck(db, c)));
+  const got = rs.flatMap((r) => (r.ok ? r.items : r.partial ?? []));
+  const items = forTrip(dedupe(got), stop.start, stop.end);
+  const bad = rs.filter((r): r is Extract<LiveResult, { ok: false }> => !r.ok);
+  if (bad.length) return { ok: false, error: bad.map((r) => r.error).join("; "), partial: items };
+  const ok = rs as Extract<LiveResult, { ok: true }>[];
+  return { ok: true, items, cached: ok.every((r) => r.cached), ...(ok.every((r) => r.skipped) ? { skipped: true } : {}) };
 }
 
 /**
@@ -578,48 +647,82 @@ export function forTrip(items: LiveItem[], start: string, end: string, today = t
   };
   return items.filter((i) =>
     overlaps(i.start_date, i.end_date, start, end) ||
-    (i.category === "election" ? ago(i.reported_date ?? i.end_date) <= 30 : ago(i.reported_date) <= 7 || (i.end_date >= today && ago(i.start_date) <= 7))
+    // Rules count only while in force during the trip.
+    (i.category !== "rule" &&
+      (i.category === "election" ? ago(i.reported_date ?? i.end_date) <= 30 : ago(i.reported_date) <= 7 || (i.end_date >= today && ago(i.start_date) <= 7)))
   );
 }
 
-async function liveGroundRaw(db: Db, stop: LiveStop): Promise<LiveResult> {
-  const key = placeKey(stop);
-  const last = async (since: string | null) => {
-    let q = db.from("ground_live_checks").select("items").eq("place_key", key)
-      .eq("start_date", stop.start).eq("end_date", stop.end).eq("ok", true);
-    if (since) q = q.gte("checked_at", since);
-    const { data } = await q.order("checked_at", { ascending: false }).limit(1).maybeSingle();
-    return data as { items: LiveItem[] } | null;
-  };
+/** Rejections that say the answer itself was poor (not just out of the dates). */
+const QUALITY = new Set([
+  "category", "dates", "longer than 60 days", "reported in the future", "sources not in search results", "wording",
+  "alarming or political wording", "opinion", "advice about avoiding authorities",
+]);
+/** An answer passes when at most half its items were rejected for quality. */
+export function passesValidator(raws: Raw[], rejected: { why: string }[]): boolean {
+  const bad = rejected.filter((r) => QUALITY.has(r.why)).length;
+  return bad === 0 || bad * 2 < raws.length;
+}
+
+/**
+ * One shared check (country, city or airport). Fresh enough for the soonest
+ * trip reading it: the last result is reused; otherwise a new search runs,
+ * cheapest model first.
+ */
+async function runCheck(db: Db, c: LiveStop): Promise<LiveResult> {
+  const key = placeKey(c);
+  // Freshness, due and urgency follow the trip's own dates, not the check's window.
+  const t = { ...c, ...(c.role !== "country" && c.trip ? c.trip : {}) };
+  const baseH = c.check === "airport" ? airportRefreshHours(t) : refreshHours(t);
+  // An airport more than 2 days from a flight, with nothing in the flight data: no search (its last result, if any).
+  if (baseH == null && !c.leads?.length) return { ok: true, items: (await lastCheck(db, c, null))?.items ?? [], cached: true, skipped: true };
   // A disruption in the flight data: rerun a check older than an hour so the cause shows.
-  const freshH = stop.leads?.length ? Math.min(1, refreshHours(stop)) : refreshHours(stop);
-  const hit = await last(new Date(nowMs() - freshH * 3600_000).toISOString());
+  const freshH = c.leads?.length ? Math.min(1, baseH ?? 1) : baseH!;
+  // 15 minutes' slack: the hourly alert run that comes due rechecks, rather than an hour later.
+  const hit = await lastCheck(db, c, new Date(nowMs() - freshH * 3600_000 + 15 * 60_000).toISOString());
   if (hit) return { ok: true, items: hit.items, cached: true };
-  if (!isDue(stop)) return { ok: true, items: (await last(null))?.items ?? [], cached: true, skipped: true };
+  if (!isDue(t)) return { ok: true, items: (await lastCheck(db, c, null))?.items ?? [], cached: true, skipped: true };
 
   const b = await budget(db).catch(() => ({ atCap: false, spend: 0, cap: 0 }));
-  if (b.atCap && !isUrgent(stop)) {
-    const stale = await last(null);
+  if (b.atCap && !isUrgent(t)) {
+    const stale = await lastCheck(db, c, null);
     if (stale) return { ok: true, items: stale.items, cached: true };
     return { ok: false, error: "monthly live-check cap reached" };
   }
 
   const spend = new Spend();
-  const [live, nws] = await Promise.allSettled([searchLive(stop, spend), stop.role === "country" ? Promise.resolve([]) : nwsWarnings(stop)]);
+  // Weather warnings (free) run alongside; handled at once so a failure never goes unhandled.
+  const nws: Promise<{ ok: true; items: LiveItem[] } | { ok: false; reason: unknown }> = (c.role === "country" || c.check === "airport" ? Promise.resolve([]) : nwsWarnings(c))
+    .then((v) => ({ ok: true as const, items: v }), (reason) => ({ ok: false as const, reason }));
+  let found: { items: LiveItem[]; rejected: { raw: Raw; why: string }[] } | null = null, model: string = MODELS[0], err: unknown = null;
+  for (const [i, m] of MODELS.entries()) {
+    model = m;
+    try {
+      const s = await searchLive(c, spend, m);
+      const v = validate(s.raws, s.resultUrls, c);
+      found = v;
+      if (passesValidator(s.raws, v.rejected)) break;
+      if (i < MODELS.length - 1) console.log("[ground-live] escalating", key, m, v.rejected.map((r) => r.why).join(", ").slice(0, 160));
+    } catch (e) {
+      err = e;
+      if (i < MODELS.length - 1) console.log("[ground-live] escalating", key, m, String(e).slice(0, 160));
+    }
+  }
   const cost = { searches: spend.searches, cost_usd: Number(spend.usd.toFixed(4)), input_tokens: spend.input, output_tokens: spend.output };
-  if (live.status === "rejected") {
-    const error = String(live.reason).slice(0, 300);
-    await db.from("ground_live_checks").insert({ place_key: key, place: stop, start_date: stop.start, end_date: stop.end, ok: false, error, ...cost });
+  if (!found) {
+    const error = String(err).slice(0, 300);
+    await db.from("ground_live_checks").insert({ place_key: key, place: { ...c, model }, start_date: c.start, end_date: c.end, ok: false, error, ...cost });
     await alertIfNeeded(db).catch((e) => console.error("[live-budget]", String(e).slice(0, 120)));
-    await alertApiBilling(db, live.reason).catch((e) => console.error("[live-budget]", String(e).slice(0, 120)));
-    await noteSource(db, "news_search", false, `${stop.city}: ${error}`);
+    await alertApiBilling(db, err).catch((e) => console.error("[live-budget]", String(e).slice(0, 120)));
+    await noteSource(db, "news_search", false, `${c.city}: ${error}`);
     return { ok: false, error };
   }
-  const { items, rejected } = validate(live.value.raws, live.value.resultUrls, stop);
-  if (nws.status === "fulfilled") items.push(...nws.value);
-  else console.error("[ground-live] NWS failed", String(nws.reason).slice(0, 120));
+  const { items, rejected } = found;
+  const w = await nws;
+  if (w.ok) items.push(...w.items);
+  else console.error("[ground-live] NWS failed", String(w.reason).slice(0, 120));
   await db.from("ground_live_checks").insert({
-    place_key: key, place: stop, start_date: stop.start, end_date: stop.end, ok: true, items, rejected, ...cost,
+    place_key: key, place: { ...c, model }, start_date: c.start, end_date: c.end, ok: true, items, rejected, ...cost,
   });
   await alertIfNeeded(db).catch((e) => console.error("[live-budget]", String(e).slice(0, 120)));
   await noteSource(db, "news_search", true);

@@ -38,6 +38,33 @@ export type GoldenEvent = {
   };
 };
 
+/**
+ * Recorded checks used the old keys (a city with its airports, one row per
+ * trip window). Now checks are shared, one per city and one per airport:
+ * each recorded row's items go to its city and to each of its airports, and
+ * rows landing on the same key are merged into one shared check (everything
+ * the recorded searches found).
+ */
+export function sharedChecks(rows: GoldenEvent["live_checks"], at: string) {
+  const day = at.slice(0, 10);
+  const out = new Map<string, { place_key: string; start_date: string; end_date: string; checked_at: string; items: { key?: string }[] }>();
+  for (const r of rows) {
+    const parts = r.place_key.split(":");
+    const keys = parts[1] === "__country__" || r.place_key.startsWith("airport:") || r.place_key.endsWith(":with-airports")
+      ? [r.place_key]
+      : parts.length <= 3
+      ? [`${r.place_key}:with-airports`]
+      : [parts.slice(0, 3).join(":"), ...[...parts.slice(3).join(":").matchAll(/\(([a-z]{3})\)/g)].map((m) => `airport:${m[1].toUpperCase()}`)];
+    for (const k of keys) {
+      const prev = out.get(k);
+      const items = [...(prev?.items ?? []), ...(r.items as { key?: string }[]).filter((i) => !prev?.items.some((p) => p.key === i.key))];
+      const checked = [prev?.checked_at, r.checked_at ?? at].filter((x): x is string => !!x).sort().pop()!;
+      out.set(k, { place_key: k, start_date: day, end_date: day, checked_at: checked, items });
+    }
+  }
+  return [...out.values()];
+}
+
 /** opts.today: the traveler's own date (the app sends it); the trip's stage follows from it. */
 export async function replay(ev: GoldenEvent, opts: { today?: string } = {}): Promise<{ live: TripLive; headlines: string[]; stops: LiveStop[]; db: FakeDb }> {
   setClock(ev.at);
@@ -46,7 +73,7 @@ export async function replay(ev: GoldenEvent, opts: { today?: string } = {}): Pr
     const db = new FakeDb({
       ...(ev.tables ?? {}),
       aviation_feeds: Object.entries(ev.feeds).map(([key, data]) => ({ key, ok: true, data, fetched_at: ev.at })),
-      ground_live_checks: ev.live_checks.map((c) => ({ ...c, ok: true, checked_at: c.checked_at ?? ev.at })),
+      ground_live_checks: sharedChecks(ev.live_checks, ev.at).map((c) => ({ ...c, ok: true })),
     });
     const stops = ev.stops ?? buildTripStops({ ...ev.trip!, today: opts.today });
     const live = await tripLive(db, stops, 10_000, { today: opts.today });

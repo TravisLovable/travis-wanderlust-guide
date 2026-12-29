@@ -38,7 +38,11 @@ Deno.test({ name: "news search down: the FAA status still puts MIA in Ground", .
 
 Deno.test({ name: "FAA and flight data down: the news items still show", ...sanitize, fn: () => run(async () => {
   const items = [{ key: "closure|x|2026-12-28", category: "closure", event: "Vía 40 closed for works", effect: "Vía 40 closed between Calle 72 and the port", scope: "area", area: "Barranquilla", start_date: "2026-12-28", end_date: "2026-12-31", official: true, major: false, source_name: "Alcaldía de Barranquilla", sources: [{ url: "https://example.org/x", title: null }], line: "Vía 40 closed (Alcaldía)." }];
-  const db = new FakeDb({ ground_live_checks: [{ place_key: "CO:barranquilla:atlantico:ernesto cortissoz airport (baq)", start_date: BAQ.start, end_date: BAQ.end, ok: true, items, checked_at: AT }] });
+  // Shared checks: the city, and its airport (nothing found there).
+  const db = new FakeDb({ ground_live_checks: [
+    { place_key: "CO:barranquilla:atlantico", start_date: "2026-12-28", end_date: "2027-02-26", ok: true, items, checked_at: AT },
+    { place_key: "airport:BAQ", start_date: "2026-12-28", end_date: "2027-02-26", ok: true, items: [], checked_at: AT },
+  ] });
   const live = await tripLive(db, [BAQ], 5_000);
   assertEquals(live.items.map((i) => i.headline), ["Vía 40 closed for works in Barranquilla"]);
   assert(live.aviation_failed!.some((f) => f.startsWith("aerodatabox:BAQ")), live.aviation_failed!.join());
