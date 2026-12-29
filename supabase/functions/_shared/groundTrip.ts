@@ -283,7 +283,11 @@ export function mergeAirports(entries: Entry[], traffic: Record<string, Anomaly>
     const day = t?.date ?? today;
     const news = entries.filter((e) => !e.sig && e.it.airport === iata && EXPLAINS.has(e.it.category) && e.it.start_date <= day && e.it.end_date >= day);
     const x = airportCounts(iata, t ? { cancelled: t.day.cancelled, delayed: t.day.delayed, flights: t.day.flights } : null,
-      news.map((e) => ({ cancelled: e.it.cancelled ?? null, delayed: e.it.delayed ?? null, source: sourceLabel(e.it.source_name) })));
+      // A reported count is that day's count: it counts only on the day it was reported (else on the day it happened),
+      // not on every day the cause runs (yesterday's 150 cancellations aren't today's).
+      news.map((e) => (e.it.reported_date ?? e.it.start_date) === day
+        ? { cancelled: e.it.cancelled ?? null, delayed: e.it.delayed ?? null, source: sourceLabel(e.it.source_name) }
+        : { cancelled: null, delayed: null, source: sourceLabel(e.it.source_name) }));
     counts[iata] = x;
     if (!x.floor || !news.length) continue;
     const ex = news.reduce((b, e) => ((e.it.cancelled ?? -1) > (b.it.cancelled ?? -1) ? e : b));
