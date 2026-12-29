@@ -175,6 +175,7 @@ function card(f: Facts, it: { start_date: string; end_date: string; source_name:
     source_name: f.source, source_url: it.sources[0]?.url ?? "",
     start_date: it.start_date, end_date: it.end_date === OPEN_END ? null : it.end_date,
     dot: true,
+    ...(stop.role ? { role: stop.role } : {}),
   };
 }
 const sentence = (s: string) => (s ? `${s.replace(/^./, (c) => c.toUpperCase()).replace(/[.\s]+$/, "")}.` : "");
@@ -228,7 +229,8 @@ export function signalFacts(sig: AviationSignal): Facts {
 export function signalGroundItem(sig: AviationSignal, stop: LiveStop | null): GroundItem {
   void stop;
   const it = signalItem(sig);
-  return card(signalFacts(sig), it, { role: "destination" } as LiveStop, sentence(sig.effect));
+  // No role note on the date line (the airport code says where), but the real stop for the brief.
+  return { ...card(signalFacts(sig), it, { role: "destination" } as LiveStop, sentence(sig.effect)), ...(stop?.role ? { role: stop.role } : {}) };
 }
 
 export type Entry = { it: LiveItem; stop: LiveStop; sig?: AviationSignal };
@@ -301,7 +303,7 @@ export function mergeAirports(entries: Entry[], traffic: Record<string, Anomaly>
     // The cause's other effects (the counts are in the headline and the line below).
     const other = cleanEffect(ex.it.effect).split(/\s*,\s*/).filter((c) => !/\d.*\b(cancell?|delay)/i.test(c)).join(", ");
     const body = [sentence(other), countsBody(x), faa ? sentence(`FAA: ${faa.sig!.effect}`) : ""].filter(Boolean).join(" ");
-    const m = card(f, ex.it, { role: "destination" } as LiveStop, body);
+    const m = { ...card(f, ex.it, { role: "destination" } as LiveStop, body), ...(ex.stop?.role ? { role: ex.stop.role } : {}) };
     merged.push({ iata, card: m, ex, faa, counts: x });
     // Other reports of the same counts at this airport (another stop's check) fold in too.
     const same = new Set(news.filter((e) => e !== ex && (e.it.cancelled != null || e.it.delayed != null)));
@@ -376,4 +378,9 @@ export async function tripLive(db: Db, stops: LiveStop[], timeoutMs = 45_000, op
     ...(av.checked.length ? [`flight data (${av.checked.join(", ")})`] : []),
   ];
   return { items, complete, checked, failed, aviation_checked, traffic: av.traffic, aviation_failed: av.failed, airport_counts: m.counts, breaking };
+}
+
+/** The Ground items the brief may use: home-city items only from the return day (the card still lists them all). */
+export function briefGround<T extends { role?: string }>(items: T[], today: string, end: string): T[] {
+  return items.filter((it) => it.role !== "home" || today >= end);
 }

@@ -250,6 +250,7 @@ const RULES = `Rules:
 - One item per event. If nothing qualifies, return {"items": []}.
 - Wording: neutral and factual, as a wire service would write it. No alarming or political words, no opinions, no advice, and never anything about avoiding authorities or enforcement.
 - event: what happened, at most 50 characters, e.g. "ICE enforcement activity", "Air traffic controller strike", "Presidential election: Jane Doe won".
+- Write agency and place names in full in event and effect ("Miami Beach Police", not "MBPD"); only well-known initials (FAA, TSA, US, UN) stay.
 - where: one specific place where it is happening, at most 40 characters, e.g. "Miami International Airport", "Little Havana", "central Tokyo". No addresses, no lists, no slashes, no parentheses, no comments. Empty if it happened elsewhere (e.g. a conflict abroad that closes airspace).
 - airport: the code of the listed airport it happens at or affects (e.g. "MIA" when flights there are cancelled because airspace elsewhere closed), else "".
 - cancellations, delays: the numbers of cancelled and delayed flights at that airport that a source states (e.g. 150 for "more than 150 cancellations"), else null.
