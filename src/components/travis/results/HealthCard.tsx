@@ -1,4 +1,4 @@
-import { loadCdc, type CdcData } from "@/lib/cdcHealth";
+import { areaRuleFor, loadCdc, yellowFeverFor, type CdcData } from "@/lib/cdcHealth";
 import * as React from "react";
 import { MustKnowCard } from "./MustKnowCard";
 import type { StatusKind } from "../StatusPip";
@@ -41,13 +41,17 @@ export function HealthCard({ placeDetails, domestic, isLast, alerts = [] }: Heal
 
   // CDC phrases entry rules either per-origin ("Direct travel from United
   // States: …") or for everyone ("Vaccine is required for all arriving travelers").
-  const requiredForUS =
-    !!yf &&
-    (/^Vaccine is required/i.test(yf.entryFromUS ?? "") ||
-      /^Vaccine is required for all/i.test(yf.entryAll ?? ""));
+  // Where the rule is about areas inside the country (Colombia), it's stated
+  // only for a destination on the official high-risk list (cdcHealth.ts).
+  const area = cc ? areaRuleFor(cc) : null;
+  const rule = cc && entry && placeDetails
+    ? yellowFeverFor(entry, cc, { name: placeDetails.name ?? "", formatted_address: placeDetails.formatted_address ?? "" })
+    : null;
+  const requiredForUS = !!rule;
   const conditional =
     !!yf &&
     !requiredForUS &&
+    !area &&
     (!!yf.entryFromRiskCountries || /^Vaccine is required/i.test(yf.entryAll ?? ""));
 
   // At-a-glance: headline = is anything required; sub = what to consider.
@@ -104,6 +108,8 @@ export function HealthCard({ placeDetails, domestic, isLast, alerts = [] }: Heal
         ...(vaccines.length > 2 ? [{ label: "All recommended", value: vaccines.join(", ") }] : []),
         { label: "Malaria", value: malaria },
         ...(conditional ? [{ label: "Yellow fever", value: "Only if arriving from a risk country" }] : []),
+        ...(rule?.rule === "area" ? [{ label: "Yellow fever", value: `Required: ${rule.place} is a ${rule.level === "very_high" ? "very-high" : "high"}-risk area. Get the shot at least 10 days before.` }] : []),
+        ...(area && !rule ? [{ label: "Yellow fever", value: "Required only for high-risk areas, not this city" }] : []),
       ]}
       footnote={
         entry ? (
@@ -112,6 +118,14 @@ export function HealthCard({ placeDetails, domestic, isLast, alerts = [] }: Heal
               CDC Travelers' Health ↗
             </a>
             {retrieved && ` · checked ${retrieved}`}
+            {area && (
+              <>
+                {" · "}
+                <a href={area.area_source.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
+                  {area.area_source.name} ↗
+                </a>
+              </>
+            )}
           </>
         ) : undefined
       }

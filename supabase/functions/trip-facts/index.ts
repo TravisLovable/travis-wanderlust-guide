@@ -20,10 +20,11 @@
 
 import { adminClient } from "../_shared/sendblue.ts";
 import { cached, DAY, hashKey, HOUR } from "../_shared/tripCache.ts";
-import { buildBrief, THRESHOLD } from "../_shared/briefInsights.ts";
+import { buildBrief, THRESHOLD, yellowFeverInput } from "../_shared/briefInsights.ts";
 import { phrase } from "../_shared/briefPhrasing.ts";
 import { approvedFormUrls, briefLinks } from "../_shared/briefLinks.ts";
 import { type TripLive, tripLive, tripStops } from "../_shared/groundTrip.ts";
+import { alertApiBilling } from "../_shared/liveBudget.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
@@ -196,7 +197,8 @@ Deno.serve(async (req) => {
   // airports, the country, and the home airport within 3 days of travel
   // (groundTrip.ts). Usually cached; a fresh check can take ~30 s, so the card
   // and brief first go out with what's ready, then again when it's in.
-  const liveP: Promise<TripLive | null> = want("ground") && dated && cc
+  const liveAttempted = !!(want("ground") && dated && cc);
+  const liveP: Promise<TripLive | null> = liveAttempted
     ? tripStops(db, {
       place: { name, formatted_address: address, country_code: cc, lat: p.lat, lng: p.lng }, start: checkin!, end: checkout!,
       homeCity: typeof br?.originCity === "string" ? br.originCity : null,
@@ -209,8 +211,15 @@ Deno.serve(async (req) => {
     // Advisories first (US, then UK), then live items.
     // A live item that links to an alert already listed (an embassy alert) isn't shown twice.
     items: [...((g.items as Json[]) ?? []), ...(l?.items ?? []).filter((it) => !((g.items as Json[]) ?? []).some((x) => x.source_url && x.source_url === it.source_url))],
-    checked_sources: [...((g.checked_sources as string[]) ?? []), ...(l?.complete && l.checked.length ? ["news and official sites"] : [])],
+    checked_sources: [
+      ...((g.checked_sources as string[]) ?? []),
+      ...(l?.aviation_checked ?? []),
+      ...(l?.complete && l.checked.length ? ["news and official sites"] : []),
+    ],
     live_pending: pending,
+    // The news check (or the flight data) didn't run for every place: the card must not say "nothing affecting your trip".
+    live_failed: !pending && liveAttempted && (!l || !l.complete),
+    ...(l && !l.complete && l.failed.length ? { live_failed_places: l.failed } : {}),
   });
   const groundP = (async () => {
     const g = await schedP;
@@ -234,12 +243,12 @@ Deno.serve(async (req) => {
         const input = {
           place, start, end, firstName, timeOfDay, entry, currency: null,
           passport: { country: br.originCountry ?? null, expires: br.passportExpires ?? null },
-          here: br.here === true, yellowFever: br.yellowFever === true,
+          here: br.here === true, yellowFever: yellowFeverInput(br.yellowFever),
           // Live Ground items count in the chip and can lead the brief.
           liveGround: liveItems,
         };
         // Picks: cached per input set (sources inside have their own lifetimes).
-        const picks = await cached(db, `brief:v3:${await hashKey(input)}`, DAY, () => buildBrief(db, input), {
+        const picks = await cached(db, `brief:v4:${await hashKey(input)}`, DAY, () => buildBrief(db, input), {
           onWrite: (w) => writes.push(w),
         });
         // Every eligible item, in order: the status chip counts these, and the
@@ -267,6 +276,7 @@ Deno.serve(async (req) => {
           brief: `${picks.greeting} ${ph.text}`, picked: picks.picked, candidates: picks.candidates, threshold: THRESHOLD,
           template_text: ph.template, ai_text: ph.ai, ai_valid: ph.ai ? ph.valid : null, ai_errors: ph.errors, shown: ph.source,
         }).then(({ error }: { error: { message: string } | null }) => void (error && console.error("[trip-facts] log:", error.message)))));
+        if (ph.errors?.length) writes.push(alertApiBilling(db, JSON.stringify(ph.errors)).catch(() => {}));
       };
       // Live items that are already cached go into the first brief; a fresh check that finds something resends it.
       const first = await soon(liveP, 2500);

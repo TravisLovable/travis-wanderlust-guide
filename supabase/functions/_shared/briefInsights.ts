@@ -74,9 +74,40 @@ export type BriefInput = {
   liveGround?: GroundItem[];
   /** The trip's flights (countries resolved), so form windows can be dated. */
   legs?: PlanLeg[];
-  /** CDC: a yellow fever vaccine is required to enter (US travelers). */
-  yellowFever?: boolean;
+  /**
+   * The yellow fever rule that applies to this traveler (src/lib/cdcHealth.ts
+   * yellowFeverFor): entry (CDC, from the US), or an area rule naming the
+   * destination (it's on the country's official high-risk list). Absent: nothing applies.
+   */
+  yellowFever?: YellowFeverInput | null;
 };
+
+export type YellowFeverInput =
+  | { rule: "entry" }
+  | { rule: "area"; place: string; level: "high" | "very_high"; source: string; url: string };
+
+/**
+ * Countries whose yellow fever requirement is about areas inside the country,
+ * not entry from the US (WHO International Travel and Health Annex 1: proof
+ * only from travelers arriving from risk countries; Colombia's Ministry of
+ * Health: vaccination for travel to high-risk municipalities). An "entry"
+ * line is never stated for these, whatever the client sends.
+ */
+export const YF_AREA_ONLY = new Set(["CO"]);
+
+/** The client's yellow fever field, validated (anything else, including the old `true`, is dropped). */
+export function yellowFeverInput(v: unknown): YellowFeverInput | null {
+  const o = v as Record<string, unknown> | null;
+  if (!o || typeof o !== "object") return null;
+  if (o.rule === "entry") return { rule: "entry" };
+  if (o.rule === "area" && typeof o.place === "string" && o.place.length <= 120 && (o.level === "high" || o.level === "very_high")) {
+    return { rule: "area", place: o.place, level: o.level, source: String(o.source ?? "").slice(0, 80), url: String(o.url ?? "").slice(0, 300) };
+  }
+  return null;
+}
+
+/** The trip is under way (today is within its dates). */
+export const inProgress = (start: string, end: string, today = new Date().toISOString().slice(0, 10)) => start <= today && today <= end;
 
 /** Sources that are about getting there; skipped once the traveler is there. */
 const ARRIVAL_SOURCES = new Set(["entry", "passport", "airport"]);
@@ -346,12 +377,27 @@ async function airportCandidates(i: BriefInput): Promise<Candidate[]> {
   })];
 }
 
-function healthCandidates(i: BriefInput): Candidate[] {
-  if (!i.yellowFever) return [];
+export function healthCandidates(i: BriefInput): Candidate[] {
+  const yf = i.yellowFever;
+  const cc = i.place.country_code;
+  if (!yf || !cc) return [];
+  if (yf.rule === "entry") {
+    // Stated only where entry itself requires it for this traveler.
+    if (YF_AREA_ONLY.has(cc)) return [];
+    return [candidate({
+      source: "health", tier: "entry",
+      text: `${countryName(cc)} requires proof of a yellow fever vaccine to enter.`,
+      dates: null, source_name: "CDC",
+      scores: { specific: 3, non_obvious: 3, actionable: 3 }, shown_in_tile: false,
+    })];
+  }
+  // Area rule: only when the destination itself is on the high-risk list.
+  const town = yf.place.split(",")[0].trim().toLowerCase();
+  if (!town || !i.place.name.toLowerCase().includes(town)) return [];
   return [candidate({
     source: "health", tier: "entry",
-    text: `${countryName(i.place.country_code)} requires proof of a yellow fever vaccine to enter.`,
-    dates: null, source_name: "CDC",
+    text: `${yf.place.split(",")[0]} is a ${yf.level === "very_high" ? "very-high" : "high"}-risk yellow fever area: get the vaccine at least 10 days before you go.`,
+    dates: null, source_name: yf.source || "Ministry of Health",
     scores: { specific: 3, non_obvious: 3, actionable: 3 }, shown_in_tile: false,
   })];
 }
@@ -367,6 +413,20 @@ function moneyCandidates(i: BriefInput): Candidate[] {
 }
 
 // ------------------------------------------------------------------- main
+
+/**
+ * Here now, or the trip is under way: getting-there items (entry rules,
+ * passport, airport transfer, entry health requirements) don't lead, or
+ * appear in, the brief.
+ */
+export function dropAlreadyThere(all: Candidate[], i: Pick<BriefInput, "here" | "start" | "end">, today = new Date().toISOString().slice(0, 10)): void {
+  if (i.here) for (const c of all) if (ARRIVAL_SOURCES.has(c.source)) (c.eligible = false, c.note = "here now: already arrived");
+  if (inProgress(i.start, i.end, today)) {
+    for (const c of all) {
+      if (c.eligible && (c.tier === "entry" || ARRIVAL_SOURCES.has(c.source) || c.source === "health")) (c.eligible = false, c.note = "trip under way: entry no longer ahead");
+    }
+  }
+}
 
 export async function buildBrief(db: Db, i: BriefInput) {
   const settle = async (p: Promise<Candidate[]>, src: string) => {
@@ -390,7 +450,7 @@ export async function buildBrief(db: Db, i: BriefInput) {
   ])).flat();
 
   all.sort((a, b) => b.total - a.total);
-  if (i.here) for (const c of all) if (ARRIVAL_SOURCES.has(c.source)) (c.eligible = false, c.note = "here now: already arrived");
+  dropAlreadyThere(all, i);
   const greeting = greetingFor(i.timeOfDay, i.firstName);
   const picked: Candidate[] = [];
   for (const c of all.filter((x) => x.eligible)) {

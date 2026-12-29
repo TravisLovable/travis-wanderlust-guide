@@ -5,7 +5,7 @@ import { useTravelContext } from '@/contexts/TravelContext';
 import { useDeparture } from '@/hooks/useDeparture';
 import { homeCountryCode } from '@/lib/home';
 import { isHereNow, localToday } from '@/lib/hereNow';
-import { loadCdc, yellowFeverRequiredFromUS } from '@/lib/cdcHealth';
+import { loadCdc, yellowFeverFor } from '@/lib/cdcHealth';
 import { primeTypical, tripDates, type TypicalDay } from '@/lib/climate';
 import { getCurrencyFromCountryCode, getCurrencyFromPlace } from '@/utils/currencyMapping';
 import { cca2ToIso3 } from '@/utils/countryIso3';
@@ -129,7 +129,9 @@ async function run(a: TripArgs, entry: Entry, notify: () => void) {
   const usPassport = !!a.passport && /^(us|usa|united states)/i.test(a.passport);
   const [session, yellowFever] = await Promise.all([
     supabase.auth.getSession().then((r) => r.data.session).catch(() => null),
-    a.brief && cc && usPassport ? loadCdc().then((d) => yellowFeverRequiredFromUS(d.countries[cc])).catch(() => false) : false,
+    a.brief && cc && usPassport
+      ? loadCdc().then((d) => yellowFeverFor(d.countries[cc], cc, { name: a.place.name, formatted_address: a.place.formatted_address ?? '' })).catch(() => null)
+      : null,
   ]);
   const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
   const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/trip-facts`, {

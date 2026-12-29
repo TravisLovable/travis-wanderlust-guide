@@ -58,11 +58,12 @@ Deno.test("country check: shared window, each trip keeps its own dates or recent
   assertEquals(forTrip(items, "2027-01-27", "2027-01-30", "2027-01-20").map((i) => i.event), ["Taxi strike"]);
 });
 
-Deno.test("timing: airports on the way only within 3 days; destination and country always", () => {
+Deno.test("timing: every place on the trip is due until its dates are past", () => {
   const d = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
   assert(isDue({ role: "destination", start: d(40), end: d(44) }));
   assert(isDue({ role: "country", start: d(0), end: d(90) }));
-  assert(!isDue({ role: "departure", start: d(10), end: d(10) }));
+  // Every place on the trip, airports included, until its dates are past.
+  assert(isDue({ role: "departure", start: d(10), end: d(10) }));
   assert(isDue({ role: "departure", start: d(2), end: d(2) }));
   assert(!isDue({ role: "home", start: d(-2), end: d(-2) }));
 });

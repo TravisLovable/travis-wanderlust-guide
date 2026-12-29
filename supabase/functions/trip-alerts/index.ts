@@ -116,8 +116,10 @@ async function detect(db: Db, onlyTrip: string | null) {
     }
     const trip = t as Trip;
     const next = await collectState(db, trip, t.users);
-    next.live = await collectLive(db, trip, t.users, legsOf(t.id), homeCC).catch(() => undefined);
     const prev = (t.alert_baseline ?? null) as AlertState | null;
+    const lv = await collectLive(db, trip, t.users, legsOf(t.id), homeCC).catch((e) => (console.error("[trip-alerts] live", t.id, String(e).slice(0, 160)), null));
+    // A place that couldn't be checked keeps its previous items (nothing is reported as gone); what did come in still counts.
+    next.live = lv ? (lv.complete ? lv.items : { ...(prev?.live ?? {}), ...lv.items }) : prev?.live;
     summary.checked++;
 
     let baseline: AlertState;
@@ -142,6 +144,12 @@ async function detect(db: Db, onlyTrip: string | null) {
   }
   return summary;
 }
+
+/** Hours until the flight an airport alert is about (detail.flight_utc), if any. */
+const flightHours = (detail: unknown, now: Date) => {
+  const t = Date.parse(String((detail as { flight_utc?: string } | null)?.flight_utc ?? ""));
+  return Number.isFinite(t) ? (t - now.getTime()) / 3_600_000 : null;
+};
 
 // ------------------------------------------------------------ entry/exit forms
 
@@ -311,6 +319,7 @@ async function deliver(db: Db, mode: "live" | "record_only", now: Date) {
       urgent: a.urgent,
       deliveredTodayForTrip: sentToday.get(a.trip_id)!,
       hoursUntilStart: hoursUntil(tr.start_date, now),
+      hoursUntilFlight: flightHours(a.detail, now),
     });
     // Forms: deadline first. Past it → skip; 9 am would be too late → send now.
     const deadline = a.kind === "entry_form" ? (a.detail as { deadline_utc?: string } | null)?.deadline_utc : undefined;

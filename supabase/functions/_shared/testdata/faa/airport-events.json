@@ -1,0 +1,674 @@
+[
+ {
+  "airportId": "APF",
+  "groundStop": null,
+  "groundDelay": null,
+  "airportClosure": null,
+  "arrivalDelay": null,
+  "departureDelay": {
+   "airportId": "APF",
+   "reason": "VOL:Compacted Demand",
+   "arrivalDeparture": {
+    "type": "Departure",
+    "min": "1 hour and 1 minute",
+    "max": "1 hour and 15 minutes",
+    "trend": "Increasing"
+   },
+   "updateTime": "2026-12-28T18:18:00Z",
+   "averageDelay": "60",
+   "trend": "increasing"
+  },
+  "airportConfig": null,
+  "deicing": null,
+  "airportLongName": "Naples Muni",
+  "latitude": "26.1517",
+  "longitude": "-81.7748"
+ },
+ {
+  "airportId": "EWR",
+  "groundStop": null,
+  "groundDelay": {
+   "id": "85d4b992-3e99-48a2-8f5c-62f36199194c",
+   "createdAt": "2026-12-28T19:59:19Z",
+   "airportId": "EWR",
+   "sourceTimeStamp": "2026-12-28T19:57:53Z",
+   "updatedAt": "2026-12-28T19:59:19Z",
+   "impactingCondition": "wind",
+   "avgDelay": 114.0,
+   "maxDelay": 195,
+   "startTime": "2026-12-28T19:45:00Z",
+   "endTime": "2026-12-29T05:59:00Z",
+   "center": "ZNY",
+   "advisoryUrl": "https://www.fly.faa.gov/adv/adv_otherdis.jsp?advn=105&adv_date=12282026&facId=EWR&title=ATCSCC ADVZY 105 EWR/ZNY 12/28/2026 CDM GROUND DELAY PROGRAM&titleDate=12/28/2026",
+   "departureScope": null,
+   "includedFacilities": [
+    "ZLA",
+    "ZAU",
+    "ZLC",
+    "ZTL",
+    "ZDC",
+    "ZNY",
+    "ZHU",
+    "ZJX",
+    "ZFW",
+    "ZOB",
+    "ZDV",
+    "ZOA",
+    "ZSE",
+    "ZBW",
+    "ZMA",
+    "ZKC",
+    "ZME",
+    "ZID",
+    "ZAB",
+    "ZMP",
+    "CYHZ",
+    "CYOW",
+    "CYUL",
+    "CYYZ",
+    "CYTZ",
+    "CYQB"
+   ],
+   "fuelFlowAdvisoryDelayTime": {
+    "id": "d3c19d5e-f8c4-43b5-a5cf-ccce0bc61203",
+    "controlElement": "EWR",
+    "delayProgramType": "GDP",
+    "startTime": "2026-12-28T19:45:00Z",
+    "endTime": "2026-12-29T05:59:00Z",
+    "dasDelays": {
+     "delayTimeAmount": "2026-12-28T19:45:00.000+00:00",
+     "dasDelay": [
+      {
+       "delay": 145,
+       "seq": 1
+      },
+      {
+       "delay": 140,
+       "seq": 2
+      },
+      {
+       "delay": 136,
+       "seq": 3
+      },
+      {
+       "delay": 132,
+       "seq": 4
+      },
+      {
+       "delay": 126,
+       "seq": 5
+      },
+      {
+       "delay": 121,
+       "seq": 6
+      },
+      {
+       "delay": 119,
+       "seq": 7
+      },
+      {
+       "delay": 118,
+       "seq": 8
+      },
+      {
+       "delay": 119,
+       "seq": 9
+      },
+      {
+       "delay": 121,
+       "seq": 10
+      },
+      {
+       "delay": 123,
+       "seq": 11
+      },
+      {
+       "delay": 126,
+       "seq": 12
+      },
+      {
+       "delay": 128,
+       "seq": 13
+      },
+      {
+       "delay": 129,
+       "seq": 14
+      },
+      {
+       "delay": 131,
+       "seq": 15
+      },
+      {
+       "delay": 133,
+       "seq": 16
+      },
+      {
+       "delay": 136,
+       "seq": 17
+      },
+      {
+       "delay": 139,
+       "seq": 18
+      },
+      {
+       "delay": 142,
+       "seq": 19
+      },
+      {
+       "delay": 144,
+       "seq": 20
+      },
+      {
+       "delay": 145,
+       "seq": 21
+      },
+      {
+       "delay": 144,
+       "seq": 22
+      },
+      {
+       "delay": 143,
+       "seq": 23
+      },
+      {
+       "delay": 141,
+       "seq": 24
+      },
+      {
+       "delay": 139,
+       "seq": 25
+      },
+      {
+       "delay": 134,
+       "seq": 26
+      },
+      {
+       "delay": 129,
+       "seq": 27
+      },
+      {
+       "delay": 123,
+       "seq": 28
+      },
+      {
+       "delay": 114,
+       "seq": 29
+      },
+      {
+       "delay": 104,
+       "seq": 30
+      },
+      {
+       "delay": 95,
+       "seq": 31
+      },
+      {
+       "delay": 87,
+       "seq": 32
+      },
+      {
+       "delay": 79,
+       "seq": 33
+      },
+      {
+       "delay": 72,
+       "seq": 34
+      },
+      {
+       "delay": 66,
+       "seq": 35
+      },
+      {
+       "delay": 60,
+       "seq": 36
+      },
+      {
+       "delay": 53,
+       "seq": 37
+      },
+      {
+       "delay": 46,
+       "seq": 38
+      },
+      {
+       "delay": 39,
+       "seq": 39
+      },
+      {
+       "delay": 31,
+       "seq": 40
+      },
+      {
+       "delay": 24,
+       "seq": 41
+      }
+     ]
+    },
+    "sourceTimeStamp": "2026-12-28T19:57:53Z",
+    "createdAt": "2026-11-22T16:59:31Z",
+    "updatedAt": "2026-12-28T19:59:33Z"
+   },
+   "includedFlights": ": ALL CONTIGUOUS US DEP",
+   "fadtParamType": "GDP",
+   "gsCancelReceivedTs": null,
+   "gsCancelSourceTs": null,
+   "compression": false,
+   "blanket": false
+  },
+  "airportClosure": null,
+  "arrivalDelay": null,
+  "departureDelay": {
+   "airportId": "EWR",
+   "reason": "WX:Wind",
+   "arrivalDeparture": {
+    "type": "Departure",
+    "min": "16 minutes",
+    "max": "30 minutes",
+    "trend": "Increasing"
+   },
+   "updateTime": "2026-12-28T20:11:00Z",
+   "averageDelay": "15",
+   "trend": "increasing"
+  },
+  "airportConfig": {
+   "id": "daa0927a-f7e0-4e4c-ba6e-5e793e940bd3",
+   "createdAt": "2026-12-28T19:11:17Z",
+   "airportId": "EWR",
+   "arrivalRunwayConfig": "04R",
+   "departureRunwayConfig": "04L",
+   "arrivalRate": 29,
+   "sourceTimeStamp": "2026-12-28T19:11:16Z"
+  },
+  "deicing": null,
+  "airportLongName": "Newark International",
+  "latitude": "40.6895",
+  "longitude": "-74.1745"
+ },
+ {
+  "airportId": "MIA",
+  "groundStop": null,
+  "groundDelay": null,
+  "airportClosure": null,
+  "arrivalDelay": null,
+  "departureDelay": {
+   "airportId": "MIA",
+   "reason": "TM Initiatives:MIT:VOL",
+   "arrivalDeparture": {
+    "type": "Departure",
+    "min": "30 minutes",
+    "max": "44 minutes",
+    "trend": "Decreasing"
+   },
+   "updateTime": "2026-12-28T20:03:00Z",
+   "averageDelay": "45",
+   "trend": "decreasing"
+  },
+  "airportConfig": {
+   "id": "d1965bb8-19e8-4b00-a135-f5baf43f8387",
+   "createdAt": "2026-12-28T12:03:33Z",
+   "airportId": "MIA",
+   "arrivalRunwayConfig": "26R/30",
+   "departureRunwayConfig": "26L/27",
+   "arrivalRate": 72,
+   "sourceTimeStamp": "2026-12-28T12:03:32Z"
+  },
+  "deicing": null,
+  "airportLongName": "Miami International",
+  "latitude": "25.7959",
+  "longitude": "-80.2871"
+ },
+ {
+  "airportId": "RSW",
+  "groundStop": null,
+  "groundDelay": null,
+  "airportClosure": null,
+  "arrivalDelay": null,
+  "departureDelay": {
+   "airportId": "RSW",
+   "reason": "VOL:Volume",
+   "arrivalDeparture": {
+    "type": "Departure",
+    "min": "16 minutes",
+    "max": "30 minutes",
+    "trend": "Increasing"
+   },
+   "updateTime": "2026-12-28T17:07:00Z",
+   "averageDelay": "15",
+   "trend": "increasing"
+  },
+  "airportConfig": {
+   "id": "524ad305-586e-4660-8599-006994371434",
+   "createdAt": "2026-12-28T11:26:32Z",
+   "airportId": "RSW",
+   "arrivalRunwayConfig": "06",
+   "departureRunwayConfig": " ",
+   "arrivalRate": 25,
+   "sourceTimeStamp": "2026-12-28T11:26:32Z"
+  },
+  "deicing": null,
+  "airportLongName": "Southwest Florida International",
+  "latitude": "26.5337",
+  "longitude": "-81.7553"
+ },
+ {
+  "airportId": "SFO",
+  "groundStop": null,
+  "groundDelay": {
+   "id": "024f8367-0fc7-420e-8036-50c90e0575df",
+   "createdAt": "2026-12-28T14:11:40Z",
+   "airportId": "SFO",
+   "sourceTimeStamp": "2026-12-28T14:09:50Z",
+   "updatedAt": "2026-12-28T14:11:40Z",
+   "impactingCondition": "wind",
+   "avgDelay": 90.0,
+   "maxDelay": 198,
+   "startTime": "2026-12-28T16:00:00Z",
+   "endTime": "2026-12-29T06:59:00Z",
+   "center": "ZOA",
+   "advisoryUrl": "https://www.fly.faa.gov/adv/adv_otherdis.jsp?advn=72&adv_date=12282026&facId=SFO&title=ATCSCC ADVZY 072 SFO/ZOA 12/28/2026 CDM GROUND DELAY PROGRAM&titleDate=12/28/2026",
+   "departureScope": null,
+   "includedFacilities": [
+    "ZLA",
+    "ZAU",
+    "ZLC",
+    "ZTL",
+    "ZDC",
+    "ZNY",
+    "ZHU",
+    "ZJX",
+    "ZFW",
+    "ZOB",
+    "ZDV",
+    "ZOA",
+    "ZSE",
+    "ZBW",
+    "ZMA",
+    "ZKC",
+    "ZME",
+    "ZID",
+    "ZAB",
+    "ZMP",
+    "CYEG",
+    "CYVR",
+    "CYYC"
+   ],
+   "fuelFlowAdvisoryDelayTime": {
+    "id": "eb69eb22-2a81-4cae-832f-3f14defcbb21",
+    "controlElement": "SFO",
+    "delayProgramType": "GDP",
+    "startTime": "2026-12-28T16:00:00Z",
+    "endTime": "2026-12-29T06:59:00Z",
+    "dasDelays": {
+     "delayTimeAmount": "2026-12-28T16:00:00.000+00:00",
+     "dasDelay": [
+      {
+       "delay": 88,
+       "seq": 1
+      },
+      {
+       "delay": 101,
+       "seq": 2
+      },
+      {
+       "delay": 115,
+       "seq": 3
+      },
+      {
+       "delay": 127,
+       "seq": 4
+      },
+      {
+       "delay": 138,
+       "seq": 5
+      },
+      {
+       "delay": 146,
+       "seq": 6
+      },
+      {
+       "delay": 151,
+       "seq": 7
+      },
+      {
+       "delay": 149,
+       "seq": 8
+      },
+      {
+       "delay": 142,
+       "seq": 9
+      },
+      {
+       "delay": 133,
+       "seq": 10
+      },
+      {
+       "delay": 127,
+       "seq": 11
+      },
+      {
+       "delay": 124,
+       "seq": 12
+      },
+      {
+       "delay": 122,
+       "seq": 13
+      },
+      {
+       "delay": 119,
+       "seq": 14
+      },
+      {
+       "delay": 115,
+       "seq": 15
+      },
+      {
+       "delay": 107,
+       "seq": 16
+      },
+      {
+       "delay": 101,
+       "seq": 17
+      },
+      {
+       "delay": 97,
+       "seq": 18
+      },
+      {
+       "delay": 96,
+       "seq": 19
+      },
+      {
+       "delay": 96,
+       "seq": 20
+      },
+      {
+       "delay": 96,
+       "seq": 21
+      },
+      {
+       "delay": 95,
+       "seq": 22
+      },
+      {
+       "delay": 91,
+       "seq": 23
+      },
+      {
+       "delay": 84,
+       "seq": 24
+      },
+      {
+       "delay": 77,
+       "seq": 25
+      },
+      {
+       "delay": 74,
+       "seq": 26
+      },
+      {
+       "delay": 75,
+       "seq": 27
+      },
+      {
+       "delay": 77,
+       "seq": 28
+      },
+      {
+       "delay": 79,
+       "seq": 29
+      },
+      {
+       "delay": 82,
+       "seq": 30
+      },
+      {
+       "delay": 84,
+       "seq": 31
+      },
+      {
+       "delay": 86,
+       "seq": 32
+      },
+      {
+       "delay": 87,
+       "seq": 33
+      },
+      {
+       "delay": 88,
+       "seq": 34
+      },
+      {
+       "delay": 87,
+       "seq": 35
+      },
+      {
+       "delay": 86,
+       "seq": 36
+      },
+      {
+       "delay": 85,
+       "seq": 37
+      },
+      {
+       "delay": 85,
+       "seq": 38
+      },
+      {
+       "delay": 86,
+       "seq": 39
+      },
+      {
+       "delay": 86,
+       "seq": 40
+      },
+      {
+       "delay": 84,
+       "seq": 41
+      },
+      {
+       "delay": 82,
+       "seq": 42
+      },
+      {
+       "delay": 78,
+       "seq": 43
+      },
+      {
+       "delay": 74,
+       "seq": 44
+      },
+      {
+       "delay": 74,
+       "seq": 45
+      },
+      {
+       "delay": 76,
+       "seq": 46
+      },
+      {
+       "delay": 79,
+       "seq": 47
+      },
+      {
+       "delay": 83,
+       "seq": 48
+      },
+      {
+       "delay": 87,
+       "seq": 49
+      },
+      {
+       "delay": 91,
+       "seq": 50
+      },
+      {
+       "delay": 93,
+       "seq": 51
+      },
+      {
+       "delay": 94,
+       "seq": 52
+      },
+      {
+       "delay": 92,
+       "seq": 53
+      },
+      {
+       "delay": 90,
+       "seq": 54
+      },
+      {
+       "delay": 87,
+       "seq": 55
+      },
+      {
+       "delay": 82,
+       "seq": 56
+      },
+      {
+       "delay": 74,
+       "seq": 57
+      },
+      {
+       "delay": 66,
+       "seq": 58
+      },
+      {
+       "delay": 55,
+       "seq": 59
+      },
+      {
+       "delay": 45,
+       "seq": 60
+      }
+     ]
+    },
+    "sourceTimeStamp": "2026-12-28T14:09:50Z",
+    "createdAt": "2026-11-22T17:45:23Z",
+    "updatedAt": "2026-12-28T14:11:55Z"
+   },
+   "includedFlights": ": ALL CONTIGUOUS US DEP",
+   "fadtParamType": "GDP",
+   "gsCancelReceivedTs": null,
+   "gsCancelSourceTs": null,
+   "compression": false,
+   "blanket": false
+  },
+  "airportClosure": null,
+  "arrivalDelay": null,
+  "departureDelay": null,
+  "airportConfig": {
+   "id": "317d0d94-c2cc-457b-875a-ba1b27d951e8",
+   "createdAt": "2026-12-28T19:07:10Z",
+   "airportId": "SFO",
+   "arrivalRunwayConfig": "28L/28R (.308)",
+   "departureRunwayConfig": "28L/28R",
+   "arrivalRate": 36,
+   "sourceTimeStamp": "2026-12-28T19:07:09Z"
+  },
+  "deicing": null,
+  "airportLongName": "San Francisco International",
+  "latitude": "37.6213",
+  "longitude": "-122.3790"
+ }
+]

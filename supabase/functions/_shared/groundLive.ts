@@ -34,7 +34,7 @@
 // warnings) are always surfaced, even in the traveler's home city.
 
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
-import { alertIfNeeded, budget, isDue, isUrgent, refreshHours, Spend } from "./liveBudget.ts";
+import { alertApiBilling, alertIfNeeded, budget, isDue, isUrgent, refreshHours, Spend } from "./liveBudget.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -58,6 +58,12 @@ export type LiveStop = {
   airports?: string[];
   /** Country check: the trip's own dates (the check itself covers today + 90 days, shared by every trip). */
   trip?: { start: string; end: string };
+  /**
+   * What flight data already shows here (airportStatus.ts), e.g. "MIA: 80+
+   * cancellations so far today". The news check looks for the cause, and a
+   * check older than an hour is rerun. Not part of the cache key.
+   */
+  leads?: string[];
 };
 
 export type LiveCategory =
@@ -88,7 +94,7 @@ export type LiveItem = {
   line: string;
 };
 
-/** skipped: not checked this time (an airport more than 3 days before its flight); items are the last check's, if any. */
+/** skipped: not checked this time (dates past); items are the last check's, if any. */
 export type LiveResult = { ok: true; items: LiveItem[]; cached: boolean; skipped?: boolean } | { ok: false; error: string };
 
 // --------------------------------------------------------------- sourcing
@@ -286,7 +292,10 @@ async function searchLive(stop: LiveStop, spend: Spend): Promise<{ raws: Raw[]; 
   const airports = (stop.airports ?? []).filter(Boolean);
   const user = country
     ? `Country: ${stop.city} (${stop.country_code}).\nTraveler's dates: ${stop.start} to ${stop.end}.\nToday: ${today}.`
-    : `City: ${where}, including its surrounding metro area.\n${airports.length ? `Airports: ${airports.join("; ")}.\n` : ""}Traveler's dates: ${stop.start} to ${stop.end}.\nToday: ${today}.`;
+    : `City: ${where}, including its surrounding metro area.\n${airports.length ? `Airports: ${airports.join("; ")}.\n` : ""}Traveler's dates: ${stop.start} to ${stop.end}.\nToday: ${today}.` +
+      (stop.leads?.length
+        ? `\nFlight data already shows (find what caused it and report it as an airport_disruption item with that cause, if a source explains it):\n${stop.leads.map((l) => `- ${l}`).join("\n")}`
+        : "");
   // deno-lint-ignore no-explicit-any
   const messages: any[] = [{ role: "user", content: user }];
   const resultUrls = new Map<string, string | null>();
@@ -539,9 +548,10 @@ async function liveGroundRaw(db: Db, stop: LiveStop): Promise<LiveResult> {
     const { data } = await q.order("checked_at", { ascending: false }).limit(1).maybeSingle();
     return data as { items: LiveItem[] } | null;
   };
-  const hit = await last(new Date(Date.now() - refreshHours(stop) * 3600_000).toISOString());
+  // A disruption in the flight data: rerun a check older than an hour so the cause shows.
+  const freshH = stop.leads?.length ? Math.min(1, refreshHours(stop)) : refreshHours(stop);
+  const hit = await last(new Date(Date.now() - freshH * 3600_000).toISOString());
   if (hit) return { ok: true, items: hit.items, cached: true };
-  // Departure, connection and return airports: checked only within 3 days of the flight.
   if (!isDue(stop)) return { ok: true, items: (await last(null))?.items ?? [], cached: true, skipped: true };
 
   const b = await budget(db).catch(() => ({ atCap: false, spend: 0, cap: 0 }));
@@ -558,6 +568,7 @@ async function liveGroundRaw(db: Db, stop: LiveStop): Promise<LiveResult> {
     const error = String(live.reason).slice(0, 300);
     await db.from("ground_live_checks").insert({ place_key: key, place: stop, start_date: stop.start, end_date: stop.end, ok: false, error, ...cost });
     await alertIfNeeded(db).catch((e) => console.error("[live-budget]", String(e).slice(0, 120)));
+    await alertApiBilling(db, live.reason).catch((e) => console.error("[live-budget]", String(e).slice(0, 120)));
     return { ok: false, error };
   }
   const { items, rejected } = validate(live.value.raws, live.value.resultUrls, stop);

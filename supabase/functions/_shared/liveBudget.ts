@@ -1,9 +1,10 @@
 // Live layer cost guardrails.
 //
 // - Refresh policy: a place is re-checked once a day while its dates are more
-//   than 7 days out, every 12 hours within 7 days.
-// - Departure, connection and return airports are checked only within 3 days
-//   of their flight; the destination and the country check every time.
+//   than 7 days out, every 12 hours within 7 days, and every 3 hours within
+//   3 days or while under way.
+// - Every place on the trip is checked (departure, connection and return
+//   airports included) until its dates are past.
 // - Monthly cap (ops_settings.live_search_cap_usd, default $100) on what live
 //   checks cost: web searches ($10 per 1,000) plus the model tokens they use
 //   (search results are billed as input tokens). At the cap only urgent checks
@@ -44,16 +45,16 @@ export class Spend {
 const today = () => new Date().toISOString().slice(0, 10);
 const daysUntil = (iso: string) => Math.floor((Date.parse(iso + "T00:00:00Z") - Date.parse(today() + "T00:00:00Z")) / DAY);
 
-/** Hours a live check stays fresh: 24 while >7 days out, 12 within 7 days. */
-export function refreshHours(stop: { start: string; role?: string }): number {
+/** Hours a live check stays fresh: 24 while >7 days out, 12 within 7 days, 3 within 3 days or under way. */
+export function refreshHours(stop: { start: string; end?: string; role?: string }): number {
   if (stop.role === "country") return 24; // one shared check a day
-  return daysUntil(stop.start) > 7 ? 24 : 12;
+  const d = daysUntil(stop.start);
+  return d > 7 ? 24 : d > 3 ? 12 : 3;
 }
 
-/** Destination and country: always due. Other stops (airports on the way): within 3 days of the flight, until it's past. */
+/** Every place is due until its dates are past. */
 export function isDue(stop: { role?: string; start: string; end: string }): boolean {
-  if (!stop.role || stop.role === "destination" || stop.role === "country") return true;
-  return daysUntil(stop.start) <= 3 && stop.end >= today();
+  return stop.end >= today();
 }
 
 /** Urgent: dates start within 48 hours, or are under way. Runs even at the cap. */
@@ -101,4 +102,24 @@ export async function alertIfNeeded(db: Db): Promise<void> {
     : `Travis ops: live Ground checks reached the ${usd(cap)} monthly cap (${usd(spend)}). Non-urgent refreshes are paused until the 1st; trips starting within 48 hours or under way still get checked.`;
   const r = await sendText(userId, body, "ops");
   if (!r.ok) console.error("[live-budget] alert not sent", r);
+}
+
+/** The Anthropic API refusing for billing (credits used up, spend limit hit), not a passing error. */
+export const isBillingError = (e: unknown) =>
+  /credit balance is too low|billing|spend(ing)? limit|insufficient (credit|funds|balance)/i.test(String((e as Error)?.message ?? e));
+
+/**
+ * One text a day to the owner when the Anthropic API refuses for billing:
+ * every news check and AI brief fails until it's fixed.
+ */
+export async function alertApiBilling(db: Db, e: unknown): Promise<void> {
+  if (!isBillingError(e)) return;
+  const kind = `anthropic_billing:${today()}`;
+  const { error } = await db.from("ops_alerts_sent").insert({ month: monthKey(), kind, spend_usd: 0 });
+  if (error) return; // already sent today
+  const { data: who } = await db.from("ops_settings").select("value").eq("key", "ops_alert_user_id").maybeSingle();
+  const userId = typeof who?.value === "string" ? who.value : null;
+  if (!userId) return console.error("[live-budget] no ops_alert_user_id");
+  const r = await sendText(userId, "Travis ops: the Anthropic API is refusing requests for billing (credit balance too low). News checks on Ground and AI briefs are failing for every trip until credits are added in the Anthropic Console (Plans & Billing).", "ops");
+  if (!r.ok) console.error("[live-budget] billing alert not sent", r);
 }
