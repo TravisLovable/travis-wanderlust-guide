@@ -86,6 +86,9 @@ export const useGooglePlaces = (
   const [isLoading, setIsLoading] = useState(false);
   const [hasApiAccess, setHasApiAccess] = useState(true);
   const [ready, setReady] = useState(false);
+  // The last search failed (network, timeout, Google error): show a retry, not "no matches".
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   const autocompleteRef = useRef<google.maps.places.AutocompleteService | null>(null);
   const sessionTokenRef = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
@@ -158,17 +161,19 @@ export const useGooglePlaces = (
       setSuggestions([]);
       setResultsFor('');
       setIsLoading(false);
+      setFailed(false);
       return;
     }
 
     setIsLoading(true);
     const abort = new AbortController();
     const isCurrent = () => seq === seqRef.current && !abort.signal.aborted;
-    const apply = (list: PlaceSuggestion[]) => {
+    const apply = (list: PlaceSuggestion[], didFail = false) => {
       if (!isCurrent()) return;
       setSuggestions(list);
       setResultsFor(query);
       setIsLoading(false);
+      setFailed(didFail);
     };
 
     const timeoutId = setTimeout(async () => {
@@ -197,7 +202,7 @@ export const useGooglePlaces = (
           };
           if (!res.ok || (data?.status !== 'OK' && data?.status !== 'ZERO_RESULTS')) {
             console.warn('[places] edge autocomplete failed:', res.status, data?.status);
-            apply([]);
+            apply([], true);
             return;
           }
           apply(
@@ -213,7 +218,7 @@ export const useGooglePlaces = (
         } catch (err) {
           if ((err as Error)?.name === 'AbortError') return;
           console.error('[places] edge autocomplete exception:', err);
-          apply([]);
+          apply([], true);
         }
         return;
       }
@@ -239,8 +244,9 @@ export const useGooglePlaces = (
       const US_BIAS_RADIUS_METERS = 2500000;
 
       // The SDK can't abort a request; isCurrent() drops stale answers instead.
+      // null: the request failed (anything but OK / ZERO_RESULTS).
       const getPredictions = (opts: Partial<google.maps.places.AutocompletionRequest>) =>
-        new Promise<google.maps.places.AutocompletePrediction[]>((resolve) => {
+        new Promise<google.maps.places.AutocompletePrediction[] | null>((resolve) => {
           autocompleteRef.current!.getPlacePredictions(
             {
               input: query,
@@ -250,14 +256,15 @@ export const useGooglePlaces = (
               ...opts,
             },
             (predictions, status) => {
-              resolve(status === google.maps.places.PlacesServiceStatus.OK && predictions ? predictions : []);
+              const S = google.maps.places.PlacesServiceStatus;
+              resolve(status === S.OK && predictions ? predictions : status === S.ZERO_RESULTS ? [] : null);
             }
           );
         });
 
       if (mode === 'city') {
         // (cities) collection already excludes businesses — one call is enough.
-        getPredictions({ types: ['(cities)'] }).then((predictions) => apply(predictions.map(toSuggestion)));
+        getPredictions({ types: ['(cities)'] }).then((predictions) => apply((predictions ?? []).map(toSuggestion), predictions === null));
         return;
       }
 
@@ -266,14 +273,17 @@ export const useGooglePlaces = (
       Promise.all([
         getPredictions({ types: ['(regions)'] }),
         getPredictions({}),
-      ]).then(([regionsPredictions, broadPredictions]) => {
+      ]).then(([regionsRaw, broadRaw]) => {
+        const regionsPredictions = regionsRaw ?? [], broadPredictions = broadRaw ?? [];
         const seenPlaceIds = new Set(regionsPredictions.map((p) => p.place_id));
         const extras = broadPredictions.filter(
           (p) =>
             !seenPlaceIds.has(p.place_id) &&
             p.types?.some((t) => t === 'colloquial_area' || t === 'natural_feature')
         );
-        apply([...regionsPredictions, ...extras].map(toSuggestion));
+        const list = [...regionsPredictions, ...extras];
+        // Failed only if nothing came back and a call failed (both, or regions with nothing from the other).
+        apply(list.map(toSuggestion), !list.length && (regionsRaw === null || broadRaw === null));
       });
     }, 150);
 
@@ -281,7 +291,10 @@ export const useGooglePlaces = (
       clearTimeout(timeoutId);
       abort.abort();
     };
-  }, [query, enabled, ready, useEdgeFunction, mode]);
+  }, [query, enabled, ready, useEdgeFunction, mode, attempt]);
+
+  /** Run the same search again (after a failure). */
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   /** Start a new billing session (e.g. when the search view is reopened). */
   const resetSession = useCallback(() => {
@@ -404,5 +417,5 @@ export const useGooglePlaces = (
     [useEdgeFunction]
   );
 
-  return { suggestions, resultsFor, isLoading, hasApiAccess, getPlaceDetails, resetSession };
+  return { suggestions, resultsFor, isLoading, failed, retry, hasApiAccess, getPlaceDetails, resetSession };
 };

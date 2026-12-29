@@ -53,7 +53,7 @@ export function CityAutocomplete({ id, value, onChange, onSelectedChange, placeh
     setQuery((q) => (q === value ? q : value));
   }, [value]);
 
-  const { suggestions, isLoading, hasApiAccess, getPlaceDetails } = useGooglePlaces(query, interacted, 'city');
+  const { suggestions, isLoading, failed, retry, hasApiAccess, getPlaceDetails } = useGooglePlaces(query, interacted, 'city');
 
   // Close on outside click (Escape is handled in onKeyDown).
   useEffect(() => {
@@ -65,7 +65,7 @@ export function CityAutocomplete({ id, value, onChange, onSelectedChange, placeh
     return () => document.removeEventListener('mousedown', onDoc);
   }, [open]);
 
-  const showDropdown = open && hasApiAccess && interacted && (suggestions.length > 0 || isLoading);
+  const showDropdown = open && hasApiAccess && interacted && (suggestions.length > 0 || isLoading || failed);
 
   const handleType = (v: string) => {
     setQuery(v);
@@ -168,6 +168,19 @@ export function CityAutocomplete({ id, value, onChange, onSelectedChange, placeh
               style={{ padding: '12px 14px', fontSize: 11, letterSpacing: '0.1em', color: 'var(--ink-4)' }}
             >
               SEARCHING…
+            </div>
+          ) : suggestions.length === 0 && failed ? (
+            <div className="font-travis" style={{ padding: '8px 14px', fontSize: 13, color: 'var(--ink-3)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              Couldn't search right now.
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={retry}
+                className="font-travis-mono"
+                style={{ fontSize: 11, letterSpacing: '0.1em', color: 'var(--ink)', background: 'transparent', border: '1px solid var(--hair-strong)', borderRadius: 2, padding: '8px 10px' }}
+              >
+                TRY AGAIN
+              </button>
             </div>
           ) : (
             suggestions.map((s, i) => (

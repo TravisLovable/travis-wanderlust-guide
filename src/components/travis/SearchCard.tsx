@@ -249,6 +249,21 @@ export const SearchCard = React.forwardRef<SearchCardHandle, Props>(function Sea
           </ul>
         ) : active.isLoading || stale ? (
           <SkeletonRows n={3} />
+        ) : active.failed ? (
+          <div className="flex items-center justify-between" style={{ padding: "10px 0" }}>
+            <p className="font-travis m-0" style={{ fontSize: 13, color: "var(--ink-3)" }}>
+              Couldn't search right now.
+            </p>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={active.retry}
+              className="font-travis-mono uppercase"
+              style={{ fontSize: 11, letterSpacing: "0.1em", color: "var(--ink)", background: "transparent", border: "1px solid var(--hair-strong)", borderRadius: 8, padding: "8px 12px", minHeight: 36 }}
+            >
+              Try again
+            </button>
+          </div>
         ) : (
           <p className="font-travis m-0" style={{ fontSize: 13, color: "var(--ink-3)", padding: "14px 0" }}>
             {field === "from" ? "No matching cities." : "No matching destinations."}
