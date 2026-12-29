@@ -144,6 +144,8 @@ function countryName(cc: string | null): string {
 
 // ------------------------------------------------------------- per source
 
+const FLIGHT_DATA = "AeroDataBox flight data";
+
 async function groundCandidates(db: Db, i: BriefInput): Promise<Candidate[]> {
   if (!i.place.country_code) return [];
   const places = i.place.formatted_address.split(",").slice(0, -1).map((s) => s.trim()).filter(Boolean);
@@ -158,7 +160,10 @@ async function groundCandidates(db: Db, i: BriefInput): Promise<Candidate[]> {
       dates: it.start_date ? `${it.start_date}..${it.end_date}` : null,
       source_name: it.source_name,
       // Dated rules and "do not travel" areas (dot) are concrete and change plans.
-      scores: it.dot ? { specific: 3, non_obvious: 3, actionable: 2 } : { specific: 2, non_obvious: 2, actionable: 1 },
+      // Raw flight counts ("MIA: 20+ cancellations…") rank under an item that
+      // says what's happening (an airspace closure, a ground stop).
+      scores: it.source_name === FLIGHT_DATA ? { specific: 2, non_obvious: 2, actionable: 2 }
+        : it.dot ? { specific: 3, non_obvious: 3, actionable: 2 } : { specific: 2, non_obvious: 2, actionable: 1 },
       shown_in_tile: false,
     })
   );
