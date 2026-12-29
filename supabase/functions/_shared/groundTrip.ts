@@ -18,7 +18,7 @@
 
 import { countryStop, liveGround, type LiveItem, type LiveResult, type LiveStop, OPEN_END, rangeLabel, sourceLabel, stopAirports, whenLabel } from "./groundLive.ts";
 import { type AirportCounts, airportCode, airportCounts, cleanEffect, cleanWhat, composeHeadline, composeShort, countsBody, countsPhrase, type Facts, joinCauses, safeFacts, shortPlace, statedCounts } from "./groundHeadline.ts";
-import { todayUtc } from "./clock.ts";
+import { nowMs, todayUtc } from "./clock.ts";
 import { advisoryCheck, type Breaking, buildBreaking, linked, type Merged } from "./breaking.ts";
 const breakingSince = (today: string) => new Date(Date.parse(today) - 2 * 86_400_000).toISOString().slice(0, 10);
 import type { GroundItem } from "./onTheGround.ts";
@@ -98,6 +98,8 @@ export function buildTripStops(a: {
   end: string;
   destAirports: string[];
   home: HomeInfo | null;
+  /** The traveler's today (YYYY-MM-DD, their own clock). Past the first day, they've left: no departure stop. */
+  today?: string | null;
 }): LiveStop[] {
   const cc = a.place.country_code;
   const parts = a.place.formatted_address.split(",").map((s) => s.trim()).filter(Boolean);
@@ -110,6 +112,7 @@ export function buildTripStops(a: {
     const h = a.home;
     for (const s of [{ role: "departure" as const, start: a.start, end: a.start }, { role: "home" as const, start: a.end, end: a.end }]) {
       if (!isDue(s)) continue;
+      if (s.role === "departure" && a.today && a.today > a.start) continue;
       stops.push({ ...s, city: h.city, region: h.region, country_code: h.country_code, lat: h.lat, lng: h.lng, ...(h.airports.length ? { airports: h.airports } : {}) });
     }
   }
@@ -134,6 +137,7 @@ export async function tripStops(db: Db, a: {
   start: string;
   end: string;
   homeCity?: string | null;
+  today?: string | null;
 }): Promise<LiveStop[]> {
   const [destAirports, home] = await Promise.all([
     destinationAirports(db, a.place).catch(() => []),
@@ -303,7 +307,7 @@ export function mergeAirports(entries: Entry[], traffic: Record<string, Anomaly>
  * Live Ground for a trip. Weather warnings are left to Weather (texts keep
  * them). Fresh checks run only for places that are due and not cached.
  */
-export async function tripLive(db: Db, stops: LiveStop[], timeoutMs = 45_000, opts: { news?: boolean; maxFetch?: number } = {}): Promise<TripLive> {
+export async function tripLive(db: Db, stops: LiveStop[], timeoutMs = 45_000, opts: { news?: boolean; maxFetch?: number; today?: string | null } = {}): Promise<TripLive> {
   // Airports first (fast): what they show goes to the news check as a lead.
   const { trip, refs } = tripAirports(stops);
   // Up to ~10 paced AeroDataBox calls on a cold cache (about 1 a second).
@@ -348,11 +352,15 @@ export async function tripLive(db: Db, stops: LiveStop[], timeoutMs = 45_000, op
   // Breaking: the story, complete, when there's a disruption (breaking.ts). Its items aren't listed again.
   const dest = stops.find((s) => s.role === "destination");
   const headlineOf = (e: Entry) => (e.sig ? signalGroundItem(e.sig, e.stop) : toGroundItem(e.it, e.stop)).headline;
-  let breaking = buildBreaking({ entries: ents, merged: m.merged, stops, today: todayUtc(), advisory: null, headlineOf });
+  // The trip's stage on the traveler's own clock: which airports matter now (breaking.ts airportRelevant).
+  // Without the traveler's date: the earliest date it can be anywhere (UTC−12), so a traveler
+  // still on their departure evening isn't taken for one who has left.
+  const stage = dest ? { today: opts.today ?? new Date(nowMs() - 12 * 3_600_000).toISOString().slice(0, 10), start: dest.start, end: dest.end } : undefined;
+  let breaking = buildBreaking({ entries: ents, merged: m.merged, stops, today: todayUtc(), advisory: null, headlineOf, stage });
   if (breaking && dest && opts.news !== false) {
     const since = entries.map((e) => e.it.start_date).filter((d) => d <= todayUtc() && d >= breakingSince(todayUtc())).sort()[0] ?? todayUtc();
     const adv = await withTimeout(advisoryCheck(db, dest.country_code, countryName(dest.country_code), since), 8_000, null);
-    breaking = buildBreaking({ entries: ents, merged: m.merged, stops, today: todayUtc(), advisory: adv, headlineOf });
+    breaking = buildBreaking({ entries: ents, merged: m.merged, stops, today: todayUtc(), advisory: adv, headlineOf, stage });
   }
   const items = breaking ? all.filter((i) => !breaking!.folded.includes(i.headline)) : all;
   const us = trip.airports.filter((a) => a.ref.country_code === "US" && av.checked.includes(a.ref.iata)).map((a) => a.ref.iata);

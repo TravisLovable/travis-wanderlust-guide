@@ -45,7 +45,7 @@ for (const file of events) {
         assert(!SPECULATION.test(b.brief) && !AIRLINE_OWN.test(b.brief), b.brief);
         // The brief's hard limits (40 words, 3 sentences, 5 lines on an iPhone SE, natural sentences).
         assertEquals(validateBreakingBrief("Evening, Traveler.", b.brief, b.facts), [], b.brief);
-        assert(b.brief.startsWith(b.brief_parts[0].text), "the story leads the brief");
+        assert(b.brief.startsWith(b.brief_parts[0].text), "the first part leads the brief");
         for (const m of want.brief) assert(new RegExp(m).test(b.brief), `brief missing /${m}/: ${b.brief}`);
         for (const m of want.brief_not ?? []) assert(!new RegExp(m).test(b.brief), `brief has /${m}/: ${b.brief}`);
         if (want.story) assert(new RegExp(want.story).test(b.story.text), `story: ${b.story.text}`);

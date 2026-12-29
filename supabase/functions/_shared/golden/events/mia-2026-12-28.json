@@ -1520,8 +1520,8 @@
   "breaking": {
    "story": "^U\\.S\\. military airstrikes on Cuba on Dec 28$",
    "brief": [
-    "^U\\.S\\. military airstrikes on Cuba were reported on Dec 28\\.",
-    "Miami's airport has 150\\+ cancellations and \\d+\\+ delays today\\."
+    "^MIA has 150\\+ cancellations and \\d+\\+ delays today after U\\.S\\. military airstrikes on Cuba\\.",
+    "No advisory changes for Colombia\\.$"
    ],
    "brief_not": [
     "[Bb]aggage",
@@ -1533,8 +1533,7 @@
     "\\bavg\\b",
     "\\bmin\\b",
     ":",
-    ";",
-    "MIA"
+    ";"
    ],
    "places": [
     "^US Embassy Colombia demonstration alert for Bogotá, Dec 28: Planned Protest at U\\.S\\. Embassy$",
