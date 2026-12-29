@@ -60,6 +60,8 @@ export type GroundItem = {
   end_date: string | null;
   /** Show a dot on the icon: it affects the trip dates. */
   dot: boolean;
+  /** Which trip place it's about (live items): the brief leaves home-city items out until the return day. */
+  role?: "destination" | "country" | "departure" | "home" | "connection" | "port_of_entry";
   /**
    * A recurring seasonal rule (storm season, monsoon, festival crowds). Shown on
    * cards and in the brief only, never as a text: alerts are for changes.

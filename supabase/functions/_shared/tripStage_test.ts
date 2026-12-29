@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { airportRelevant } from "./breaking.ts";
-import { buildTripStops } from "./groundTrip.ts";
+import { briefGround, buildTripStops } from "./groundTrip.ts";
 import type { LiveStop } from "./groundLive.ts";
 import { replay } from "./golden/replay.ts";
 import type { GoldenEvent } from "./golden/replay.ts";
@@ -54,4 +54,10 @@ Deno.test("golden MIA, the same disruption once the traveler has left (back Dec 
   const { live, stops } = await replay(ev, { today: "2026-12-29" });
   assert(!stops.some((s) => s.role === "departure"), "no departure stop");
   assertEquals(live.breaking, null);
+});
+
+Deno.test("stage: home-city items stay out of the brief until the return day", () => {
+  const items = [{ role: "destination", h: "Tokyo" }, { role: "home", h: "Ocean Drive road closures Dec 31" }];
+  assertEquals(briefGround(items, "2026-12-29", "2026-12-31").map((i) => i.h), ["Tokyo"]);
+  assertEquals(briefGround(items, "2026-12-31", "2026-12-31").length, 2);
 });

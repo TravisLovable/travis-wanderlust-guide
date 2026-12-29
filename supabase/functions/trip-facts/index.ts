@@ -24,7 +24,7 @@ import { buildBrief, THRESHOLD, yellowFeverInput } from "../_shared/briefInsight
 import { phrase } from "../_shared/briefPhrasing.ts";
 import { phraseBreaking } from "../_shared/briefBreaking.ts";
 import { approvedFormUrls, briefLinks } from "../_shared/briefLinks.ts";
-import { type TripLive, tripLive, tripStops } from "../_shared/groundTrip.ts";
+import { briefGround, type TripLive, tripLive, tripStops } from "../_shared/groundTrip.ts";
 import { alertApiBilling } from "../_shared/liveBudget.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
@@ -269,7 +269,9 @@ Deno.serve(async (req) => {
           passport: { country: br.originCountry ?? null, expires: br.passportExpires ?? null },
           here: br.here === true, yellowFever: yellowFeverInput(br.yellowFever),
           // Live Ground items count in the chip and can lead the brief.
-          liveGround: liveItems,
+          // Home-city items wait for the return day: while away, the brief is about where the traveler is
+          // (a disruption at the return airport comes through Breaking). The Ground card still lists them.
+          liveGround: briefGround(liveItems, travelerToday, checkout!),
           newsUnchecked,
           // A disruption story is the whole brief.
           breaking: breaking ? { brief_parts: breaking.brief_parts, facts: breaking.facts, story: breaking.story } : null,
