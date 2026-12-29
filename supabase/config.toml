@@ -54,3 +54,6 @@ verify_jwt = false
 [functions.watch-trip]
 # Signed-in users only (Supabase checks the JWT); the function also resolves the profile from it.
 verify_jwt = true
+
+[functions.program-sources]
+verify_jwt = false
