@@ -16,6 +16,7 @@ import {
 import { airport, events, type Place } from "./tripTools.ts";
 import { dayClock } from "./entryForms.ts";
 import { type FormItem, formsPlan, passportCode, type PlanLeg } from "./entryPlan.ts";
+import { type BriefPart, fitBreaking } from "./briefBreaking.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -77,7 +78,7 @@ export type BriefInput = {
   /** Live Ground items (news and official sites) already checked for this trip. */
   liveGround?: GroundItem[];
   /** The disruption story (breaking.ts): when there is one, it is the brief. */
-  breaking?: { brief: string; story: { sources: { name: string }[] } } | null;
+  breaking?: { brief_parts: BriefPart[]; facts: string[]; story: { sources: { name: string }[] } } | null;
   /** The news check didn't complete for every place: no "straightforward trip". */
   newsUnchecked?: boolean;
   /** The trip's flights (countries resolved), so form windows can be dated. */
@@ -466,9 +467,10 @@ export async function buildBrief(db: Db, i: BriefInput) {
   dropAlreadyThere(all, i);
   const greeting = greetingFor(i.timeOfDay, i.firstName);
   // A disruption story: the brief is its summary (at most three short sentences), nothing else.
-  if (i.breaking?.brief) {
+  if (i.breaking?.brief_parts?.length) {
+    // Within the limits for this greeting: 40 words, 3 sentences, 5 lines on an iPhone SE (briefBreaking.ts).
     const b: Candidate = {
-      ...candidate({ source: "ground", tier: "disruption", text: i.breaking.brief, dates: null, source_name: i.breaking.story.sources[0]?.name ?? "news", scores: { specific: 3, non_obvious: 3, actionable: 3 }, shown_in_tile: false }),
+      ...candidate({ source: "ground", tier: "disruption", text: fitBreaking(greeting, i.breaking.brief_parts), dates: null, source_name: i.breaking.story.sources[0]?.name ?? "news", scores: { specific: 3, non_obvious: 3, actionable: 3 }, shown_in_tile: false }),
       breaking: true,
     };
     return { greeting, summary: b.text, candidates: [b, ...all], picked: [b] };

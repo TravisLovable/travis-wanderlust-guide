@@ -16,7 +16,7 @@
 // Never: a guess (SPECULATION), or what the traveler's airline already tells
 // them (their flight's status, rebooking, waivers, baggage: AIRLINE_OWN).
 
-import { AIRLINE_OWN, cleanEffect, composeHeadline } from "./groundHeadline.ts";
+import { AIRLINE_OWN, cleanEffect, cleanWhat, composeHeadline } from "./groundHeadline.ts";
 import { type LiveStop, outletName, rangeLabel, sourceLabel, SPECULATION } from "./groundLive.ts";
 import type { AirportCounts } from "./groundHeadline.ts";
 import type { AviationSignal } from "./airportStatus.ts";
@@ -25,6 +25,8 @@ import type { Entry } from "./groundTrip.ts";
 import { advisoryFor } from "./onTheGround.ts";
 import { embassyAlertsFor } from "./embassyAlerts.ts";
 import { nowMs } from "./clock.ts";
+import { airportByCode } from "./airportStatus.ts";
+import { type BriefPart, fitBreaking } from "./briefBreaking.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -40,7 +42,11 @@ export type Breaking = {
   outlook: Part[];
   places: Part[];
   flights: Part[];
-  /** At most three short sentences, for the brief. */
+  /** The brief's sentences, most important first: the story, the scale at trip airports, the destination. */
+  brief_parts: BriefPart[];
+  /** What the brief may say, one fact a line (its natural wording is checked against these). */
+  facts: string[];
+  /** The template brief within the limits (greeting "Evening, Traveler."): briefBreaking.ts. */
   brief: string;
   /** Ground items told here, so the card doesn't list them again (their headlines). */
   folded: string[];
@@ -50,7 +56,16 @@ export type Breaking = {
 export type Merged = { iata: string; card: GroundItem; ex: Entry; faa?: Entry; counts: AirportCounts };
 
 /** Advisory and embassy changes for the destination since the story began. Null: not checked (said nothing). */
-export type AdvisoryCheck = { country: string; checked: string[]; changes: Part[]; sources: Src[] };
+export type AdvisoryCheck = {
+  country: string;
+  checked: string[];
+  changes: Part[];
+  sources: Src[];
+  /** The State Dept advisory: checked, and the day it changed since the story began (null: unchanged). */
+  advisory?: { changed: string | null; level: number; url: string } | null;
+  /** US embassy alerts posted since: their kind and the city they name (null: none named). */
+  alerts?: { kind: string; city: string | null; date: string; url: string }[];
+};
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const md = (d: string) => `${MON[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
@@ -59,8 +74,6 @@ const cap = (s: string) => s.replace(/^[a-z]/, (c) => c.toUpperCase());
 const lc = (s: string) => s.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
 const minus = (d: string, n: number) => new Date(Date.parse(d) - n * 86_400_000).toISOString().slice(0, 10);
 /** A line Breaking may say: no guess, nothing the airline already tells. */
-/** The brief's Breaking summary, greeting not counted. */
-export const BRIEF_MAX = 300;
 export const sayable = (t: string) => !!t && !SPECULATION.test(t) && !AIRLINE_OWN.test(t);
 const srcOf = (it: { source_name: string; sources: { url: string }[] }, n = 2): Src[] =>
   it.sources.slice(0, n).map((s) => ({ name: urlName(s.url, it.source_name), url: s.url }))
@@ -172,24 +185,89 @@ export function buildBreaking(a: { entries: Entry[]; merged: Merged[]; stops: Li
     folded.add(h);
   }
 
-  // The brief: 1 (+ 2), 4, 3. At most three short sentences.
-  const officialOutlook = outlook.find((o) => !/^The FAA still lists/.test(o.text)) ?? null;
-  const s1 = `${story.text}${officialOutlook ? `; ${lc(officialOutlook.text)}` : ""}.`;
-  const s2 = flights[0] ? `${flights[0].text}.` : "";
-  // Places: the destination's advisories first, then a condition at a trip place if it still fits.
-  const said = places.map((p) => (p.short ?? p.text).replace(/ \([^()]*\)$/, ""));
-  let s3 = said.length ? `${said[0]}.` : "";
-  // The second keeps its capital: it may start with a name ("Air France …").
-  if (said[1] && [s1, s2, s3].join(" ").length + said[1].length < BRIEF_MAX) s3 = `${said[0]}; ${said[1]}.`;
-  const brief = [s1, s2, s3].filter(Boolean).join(" ");
+  // The brief: the story, the scale at trip airports, the destination. Natural sentences; the detail stays on the card.
+  const { parts: brief_parts, facts } = briefParts({ root, rootWhat, merged, severe, outlook, adv, stops: a.stops });
+  const brief = fitBreaking("Evening, Traveler.", brief_parts);
 
-  return { headline: cap(rootWhat), when: md(root.it.start_date), story, outlook, places, flights, brief, folded: [...folded] };
+  return { headline: cap(rootWhat), when: md(root.it.start_date), story, outlook, places, flights, brief_parts, facts, brief, folded: [...folded] };
+}
+
+const airportName = (iata: string) => airportByCode(iata)?.name ?? iata;
+/** "Miami International Airport" → "Miami's airport" (shorter, no code); a name without a city stays as it is. */
+const airportShort = (iata: string) => {
+  const core = airportName(iata).replace(/\s+(International\s+)?Airport$/i, "").trim();
+  return core && core !== airportName(iata) && !/\s/.test(core) ? `${core}'s airport` : airportName(iata);
+};
+/** "190+ cancellations and 640+ delays" (no airport, no "today"). */
+const scaleOf = (m: Merged) => {
+  const c = m.counts, n = (x: number) => (x < 20 ? `${x}` : `${Math.floor(x / 10) * 10}+`);
+  return [...(c.cancelled ? [`${n(c.cancelled)} cancellation${c.cancelled === 1 ? "" : "s"}`] : []), ...(c.delayed ? [`${n(c.delayed)} delays`] : [])].join(" and ");
+};
+
+/**
+ * The brief's sentences, in plain words, from the parts already sourced:
+ *   story: "NBC News reports U.S. F-35 airstrikes on Cuban naval shipyard in Havana on Dec 28."
+ *   scale: "Miami International Airport has 190+ cancellations and 640+ delays today."
+ *   destination: an embassy alert for a trip city, an advisory change, or "The US advisory for Colombia is unchanged."
+ * An embassy alert for another city (Bogotá on a Barranquilla trip) stays on the card.
+ */
+function briefParts(a: { root: Entry; rootWhat: string; merged: Merged[]; severe: Entry[]; outlook: Part[]; adv: AdvisoryCheck | null; stops: LiveStop[] }): { parts: BriefPart[]; facts: string[] } {
+  const parts: BriefPart[] = [], facts: string[] = [];
+  const date = md(a.root.it.start_date);
+  const what = a.rootWhat.replace(/:.*$/, "").replace(/\s*\([^()]*\)/g, "");
+  if (a.root.sig) {
+    parts.push({ kind: "story", text: `The FAA reports a ${lc(a.root.sig.event).replace(/^faa /, "")} at ${airportName(a.root.sig.iata)} today.` });
+  } else {
+    // "U.S. military airstrikes on Cuba were reported on Dec 28." (the sources are linked on the card)
+    const head = what.split(/\s(?:on|in|at|near|over|against|across|by|for|of|from)\s/)[0].trim().split(/\s+/).pop() ?? "";
+    const plural = /[^s]s$/i.test(head);
+    parts.push({ kind: "story", text: `${cap(what)} ${plural ? "were" : "was"} reported on ${date}.` });
+  }
+  facts.push(`${what}, ${date}${a.root.sig ? "" : ` (reported by ${sourceLabel(a.root.it.source_name)})`}.`);
+  if (!a.root.sig) for (const c of cleanEffect(a.root.it.effect).split(/\s*,\s*/)) if (c && sayable(c)) facts.push(`Reported with it: ${c}.`);
+  // The outlook, only as an official source states it: "Alcaldía de Barranquilla says the curfew lifted at 6 AM Dec 29."
+  const officialOutlook = a.outlook.find((o) => !/^The FAA still lists/.test(o.text));
+  if (officialOutlook) {
+    const o = officialOutlook.text.replace(/^FAA:\s*/, "");
+    const t = `${officialOutlook.sources[0]?.name ?? "Officials"} says ${lc(o).replace(/^(?!the |a |an )/, "the ")}.`;
+    parts.push({ kind: "outlook", text: t });
+    facts.push(t);
+  }
+  const m = a.merged[0];
+  if (m) {
+    const scale = scaleOf(m);
+    parts.push({ kind: "scale", text: `${cap(airportShort(m.iata))} has ${scale} today.` });
+    facts.push(`${airportName(m.iata)} has ${scale} today, with the ${cleanWhat(m.ex.it.event, m.ex.it.category).what}.`);
+  } else if (a.severe[0] && a.severe[0] !== a.root) {
+    const g = a.severe[0].sig!;
+    parts.push({ kind: "scale", text: `The FAA reports a ${lc(g.event).replace(/^faa /, "")} at ${airportName(g.iata)}.` });
+    facts.push(parts[parts.length - 1].text);
+  }
+  const adv = a.adv;
+  if (adv) {
+    const places = a.stops.filter((s) => s.role !== "country").map((s) => fold(s.city));
+    const here = (adv.alerts ?? []).find((x) => x.city && places.includes(fold(x.city)));
+    const dest = here
+      ? `The US Embassy in ${adv.country} issued a ${here.kind} for ${here.city} on ${md(here.date)}.`
+      : adv.advisory?.changed
+      ? `The US State Dept updated its ${adv.country} advisory on ${md(adv.advisory.changed)}.`
+      : adv.advisory
+      ? `The US advisory for ${adv.country} is unchanged.`
+      : "";
+    if (dest) {
+      parts.push({ kind: "destination", text: dest });
+      facts.push(dest);
+    }
+  }
+  return { parts, facts };
 }
 
 /** State Dept advisory and US embassy alerts for the destination: what changed on or after `since` (YYYY-MM-DD). */
 export async function advisoryCheck(db: Db, cc: string, country: string, since: string, now = nowMs()): Promise<AdvisoryCheck | null> {
   if (cc === "US") return null;
   const checked: string[] = [], changes: Part[] = [], sources: Src[] = [];
+  let advisory: AdvisoryCheck["advisory"] = null;
+  const alerts: NonNullable<AdvisoryCheck["alerts"]> = [];
   const row = await advisoryFor(db, cc).catch(() => null);
   // Only a copy read in the last two days counts as checked.
   if (row && now - Date.parse(row.fetched_at) < 48 * 3_600_000) {
@@ -200,6 +278,7 @@ export async function advisoryCheck(db: Db, cc: string, country: string, since: 
       .filter((h) => (h.published_at ?? h.observed_at).slice(0, 10) >= since);
     const latest = (row.published_at ?? "").slice(0, 10) >= since ? row.published_at!.slice(0, 10) : hist.map((h) => (h.published_at ?? h.observed_at).slice(0, 10)).sort().pop();
     if (latest) changes.push({ text: `The US State Dept updated its ${country} advisory on ${md(latest)} (Level ${row.level})`, sources: [{ name: "US State Dept", url: row.url }] });
+    advisory = { changed: latest ?? null, level: row.level, url: row.url };
   }
   const emb = await embassyAlertsFor(db, cc).catch(() => null);
   if (emb) {
@@ -209,8 +288,11 @@ export async function advisoryCheck(db: Db, cc: string, country: string, since: 
       // "Demonstration Alert: Planned Protest at U.S. Embassy, December 28, 2026" → "demonstration alert, Dec 28: Planned Protest at U.S. Embassy".
       const m = al.title.match(/^([^:]{3,40}):\s*(.+)$/);
       const kind = m ? m[1].toLowerCase() : "alert", what = (m ? m[2] : al.title).replace(/,?\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}(,\s*\d{4})?$/, "").replace(/\s+[–—-]\s+\w+\s+\d{1,2}$/, "");
-      changes.push({ text: `US Embassy ${country} ${kind}, ${md(al.posted_at.slice(0, 10))}: ${what}`, short: `US Embassy ${country} posted a ${kind} on ${md(al.posted_at.slice(0, 10))}`, sources: [{ name: `US Embassy ${country}`, url: al.url }] });
+      // The city it's for, always named: the alert's own Location line.
+      const city = al.location ? al.location.split(/[,;]/)[0].trim() : null;
+      changes.push({ text: `US Embassy ${country} ${kind}${city ? ` for ${city}` : ""}, ${md(al.posted_at.slice(0, 10))}: ${what}`, sources: [{ name: `US Embassy ${country}`, url: al.url }] });
+      alerts.push({ kind, city, date: al.posted_at.slice(0, 10), url: al.url });
     }
   }
-  return checked.length ? { country, checked, changes, sources } : null;
+  return checked.length ? { country, checked, changes, sources, advisory, alerts } : null;
 }

@@ -98,13 +98,15 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
   }, [serverBrief, wantsBrief, firstName]);
   const insightsLoading = false;
   const insightsError = null;
-  // One dot per category with an item; the chip counts those categories.
+  // One dot per category with an item.
   const dots = React.useMemo(() => {
     const out: Partial<Record<SectionKey, string>> = {};
     for (const it of serverBrief?.beforeYouGo ?? []) if (!out[it.section as SectionKey]) out[it.section as SectionKey] = it.text;
     return out;
   }, [serverBrief]);
-  const badgeCount = serverBrief ? Object.keys(dots).length : null;
+  // The chip counts things to know: every item on the server's list (a Breaking
+  // story is one), the same list the brief leads with and the cards dot.
+  const badgeCount = serverBrief ? (serverBrief.beforeYouGo ?? []).length : null;
 
   // When the verified facts arrived ("Checked X min ago").
   const [checkedAt, setCheckedAt] = useState<number | null>(null);

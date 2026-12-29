@@ -1520,17 +1520,24 @@
   "breaking": {
    "story": "^U\\.S\\. military airstrikes on Cuba on Dec 28$",
    "brief": [
-    "^U\\.S\\. military airstrikes on Cuba on Dec 28\\.",
-    "150\\+ cancellations and \\d+\\+ delays at MIA today\\.",
-    "US Embassy Colombia posted a demonstration alert on Dec 28"
+    "^U\\.S\\. military airstrikes on Cuba were reported on Dec 28\\.",
+    "Miami's airport has 150\\+ cancellations and \\d+\\+ delays today\\."
    ],
    "brief_not": [
     "[Bb]aggage",
     "rebook",
-    "waiver"
+    "waiver",
+    "uncertain",
+    "Bogot",
+    "Flt",
+    "\\bavg\\b",
+    "\\bmin\\b",
+    ":",
+    ";",
+    "MIA"
    ],
    "places": [
-    "^US Embassy Colombia demonstration alert, Dec 28: Planned Protest at U\\.S\\. Embassy$",
+    "^US Embassy Colombia demonstration alert for Bogotá, Dec 28: Planned Protest at U\\.S\\. Embassy$",
     "^Anti-war demonstration in downtown Miami",
     "^FAA ground stop"
    ],

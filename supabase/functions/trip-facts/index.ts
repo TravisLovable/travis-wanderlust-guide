@@ -22,6 +22,7 @@ import { adminClient } from "../_shared/sendblue.ts";
 import { cached, DAY, hashKey, HOUR } from "../_shared/tripCache.ts";
 import { buildBrief, THRESHOLD, yellowFeverInput } from "../_shared/briefInsights.ts";
 import { phrase } from "../_shared/briefPhrasing.ts";
+import { phraseBreaking } from "../_shared/briefBreaking.ts";
 import { approvedFormUrls, briefLinks } from "../_shared/briefLinks.ts";
 import { type TripLive, tripLive, tripStops } from "../_shared/groundTrip.ts";
 import { alertApiBilling } from "../_shared/liveBudget.ts";
@@ -250,7 +251,7 @@ Deno.serve(async (req) => {
           liveGround: liveItems,
           newsUnchecked,
           // A disruption story is the whole brief.
-          breaking: breaking ? { brief: breaking.brief, story: breaking.story } : null,
+          breaking: breaking ? { brief_parts: breaking.brief_parts, facts: breaking.facts, story: breaking.story } : null,
         };
         // Picks: cached per input set (sources inside have their own lifetimes).
         const picks = await cached(db, `brief:v5:${await hashKey(input)}`, DAY, () => buildBrief(db, input), {
@@ -272,12 +273,16 @@ Deno.serve(async (req) => {
         send("brief", { ...base, summary: picks.summary, summaryLinks: linksFor(picks.summary), source: "template", ms: Math.round(performance.now() - s) });
         const profile = { firstName, homeCity: br.originCity ?? null, passportCountry: br.originCountry ?? null };
         // Wording: cached until the picked lines or the profile change.
-        // Breaking is worded by code from reported facts: never rephrased.
-        if (picks.picked[0]?.breaking) {
+        // Breaking: natural wording of its facts, checked against them and the limits
+        // (40 words, 3 sentences, 5 lines on an iPhone SE, no colons, abbreviations or flight numbers).
+        if (picks.picked[0]?.breaking && breaking) {
+          const pb = await cached(db, `phrase:breaking:v1:${await hashKey([picks.greeting, breaking.facts, picks.summary])}`, DAY,
+            () => phraseBreaking(picks.greeting, breaking.facts, picks.summary, firstName), { ok: (x) => x.source === "ai", onWrite: (w) => writes.push(w) });
           timings.brief = { ms: Math.round(performance.now() - s), hit: null };
+          if (pb.source === "ai") send("brief", { ...base, summary: pb.text, summaryLinks: [], source: "ai", ms: timings.brief.ms });
           writes.push(Promise.resolve(db.from("brief_logs").insert({
-            destination: address, country_code: cc, start_date: start, end_date: end, brief: `${picks.greeting} ${picks.summary}`,
-            picked: picks.picked, candidates: picks.candidates, threshold: THRESHOLD, template_text: picks.summary, ai_text: null, ai_valid: null, ai_errors: null, shown: "template",
+            destination: address, country_code: cc, start_date: start, end_date: end, brief: `${picks.greeting} ${pb.text}`,
+            picked: picks.picked, candidates: picks.candidates, threshold: THRESHOLD, template_text: pb.template, ai_text: pb.ai, ai_valid: pb.ai ? pb.source === "ai" : null, ai_errors: pb.errors, shown: pb.source,
           }).then(({ error }: { error: { message: string } | null }) => void (error && console.error("[trip-facts] log:", error.message)))));
           return;
         }

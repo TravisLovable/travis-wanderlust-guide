@@ -7,6 +7,8 @@
 #   scripts/deploy-ground.sh trip-alerts     # test, then deploy just these
 #
 # Needs deno and the supabase CLI (logged in).
+# --node-modules-dir=none: deno uses its own cache and leaves npm's node_modules
+# (the app's Capacitor build) as installed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REF=jmoysndoynjokwrelpfk
@@ -14,12 +16,12 @@ FUNCS=("$@")
 [ ${#FUNCS[@]} -eq 0 ] && FUNCS=(trip-facts trip-alerts on-the-ground sendblue-inbound travis-insights flight-watch trip-flights visa-requirements ground-canary)
 
 echo "== Ground tests (golden events, coverage, independence, all of _shared)"
-if ! NO_COLOR=1 deno test -A --no-lock --node-modules-dir=auto supabase/functions/_shared/; then
+if ! NO_COLOR=1 deno test -A --no-lock --node-modules-dir=none supabase/functions/_shared/; then
   echo "Tests failed: nothing deployed." >&2
   exit 1
 fi
 echo "== Type check"
-for f in "${FUNCS[@]}"; do deno check --no-lock --node-modules-dir=auto "supabase/functions/$f/index.ts"; done
+for f in "${FUNCS[@]}"; do deno check --no-lock --node-modules-dir=none "supabase/functions/$f/index.ts"; done
 
 for f in "${FUNCS[@]}"; do
   echo "== Deploy $f"

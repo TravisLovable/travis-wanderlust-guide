@@ -1708,17 +1708,24 @@
   },
   "breaking": {
    "brief": [
-    "^U\\.S\\. (F-35|military) airstrikes on Cuba",
-    "190\\+ cancellations"
+    "airstrikes on Cuban naval shipyard in Havana were reported on Dec 28\\.",
+    "Miami's airport has 190\\+ cancellations"
    ],
    "brief_not": [
     "[Bb]aggage",
     "rebook",
     "waiver",
-    "uncertain"
+    "uncertain",
+    "Bogot",
+    "Flt",
+    "\\bavg\\b",
+    "\\bmin\\b",
+    ":",
+    ";",
+    "MIA"
    ],
    "places": [
-    "^US Embassy Colombia demonstration alert, Dec 28"
+    "^US Embassy Colombia demonstration alert for Bogotá, Dec 28: Planned Protest at U\\.S\\. Embassy$"
    ]
   }
  }
