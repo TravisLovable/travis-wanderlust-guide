@@ -24,7 +24,14 @@ export type GoldenEvent = {
   feeds: Record<string, unknown>;
   /** ground_live_checks rows (ok) as recorded. */
   live_checks: { place_key: string; start_date: string; end_date: string; checked_at?: string; items: unknown[] }[];
-  expect: { ground: { match: string; why: string }[]; not?: string[] };
+  expect: {
+    ground: { match: string; why: string }[];
+    not?: string[];
+    /** Card date-line notes that mustn't carry a match, e.g. { when: "back home", match: "protest" }. */
+    not_on?: { when: string; match: string }[];
+    /** What the cancellation floor must see per airport, e.g. { MIA: "reported:cancelled_count" }. */
+    floors?: Record<string, string>;
+  };
 };
 
 export async function replay(ev: GoldenEvent): Promise<{ live: TripLive; headlines: string[]; stops: LiveStop[]; db: FakeDb }> {

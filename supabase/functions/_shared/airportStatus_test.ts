@@ -3,7 +3,7 @@ import {
   airportByCode, airportFromLabel, approx, baselineDates, evaluate, faaReason, faaSignals, type HourCounts, inWindow, median, minutesOf, nearestAirport,
   parseFlowPrograms, routeCrosses, routeSignals, signalItem, tally, trafficSignal,
 } from "./airportStatus.ts";
-import { alreadyNamed, onStopDays, signalGroundItem, toGroundItem, tripAirports } from "./groundTrip.ts";
+import { onStopDays, signalGroundItem, toGroundItem, tripAirports } from "./groundTrip.ts";
 import { deliveryDecision, liveChanges, watchedAirports } from "./tripAlerts.ts";
 import type { LiveStop } from "./groundLive.ts";
 
@@ -231,28 +231,16 @@ Deno.test("watched trips: flights give the airports; an airport alert is urgent 
   assertEquals(deliveryDecision({ localHour: 3, urgent: false, deliveredTodayForTrip: 0, hoursUntilStart: 100, hoursUntilFlight: 10 }), "wait_hours");
 });
 
-Deno.test("wording: airport codes keep their capitals; airport items have no role prefix", () => {
+Deno.test("wording: airport items in Travis's format, no role note; news items carry the role on the date line", () => {
   const sig = trafficSignal(MIA, ev(tally(board(20, 83, 154))))!;
-  const home = { role: "home", city: "Miami Beach", start: "2026-12-31", end: "2026-12-31" } as LiveStop;
+  const home = { role: "home", city: "Miami Beach", start: "2026-12-31", end: "2026-12-31", airports: ["Miami International Airport (MIA)"] } as LiveStop;
   const g = signalGroundItem(sig, home);
-  assertEquals(g.headline, "MIA: 80+ cancellations and 150+ delays so far today");
-  assert(g.short.startsWith("MIA: 80+ cancellations"));
-  // A news item at the home airport: prefix, first word lowercased, codes untouched.
-  const news = toGroundItem({ ...signalItem(sig), event: "Taxi strike" }, home);
-  assert(news.short.startsWith("Back home: taxi strike"));
-  const code = toGroundItem({ ...signalItem(sig), event: "TSA lines over 2 hours" }, home);
-  assert(code.short.startsWith("Back home: TSA lines"));
-});
-
-Deno.test("wording: a place the headline already names isn't repeated", () => {
-  assert(alreadyNamed("FAA Cuban airspace ban: mass cancellations & delays at MIA", "Miami International Airport (MIA)"));
-  assert(alreadyNamed("Anti-war demonstration, Torch of Friendship / Biscayne Blvd", "301 Biscayne Blvd (Torch of Friendship), downtown Miami"));
-  assert(!alreadyNamed("Taxi strike", "Miami International Airport (MIA)"));
-  // A whole word, not part of one ("MIAMI" doesn't name "MIA").
-  assert(!alreadyNamed("Miami marathon road closures", "Terminal D (MIA)"));
-  const it = { ...signalItem(trafficSignal(MIA, ev(tally(board(20, 83, 154))))!), event: "FAA Cuban airspace ban at MIA", where: "Miami International Airport (MIA)" };
-  const out = { role: "departure", city: "Miami Beach", start: "2026-12-28", end: "2026-12-28" } as LiveStop;
-  assertEquals(toGroundItem(it as never, out).headline, "On your way out: FAA Cuban airspace ban at MIA");
+  assertEquals(g.headline, "Unusual flight disruption: 80+ cancellations and 150+ delays at MIA so far today");
+  assert(!g.when.includes("back home"), g.when);
+  const news = toGroundItem({ ...signalItem(sig), event: "Taxi strike", effect: "", where: "Miami International Airport (MIA)" }, home);
+  assertEquals(news.headline, "Taxi strike at MIA");
+  assert(news.when.endsWith(" · back home"), news.when);
+  assert(/^Taxi strike at MIA \(.+, AeroDataBox flight data\)$/.test(news.short), news.short);
 });
 
 Deno.test("away from the destination, only items on the traveler's days there", () => {

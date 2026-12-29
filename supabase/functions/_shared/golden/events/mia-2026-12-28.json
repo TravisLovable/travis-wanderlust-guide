@@ -2,7 +2,7 @@
  "name": "MIA disruption, Dec 28, 2026 (Miami Beach → Barranquilla, back Dec 31)",
  "reported": "2026-12-28 by the owner: Ground showed nothing for the test trip while MIA had heavy cancellations and delays. The news check was failing (API credits), and Ground had no flight-data source. Replayed again on Dec 29 after credits were restored: the news found the cause (US strikes on Cuba, FAA closure of Cuban airspace, MIA's flights to Cuba cancelled, a security ground stop at MIA).",
  "at": "2026-12-29T01:30:00Z",
- "note": "Recorded in production on Dec 28–29 (Miami time): FAA status, MIA hour counts for Dec 28 and six baseline Mondays (Nov 16–Dec 21), and the news checks for Miami Beach / MIA. The network is off in the replay. Ground must show the FAA departure delay and the Cuban airspace disruption from the news. The flight data must NOT make an item: MIA had 23 cancellations of 1,428 flights and 43% delayed by 7 pm, against a median Monday of 21 and about 40%; AeroDataBox didn't show the Cuba cancellations (MIA reported 150+).",
+ "note": "Recorded in production on Dec 28–29 (Miami time): FAA status, MIA hour counts for Dec 28 and six baseline Mondays (Nov 16–Dec 21), and the news checks for Miami Beach / MIA. The network is off in the replay. Ground must show the FAA departure delay and the Cuban airspace disruption from the news. The flight data must NOT make an item: MIA had 23 cancellations of 1,428 flights and 43% delayed by 7 pm, against a median Monday of 21 and about 40%; AeroDataBox didn't show the Cuba cancellations (MIA reported 150+). Dec 29 (#137): the floor counts the 150+ cancellations MIA reported (the flight data had 23 by 7 pm), the counts go into the item that explains them, and every headline is composed from its facts and checked (no repeated place, no parentheses, no \"(broader context)\").",
  "trip": {
   "place": {
    "name": "Barranquilla",
@@ -1487,23 +1487,35 @@
  "expect": {
   "ground": [
    {
-    "match": "^MIA: departures delayed",
-    "why": "the FAA departure delay at MIA"
+    "match": "^FAA delays and Cuban airspace ban: 150\\+ cancellations and \\d+\\+ delays at MIA today$",
+    "why": "the cancellation floor (40) on MIA's reported 150+ cancellations, merged into the cause with the FAA departure delay and the flight data's delays"
    },
    {
-    "match": "Cuban airspace",
-    "why": "the cause, from the news: FAA closure of Cuban airspace, MIA's Cuba flights cancelled"
-   },
-   {
-    "match": "ground stop",
+    "match": "^FAA ground stop: .*at MIA$",
     "why": "the security ground stop at MIA"
+   },
+   {
+    "match": "airstrikes on Cuba",
+    "why": "the cause behind the airspace closure"
    }
   ],
   "not": [
-   "^BAQ:",
-   "^MIA: \\d+\\+? cancellations",
-   "^Back home: .*(demonstration|protest)"
-  ]
+   "^MIA:",
+   "^Unusual flight disruption",
+   "^BAQ",
+   "broader context",
+   "Miami metro area",
+   "South Florida"
+  ],
+  "not_on": [
+   {
+    "when": "back home",
+    "match": "demonstration|protest"
+   }
+  ],
+  "floors": {
+   "MIA": "reported:cancelled_count"
+  }
  },
  "recorded_old_tally": {
   "why": "Hour counts recorded in production on Dec 29 with the first delay count (departures by takeoff time), which made every MIA day about 40% delayed. Kept for reference; not replayed.",
