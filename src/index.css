@@ -112,6 +112,9 @@
 
 /* Fixed card height — single source of truth from Weather widget */
 :root {
+  /* The app is dark: native controls (select menus, date pickers, autofill) render dark too. */
+  color-scheme: dark;
+
   --results-card-height: 280px;
 
   /* Native safe-area insets. Read as 0 unless index.html viewport has
@@ -120,6 +123,17 @@
      status bar / Dynamic Island and the home indicator. */
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
+}
+
+/* Autofilled fields (phone, email, one-time code) keep the dark field and light
+   text instead of WebKit's own autofill tint. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
+  -webkit-box-shadow: 0 0 0 1000px var(--bg-inset) inset;
+  transition: background-color 9999s ease-out 0s;
 }
 
 /* Search Bar - Light Mode */
