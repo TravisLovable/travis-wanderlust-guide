@@ -174,7 +174,10 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
             entryBadge={
               // No passport: entry wasn't checked, so no "Clear to go".
               factsReady && badgeCount !== null && !facts?.entryLocked
-                ? {
+                ? !badgeCount && ground?.live_failed
+                  // The news check failed: nothing found isn't the same as all clear.
+                  ? { text: "Couldn't check the news", ok: false }
+                  : {
                     text: here
                       ? badgeCount ? `${badgeCount} thing${badgeCount === 1 ? '' : 's'} to know now` : 'All clear'
                       : badgeCount

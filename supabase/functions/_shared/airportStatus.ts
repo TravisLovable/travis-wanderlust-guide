@@ -257,6 +257,8 @@ export function routeSignals(programs: FlowProgram[], from: AirportRef, to: Airp
 export type HourCounts = { c: number[]; d: number[]; n: number[] };
 export type Traffic = {
   cancelled: number; delayed: number; total: number; base_cancelled: number | null; base_delayed: number | null;
+  /** Flights scheduled up to this hour (the delays' denominator). */
+  total_so_far?: number;
   /** At the airport: today's date, the hour, the weekday. */
   date: string; local_hour: number; weekday: string;
 };
@@ -291,17 +293,24 @@ const sum = (a: number[], upto = 24) => a.slice(0, upto).reduce((x, y) => x + y,
 export function compare(todayH: HourCounts, baseH: HourCounts | null, localHour: number, weekday: string, date: string): Traffic {
   const upto = localHour + 1;
   return {
-    cancelled: sum(todayH.c), delayed: sum(todayH.d, upto), total: sum(todayH.n),
+    cancelled: sum(todayH.c), delayed: sum(todayH.d, upto), total: sum(todayH.n), total_so_far: sum(todayH.n, upto),
     base_cancelled: baseH ? sum(baseH.c) : null, base_delayed: baseH ? sum(baseH.d, upto) : null, date, local_hour: localHour, weekday,
   };
 }
 
 /** A big jump over normal. Without last week's numbers, only a very large count counts. */
+/**
+ * Without last week's numbers, judge by share of flights, not a count: about
+ * 500 delays is a normal day at MIA (562 of 1,426 on Dec 28, 596 of 1,379 on
+ * Dec 21). Cancellations: 10% of the day's flights; delays: 60% of flights
+ * scheduled so far.
+ */
 export function isSpike(t: Traffic): { cancellations: boolean; delays: boolean } {
+  const soFar = Math.max(1, t.total_so_far ?? t.total);
   const cancellations = t.cancelled >= Math.max(15, 0.04 * t.total) &&
-    (t.base_cancelled == null ? t.cancelled >= 40 : t.cancelled >= 3 * t.base_cancelled + 10);
-  const delays = t.delayed >= Math.max(40, 0.2 * t.total) &&
-    (t.base_delayed == null ? t.delayed >= 120 : t.delayed >= 2 * t.base_delayed + 25);
+    (t.base_cancelled == null ? t.cancelled >= 0.1 * t.total : t.cancelled >= 3 * t.base_cancelled + 10);
+  const delays = t.delayed >= Math.max(40, 0.2 * soFar) &&
+    (t.base_delayed == null ? t.delayed >= 0.6 * soFar : t.delayed >= 2 * t.base_delayed + 25);
   return { cancellations, delays };
 }
 

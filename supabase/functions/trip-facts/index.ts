@@ -231,7 +231,7 @@ Deno.serve(async (req) => {
   const briefP = want("brief") && br && dated
     ? (async () => {
       const s = performance.now();
-      const runBrief = async (liveItems: TripLive["items"]) => {
+      const runBrief = async (liveItems: TripLive["items"], newsUnchecked = false) => {
         const visa = (await visaP) as Json | null;
         const entry = entryFacts(visa);
         const start = isDate(br.start) ? br.start : checkin!;
@@ -246,6 +246,7 @@ Deno.serve(async (req) => {
           here: br.here === true, yellowFever: yellowFeverInput(br.yellowFever),
           // Live Ground items count in the chip and can lead the brief.
           liveGround: liveItems,
+          newsUnchecked,
         };
         // Picks: cached per input set (sources inside have their own lifetimes).
         const picks = await cached(db, `brief:v4:${await hashKey(input)}`, DAY, () => buildBrief(db, input), {
@@ -279,11 +280,13 @@ Deno.serve(async (req) => {
         if (ph.errors?.length) writes.push(alertApiBilling(db, JSON.stringify(ph.errors)).catch(() => {}));
       };
       // Live items that are already cached go into the first brief; a fresh check that finds something resends it.
+      const unchecked = (l: TripLive | null) => liveAttempted && (!l || !l.complete);
       const first = await soon(liveP, 2500);
-      await runBrief(first === NOT_YET ? [] : first?.items ?? []);
+      await runBrief(first === NOT_YET ? [] : first?.items ?? [], first !== NOT_YET && unchecked(first));
       if (first === NOT_YET) {
         const l = await liveP;
-        if (l?.items.length) await runBrief(l.items);
+        // Resend when something was found, or when the check failed (no "straightforward trip").
+        if (l?.items.length || unchecked(l)) await runBrief(l?.items ?? [], unchecked(l));
       }
     })().catch((e) => console.error("[trip-facts] brief", String(e)))
     : Promise.resolve();

@@ -26,7 +26,10 @@ export function GroundCard({ ground }: { ground: OnTheGround | null }) {
   if (items.length === 0 && ground.live_failed) {
     return (
       <div style={{ margin: "4px 6px 8px" }}>
-        <p style={{ fontSize: 17, lineHeight: 1.4, color: "var(--ink)", margin: 0 }}>Couldn't check the news and airports just now.</p>
+        <p style={{ fontSize: 17, lineHeight: 1.4, color: "var(--ink)", margin: 0 }}>
+          {/* Airports checked (the checked line names them): only the news failed. */}
+          {(ground.checked_sources ?? []).some((x) => /^flight data|^FAA/.test(x)) ? "Couldn't check the news just now." : "Couldn't check the news and airports just now."}
+        </p>
         <p style={{ fontSize: 15, lineHeight: 1.45, color: "var(--ink-2)", margin: "6px 0 0" }}>
           Nothing in official advisories for your trip. We'll check again; look up your flight with the airline before you go.
         </p>
