@@ -12,6 +12,7 @@
 // - The owner gets one text at 80% and one at 100% each month.
 
 import { sendText } from "./sendblue.ts";
+import { nowMs, todayUtc } from "./clock.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -42,7 +43,7 @@ export class Spend {
   }
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayUtc();
 const daysUntil = (iso: string) => Math.floor((Date.parse(iso + "T00:00:00Z") - Date.parse(today() + "T00:00:00Z")) / DAY);
 
 /** Hours a live check stays fresh: 24 while >7 days out, 12 within 7 days, 3 within 3 days or under way. */
@@ -58,7 +59,7 @@ export function refreshHours(stop: { start: string; end?: string; role?: string 
  * in UTC) on the list.
  */
 export function isDue(stop: { role?: string; start: string; end: string }): boolean {
-  const yesterday = new Date(Date.now() - DAY).toISOString().slice(0, 10);
+  const yesterday = new Date(nowMs() - DAY).toISOString().slice(0, 10);
   return stop.end >= yesterday;
 }
 

@@ -16,10 +16,10 @@
 // and the news check for that place is rerun (if over an hour old) with what
 // the flight data shows, so the cause appears.
 
-import { countryStop, liveGround, type LiveItem, type LiveStop, OPEN_END, whenLabel } from "./groundLive.ts";
+import { countryStop, liveGround, type LiveItem, type LiveResult, type LiveStop, OPEN_END, whenLabel } from "./groundLive.ts";
 import type { GroundItem } from "./onTheGround.ts";
 import { isDue } from "./liveBudget.ts";
-import { type AirportRef, airportFromLabel, aviationFor, type AviationSignal, leadFor, nearestAirport, signalItem, type TripAirports } from "./airportStatus.ts";
+import { type AirportRef, airportFromLabel, type Anomaly, aviationFor, type AviationResult, type AviationSignal, leadFor, nearestAirport, signalItem, type TripAirports } from "./airportStatus.ts";
 import { airport, resolvePlace, type ToolContext } from "./tripTools.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -35,6 +35,10 @@ export type TripLive = {
   failed: string[];
   /** Checked-line sources from the airport checks, e.g. ["FAA airport status (MIA)", "flight data (MIA, BAQ)"]. */
   aviation_checked: string[];
+  /** Per airport: the traffic numbers against the baseline. */
+  traffic?: Record<string, Anomaly>;
+  /** Airport sources that failed, e.g. ["faa_events"]. */
+  aviation_failed?: string[];
 };
 
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
@@ -71,44 +75,63 @@ async function guideOrNearest(db: Db, place: { name: string; formatted_address: 
   return r?.ok && r.airports?.[0]?.name ? [String(r.airports[0].name)] : [];
 }
 
-/** The places to check for this trip (see the header). */
+export type HomeInfo = { city: string; region: string | null; country_code: string; lat: number; lng: number; airports: string[] };
+
+/**
+ * The coverage contract for a trip on the results page (no flights known):
+ * the destination city with its airports, the country, the departure airport
+ * on the first day and the return airport on the last, until each is past
+ * (trips under way included). Pure: groundCoverage_test.ts fails if a place
+ * goes missing.
+ */
+export function buildTripStops(a: {
+  place: { name: string; formatted_address: string; country_code: string; lat: number; lng: number };
+  start: string;
+  end: string;
+  destAirports: string[];
+  home: HomeInfo | null;
+}): LiveStop[] {
+  const cc = a.place.country_code;
+  const parts = a.place.formatted_address.split(",").map((s) => s.trim()).filter(Boolean);
+  const region = parts.length >= 3 ? parts[parts.length - 2].replace(/\s*\d[\d\s-]*$/, "").trim() || null : null;
+  const stops: LiveStop[] = [
+    { role: "destination", city: a.place.name, region, country_code: cc, lat: a.place.lat, lng: a.place.lng, start: a.start, end: a.end, ...(a.destAirports.length ? { airports: a.destAirports } : {}) },
+    countryStop(cc, countryName(cc), a.start, a.end),
+  ];
+  if (a.home) {
+    const h = a.home;
+    for (const s of [{ role: "departure" as const, start: a.start, end: a.start }, { role: "home" as const, start: a.end, end: a.end }]) {
+      if (!isDue(s)) continue;
+      stops.push({ ...s, city: h.city, region: h.region, country_code: h.country_code, lat: h.lat, lng: h.lng, ...(h.airports.length ? { airports: h.airports } : {}) });
+    }
+  }
+  return stops;
+}
+
+/** The traveler's home city and its airport, with its code ("Miami International Airport (MIA)"). */
+async function homeInfo(homeCity: string): Promise<HomeInfo | null> {
+  const ctx: ToolContext = { passport: null, homeCity, homeTimeZone: null, placeCache: new Map() };
+  const home = await resolvePlace(ctx, homeCity).catch(() => null);
+  if (!home?.country_code) return null;
+  const r = await withTimeout(airport(home), 12_000, null as never) as { ok?: boolean; airports?: { name?: string }[] } | null;
+  const near = r?.ok && r.airports?.[0]?.name ? airportFromLabel(String(r.airports[0].name), home) : nearestAirport(home.lat, home.lng);
+  const airports = near ? [`${near.name} (${near.iata})`] : r?.ok && r.airports?.[0]?.name ? [String(r.airports[0].name)] : [];
+  const hp = home.formatted_address.split(",").map((s) => s.trim());
+  return { city: homeCity.split(",")[0], region: hp.length >= 3 ? hp[hp.length - 2] : null, country_code: home.country_code, lat: home.lat, lng: home.lng, airports };
+}
+
+/** The places to check for this trip (buildTripStops, with the lookups done). */
 export async function tripStops(db: Db, a: {
   place: { name: string; formatted_address: string; country_code: string; lat: number; lng: number };
   start: string;
   end: string;
   homeCity?: string | null;
 }): Promise<LiveStop[]> {
-  const cc = a.place.country_code;
-  const parts = a.place.formatted_address.split(",").map((s) => s.trim()).filter(Boolean);
-  const region = parts.length >= 3 ? parts[parts.length - 2].replace(/\s*\d[\d\s-]*$/, "").trim() || null : null;
-  const airports = await destinationAirports(db, a.place).catch(() => []);
-  const stops: LiveStop[] = [
-    { role: "destination", city: a.place.name, region, country_code: cc, lat: a.place.lat, lng: a.place.lng, start: a.start, end: a.end, ...(airports.length ? { airports } : {}) },
-    countryStop(cc, countryName(cc), a.start, a.end),
-  ];
-  // Home airport on the way out and on the way back, until those days are past.
-  const legs: LiveStop[] = [
-    { role: "departure", start: a.start, end: a.start } as LiveStop,
-    { role: "home", start: a.end, end: a.end } as LiveStop,
-  ].filter((s) => isDue(s));
-  if (legs.length && a.homeCity) {
-    const ctx: ToolContext = { passport: null, homeCity: a.homeCity, homeTimeZone: null, placeCache: new Map() };
-    const home = await resolvePlace(ctx, a.homeCity).catch(() => null);
-    if (home?.country_code) {
-      const r = await withTimeout(airport(home), 12_000, null as never) as { ok?: boolean; airports?: { name?: string }[] } | null;
-      // With its code ("Miami International Airport (MIA)") so the FAA and flight-data checks can find it.
-      const near = r?.ok && r.airports?.[0]?.name ? airportFromLabel(String(r.airports[0].name), home) : nearestAirport(home.lat, home.lng);
-      const homeAirports = near ? [`${near.name} (${near.iata})`] : r?.ok && r.airports?.[0]?.name ? [String(r.airports[0].name)] : [];
-      const hp = home.formatted_address.split(",").map((s) => s.trim());
-      for (const s of legs) {
-        stops.push({
-          ...s, city: a.homeCity.split(",")[0], region: hp.length >= 3 ? hp[hp.length - 2] : null, country_code: home.country_code,
-          lat: home.lat, lng: home.lng, ...(homeAirports.length ? { airports: homeAirports } : {}),
-        });
-      }
-    }
-  }
-  return stops;
+  const [destAirports, home] = await Promise.all([
+    destinationAirports(db, a.place).catch(() => []),
+    a.homeCity ? homeInfo(a.homeCity).catch(() => null) : Promise.resolve(null),
+  ]);
+  return buildTripStops({ ...a, destAirports, home });
 }
 
 /** A live item as a Ground card item: what, where, when, source (the source links to the page). */
@@ -163,18 +186,21 @@ export function signalGroundItem(sig: AviationSignal, stop: LiveStop | null): Gr
  * Live Ground for a trip. Weather warnings are left to Weather (texts keep
  * them). Fresh checks run only for places that are due and not cached.
  */
-export async function tripLive(db: Db, stops: LiveStop[], timeoutMs = 45_000): Promise<TripLive> {
+export async function tripLive(db: Db, stops: LiveStop[], timeoutMs = 45_000, opts: { news?: boolean; maxFetch?: number } = {}): Promise<TripLive> {
   // Airports first (fast): what they show goes to the news check as a lead.
   const { trip, refs } = tripAirports(stops);
   // Up to ~10 paced AeroDataBox calls on a cold cache (about 1 a second).
-  const av = await withTimeout(aviationFor(db, trip), 25_000, { signals: [], checked: [], complete: false });
+  const av = await withTimeout(aviationFor(db, trip, { maxFetch: opts.maxFetch }), opts.news === false ? 120_000 : 25_000, { signals: [], checked: [], complete: false, traffic: {}, failed: ["aviation: timeout"] } as AviationResult);
   const sigs = av.signals;
   const withLeads = stops.map((s, i) => {
     const codes = new Set(refs[i].filter((a): a is AirportRef => !!a).map((a) => a.iata));
     const leads = sigs.filter((g) => codes.has(g.iata) || (g.kind === "route_program" && [...codes].some((c) => g.airport.includes(c)))).map(leadFor);
     return leads.length ? { ...s, leads } : s;
   });
-  const res = await Promise.all(withLeads.map((s) => withTimeout(liveGround(db, s), timeoutMs, { ok: false as const, error: "timeout" })));
+  // news: false (the canary between its news checks): airport sources only.
+  const res: LiveResult[] = opts.news === false
+    ? stops.map(() => ({ ok: true, items: [], cached: true, skipped: true }))
+    : await Promise.all(withLeads.map((s) => withTimeout(liveGround(db, s), timeoutMs, { ok: false as const, error: "timeout" })));
   const items: GroundItem[] = [], checked: string[] = [], failed: string[] = [], keys = new Set<string>();
   let complete = av.complete;
   // Airport items: the stop that flies through that airport (for "On your way out:").
@@ -203,5 +229,5 @@ export async function tripLive(db: Db, stops: LiveStop[], timeoutMs = 45_000): P
     ...(us.length ? [`FAA airport status (${us.join(", ")})`] : []),
     ...(av.checked.length ? [`flight data (${av.checked.join(", ")})`] : []),
   ];
-  return { items, complete, checked, failed, aviation_checked };
+  return { items, complete, checked, failed, aviation_checked, traffic: av.traffic, aviation_failed: av.failed };
 }

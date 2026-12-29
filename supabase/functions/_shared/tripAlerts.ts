@@ -13,6 +13,7 @@ import {
 import { entry, events, type Place, type ToolContext } from "./tripTools.ts";
 import { groundForStop, homePlace, locateLegs, type StopLeg, stopsFor, surfaced } from "./comingHome.ts";
 import { type AirportRef, airportByCode, aviationFor, nearestAirport, signalItem, type TripAirports } from "./airportStatus.ts";
+import type { LiveResult } from "./groundLive.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -513,7 +514,7 @@ export async function collectLive(db: Db, trip: Trip, who: Traveler, legs: StopL
   const air = watchedAirports(trip, legs, home?.place ?? null);
   const stops = stopsFor(trip, located, home, homeCC);
   const [results, av] = await Promise.all([
-    Promise.all(stops.map((s) => groundForStop(db, s, { scheduled: s.role !== "destination" }).catch((e) => ({ ok: false as const, error: String(e) })))),
+    Promise.all(stops.map((s) => groundForStop(db, s, { scheduled: s.role !== "destination" }).catch((e): LiveResult => ({ ok: false, error: String(e) })))),
     aviationFor(db, air.trip).catch((e) => (console.error("[trip-alerts] aviation", trip.id, String(e).slice(0, 160)), null)),
   ]);
   const out: NonNullable<AlertState["live"]> = {};
@@ -528,15 +529,12 @@ export async function collectLive(db: Db, trip: Trip, who: Traveler, legs: StopL
     };
   }
   for (const [i, r] of results.entries()) {
-    if (!r.ok) {
-      complete = false;
-      console.error("[trip-alerts] live unavailable", stops[i].city, r.error);
-      continue;
-    }
+    if (!r.ok) complete = false, console.error("[trip-alerts] live unavailable", stops[i].city, r.error);
+    const items = r.ok ? r.items : r.partial ?? [];
     // News about one of the trip's airports counts as an airport disruption for the 72-hour rule.
     const codes = (stops[i].airports ?? []).map((l) => l.match(/\b([A-Z]{3})\b/)?.[1]).filter((c): c is string => !!c);
     const flight = codes.map(air.flightUtc).filter((t): t is string => !!t).sort()[0] ?? null;
-    for (const it of surfaced(stops[i], r.items)) {
+    for (const it of surfaced(stops[i], items)) {
       out[it.key] ??= {
         line: it.line, city: stops[i].city, role: stops[i].role, major: it.major, source_name: it.source_name,
         start_date: it.start_date, end_date: it.end_date,

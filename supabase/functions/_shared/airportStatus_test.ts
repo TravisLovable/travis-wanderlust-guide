@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
-  airportByCode, airportFromLabel, approx, compare, faaReason, faaSignals, inWindow, isSpike, minutesOf, nearestAirport,
+  airportByCode, airportFromLabel, approx, baselineDates, evaluate, faaReason, faaSignals, type HourCounts, inWindow, median, minutesOf, nearestAirport,
   parseFlowPrograms, routeCrosses, routeSignals, signalItem, tally, trafficSignal,
 } from "./airportStatus.ts";
 import { signalGroundItem, toGroundItem, tripAirports } from "./groundTrip.ts";
@@ -88,36 +88,83 @@ function board(perHour: number, cancelled: number, late: number, date = TODAY) {
   return { departures: deps, arrivals: [] };
 }
 
-Deno.test("traffic: a spike over the same weekday last week becomes an item", () => {
-  const today = tally(board(20, 83, 154)), base = tally(board(20, 6, 40));
-  const t = compare(today, base, 14, "Monday", TODAY);
-  assertEquals([t.cancelled, t.total], [83, 480]);
-  assert(isSpike(t).cancellations && isSpike(t).delays);
-  const s = trafficSignal(MIA, t)!;
+// Eight normal Mondays (different each week) for the baseline.
+const weeks = (f: (k: number) => HourCounts) => Array.from({ length: 8 }, (_, k) => ({ date: `w${k + 1}`, h: f(k) }));
+const normal = weeks((k) => tally(board(20, 5 + (k % 3), 36 + 2 * k)));
+const ev = (today: HourCounts, base = normal, hour = 14, major = true) => evaluate("MIA", today, base, hour, "Monday", TODAY, major);
+
+Deno.test("anomaly rule: median of 8 same weekdays; a spike becomes an item", () => {
+  assertEquals(median([5, 1, 9]), 5);
+  assertEquals(median([1, 2, 3, 10]), 3);
+  const x = ev(tally(board(20, 83, 154)));
+  assertEquals([x.day.cancelled, x.day.scheduled, x.day.base_cancelled, x.baseline_days.length], [83, 480, 6, 8]);
+  assert(x.triggers.includes("day:cancelled_count") && x.triggers.includes("day:cancelled_vs_normal"), x.triggers.join());
+  const s = trafficSignal(MIA, x)!;
   assertEquals(s.event, "80+ cancellations and 150+ delays so far today");
-  assertEquals(s.effect, "MIA has 80+ cancellations and 150+ delays so far today (flight data, arrivals and departures). A normal Monday by this time: about 6 cancellations and 40 delays.");
+  assert(s.effect.startsWith("MIA has 80+ cancellations and 150+ delays so far today (51% of flights delayed; flight data, arrivals and departures)."), s.effect);
+  assert(s.effect.includes("A normal Monday by this time (median of 8 weeks): 6 cancellations and"), s.effect);
   assert(s.severe);
   assertEquals(signalItem(s, TODAY).event, "MIA: 80+ cancellations and 150+ delays so far today");
-  assertEquals(signalItem(s, TODAY).line, s.effect);
-  // A normal day: nothing.
-  assertEquals(trafficSignal(MIA, compare(tally(board(20, 7, 45)), base, 14, "Monday", TODAY)), null);
-  // No baseline: judged by share of flights. MIA's real Dec 28 board (562 delays, 23 cancellations
-  // of 1,426 flights, 7 pm) is a normal day, which a raw count of 120+ delays had flagged.
-  const mia28 = {
-    c: [0, 0, 0, 0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 1, 0, 0, 0],
-    d: [13, 3, 2, 1, 1, 8, 20, 17, 29, 28, 44, 28, 39, 35, 31, 36, 37, 52, 39, 35, 20, 16, 19, 9],
-    n: [20, 4, 3, 4, 5, 23, 52, 63, 80, 80, 99, 73, 86, 75, 73, 85, 81, 95, 92, 94, 78, 65, 67, 29],
-  };
-  assertEquals(trafficSignal(MIA, compare(mia28, null, 19, "Monday", "2026-12-28")), null);
-  // …and against last Monday's real board (596 delays, 19 cancellations): still normal.
-  const mia21 = { c: Array(24).fill(0).map((_, i) => (i < 19 ? 1 : 0)), d: [10, 1, 1, 2, 2, 6, 10, 15, 30, 18, 32, 25, 38, 30, 39, 31, 33, 52, 54, 49, 47, 32, 26, 13], n: mia28.n };
-  assertEquals(trafficSignal(MIA, compare(mia28, mia21, 19, "Monday", "2026-12-28")), null);
-  assertEquals(trafficSignal(MIA, compare(tally(board(20, 30, 60)), null, 14, "Monday", TODAY)), null);
-  assert(trafficSignal(MIA, compare(tally(board(20, 60, 60)), null, 14, "Monday", TODAY)));
   assertEquals([approx(7), approx(83), approx(154)], ["7", "80+", "150+"]);
   // The airport's own date: 7 pm in Miami on Dec 28 is Dec 29 in UTC, and the item says Dec 28.
-  const late = trafficSignal(MIA, compare(today, base, 19, "Monday", "2026-12-28"))!;
+  const late = trafficSignal(MIA, ev(tally(board(20, 83, 154)), normal, 19))!;
   assertEquals([late.start_date, late.key], ["2026-12-28", "adb:MIA:traffic:2026-12-28"]);
+});
+
+Deno.test("anomaly rule: a normal day gives nothing", () => {
+  const x = ev(tally(board(20, 7, 45)));
+  assertEquals(x.triggers, []);
+  assertEquals(trafficSignal(MIA, x), null);
+});
+
+Deno.test("anomaly rule: the absolute floor at a major airport, with or without a baseline", () => {
+  // 40+ cancellations: always (no baseline at all).
+  assertEquals(ev(tally(board(20, 40, 20)), []).triggers, ["day:cancelled_count"]);
+  // 10% of the day's flights cancelled (48 of 480 → count; 30 of 300 → share).
+  assert(ev(tally(board(12, 30, 10)), []).triggers.includes("day:cancelled_share"));
+  // 30% of flights so far delayed (300 flights by 2 pm → 90+).
+  assert(ev(tally(board(20, 0, 95)), []).triggers.includes("day:delayed_share"));
+  assertEquals(ev(tally(board(20, 0, 80)), []).triggers, []);
+  // Not a major airport: the floor doesn't apply, only the baseline.
+  assertEquals(ev(tally(board(20, 40, 20)), [], 14, false).triggers, []);
+  for (const hub of ["MIA", "JFK", "LAX", "ORD", "ATL", "LHR", "CDG", "NRT", "MEX", "BOG"]) assert(airportByCode(hub)!.major, hub);
+  assert(!airportByCode("SMR")!.major); // Santa Marta: medium
+});
+
+Deno.test("anomaly rule: a rolling 3-hour window catches a sudden disruption", () => {
+  // A normal morning, then a ground stop from noon: most of 12–2 pm late, the day as a whole under 30%.
+  const today = tally(board(20, 0, 0));
+  for (const h of [12, 13, 14]) today.d[h] = 16;
+  const x = ev(today);
+  assertEquals([x.window.from_hour, x.window.to_hour, x.window.flights, x.window.delayed], [12, 14, 60, 48]);
+  assert(x.triggers.includes("window:delayed_share") && x.triggers.includes("window:delayed_vs_normal"), x.triggers.join());
+  assert(!x.triggers.includes("day:delayed_share"));
+  const s = trafficSignal(MIA, x)!;
+  assert(s.effect.includes("12 pm–3 pm: 48 of 60 flights delayed."), s.effect);
+});
+
+Deno.test("anomaly rule: holidays are left out of the baseline", () => {
+  const { use, excluded } = baselineDates("2027-01-25", new Set(["2027-01-18"]));
+  assertEquals(use.length + excluded.length, 8);
+  // MLK Day (a US public holiday) is left out; the other seven Mondays are used.
+  assertEquals(excluded, ["2027-01-18"]);
+  // Fixed dates whatever the country: Dec 24–26, Dec 31, Jan 1.
+  assertEquals(baselineDates("2027-01-07", new Set()).excluded, ["2026-12-31", "2026-12-24"]);
+  // Fewer than 3 baseline days: the relative rules don't apply (the floor still does).
+  const x = ev(tally(board(20, 20, 60)), normal.slice(0, 2));
+  assertEquals([x.day.base_cancelled, x.triggers.includes("day:cancelled_vs_normal")], [null, false]);
+});
+
+Deno.test("delays are counted at the gate: a departure's takeoff time isn't a delay", () => {
+  const f = (side: "departure" | "arrival", t: Record<string, unknown>) => ({ status: "Departed", [side]: { scheduledTime: { local: `${TODAY}T10:00-05:00`, utc: `${TODAY}T15:00Z` }, ...t } });
+  const h = tally({
+    departures: [
+      f("departure", { runwayTime: { utc: `${TODAY}T15:25Z` } }), // 25 min of taxiing: not late
+      f("departure", { revisedTime: { utc: `${TODAY}T15:40Z` }, runwayTime: { utc: `${TODAY}T16:00Z` } }), // 40 min late at the gate
+    ],
+    arrivals: [f("arrival", { runwayTime: { utc: `${TODAY}T15:30Z` } })], // touchdown 30 min late
+  });
+  assertEquals([h.n[10], h.d[10]], [3, 2]);
 });
 
 Deno.test("trip airports: Miami → Barranquilla and back, with routes", () => {
@@ -134,7 +181,9 @@ Deno.test("trip airports: Miami → Barranquilla and back, with routes", () => {
   const now = new Date("2026-12-28T20:00:00Z");
   assert(inWindow(["2026-12-31"], now));
   assert(!inWindow(["2027-02-10"], now));
-  assert(!inWindow(["2026-12-27"], now));
+  // A day's grace: 7 pm in Miami on Dec 28 is already Dec 29 in UTC, and that day's departure still counts.
+  assert(inWindow(["2026-12-28"], new Date("2026-12-29T00:30:00Z")));
+  assert(!inWindow(["2026-12-26"], now));
 });
 
 Deno.test("watched trips: flights give the airports; an airport alert is urgent within 72 h of a flight", () => {
@@ -168,8 +217,7 @@ Deno.test("watched trips: flights give the airports; an airport alert is urgent 
 });
 
 Deno.test("wording: airport codes keep their capitals; airport items have no role prefix", () => {
-  const t = compare(tally(board(20, 83, 154)), tally(board(20, 6, 40)), 14, "Monday", TODAY);
-  const sig = trafficSignal(MIA, t)!;
+  const sig = trafficSignal(MIA, ev(tally(board(20, 83, 154))))!;
   const home = { role: "home", city: "Miami Beach", start: "2026-12-31", end: "2026-12-31" } as LiveStop;
   const g = signalGroundItem(sig, home);
   assertEquals(g.headline, "MIA: 80+ cancellations and 150+ delays so far today");
