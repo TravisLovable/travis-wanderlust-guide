@@ -88,10 +88,16 @@ export function cleanWhat(event: string, category?: string): { what: string; res
 const COMMON_WORD = /^(Road|Roads|Street|Streets|Traffic|Triggered|Widespread|Some|Many|Most|All|Flights?|Long|Delays?|Cancell?ations?|Closed|Closures?|Security|Baggage|Avg|Average|Lines?|Expect|Heavy|Major|Minor|Reduced|Limited|No|Several|Departures|Arrivals|Service|Services|Trains?|Buses|Metro|Taxis?|Waits?)\b/;
 /** The effect, at most two clauses; a common first word lowercased ("Road closed" → "road closed"), a name never ("Caribbean flights …"). */
 export function cleanEffect(effect: string): string {
-  const parts = noParens(effect).replace(/\s*&\s*/g, " and ").split(/\s*;\s*/).map(tidy).filter(Boolean).slice(0, 2);
+  const parts = noParens(effect).replace(/\s*&\s*/g, " and ").split(/\s*[;,]\s*(?=[^\d])/).map(tidy).filter((c) => c && !AIRLINE_OWN.test(c)).slice(0, 2);
   const e = parts.join(", ");
   return COMMON_WORD.test(e) ? e.replace(/^[A-Z]/, (c) => c.toLowerCase()) : e;
 }
+
+/**
+ * What the traveler's airline already tells them: their flight's status,
+ * rebooking, refunds, waivers, baggage. Never a Ground or brief line.
+ */
+export const AIRLINE_OWN = /\b(waivers?|re-?book(ing|ed)?|refunds?|change fees?|travel credits?|vouchers?|baggage|luggage|check(ing)? (with )?(your|the) airline|your flight|flight status|airline app)\b/i;
 
 const prep = (place: string) => (/^[A-Z]{3}$/.test(place) || /\b(airport|terminal|station|port|border)\b/i.test(place) ? "at" : "in");
 

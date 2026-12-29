@@ -1491,7 +1491,7 @@
     "why": "the cancellation floor (40) on MIA's reported 150+ cancellations, merged into the cause with the FAA departure delay and the flight data's delays"
    },
    {
-    "match": "^FAA ground stop: .*at MIA$",
+    "match": "^FAA ground stop: .*at MIA( \\(Dec 28\\))?$",
     "why": "the security ground stop at MIA"
    },
    {
@@ -1505,7 +1505,8 @@
    "^BAQ",
    "broader context",
    "Miami metro area",
-   "South Florida"
+   "South Florida",
+   "^Reported: triggered"
   ],
   "not_on": [
    {
@@ -1515,6 +1516,31 @@
   ],
   "floors": {
    "MIA": "reported:cancelled_count"
+  },
+  "breaking": {
+   "story": "^U\\.S\\. military airstrikes on Cuba on Dec 28$",
+   "brief": [
+    "^U\\.S\\. military airstrikes on Cuba on Dec 28\\.",
+    "150\\+ cancellations and \\d+\\+ delays at MIA today\\.",
+    "US Embassy Colombia posted a demonstration alert on Dec 28"
+   ],
+   "brief_not": [
+    "[Bb]aggage",
+    "rebook",
+    "waiver"
+   ],
+   "places": [
+    "^US Embassy Colombia demonstration alert, Dec 28: Planned Protest at U\\.S\\. Embassy$",
+    "^Anti-war demonstration in downtown Miami",
+    "^FAA ground stop"
+   ],
+   "flights": [
+    "^FAA delays and Cuban airspace ban: 150\\+ cancellations",
+    "^Reported: widespread Caribbean flight disruptions$"
+   ],
+   "outlook": [
+    "^The FAA still lists departures delayed 30–44 min at MIA$"
+   ]
   }
  },
  "recorded_old_tally": {
@@ -1841,5 +1867,116 @@
     ]
    }
   }
+ },
+ "tables": {
+  "travel_advisories": [
+   {
+    "advisory_id": "col",
+    "area_name": "Colombia",
+    "country_code": "CO",
+    "fetched_at": "2026-12-29T01:27:37.33+00:00",
+    "fips_code": "CO",
+    "level": 3,
+    "published_at": "2026-03-31T00:00:00+00:00",
+    "reason": "Reconsider travel to Colombia due to crime, terrorism, civil unrest, kidnapping, and natural disasters.",
+    "source_updated_at": "2026-03-31T00:00:00+00:00",
+    "summary_html": "Reconsider travel<p>to <b>Colombia </b>due to&nbsp;<b>crime, terrorism, civil unrest, </b>&nbsp;<b>kidnapping, and natural disasters.</b>&nbsp;Some areas have an increased risk. Read the entire Travel Advisory.</p>\n<p><span class='body-regular'>Violent crime is common in many areas of Colombia, including murder, assault, and robbery. Other crimes, such as drugging, extortion, kidnapping, and armed break-ins—including at hotels and other places tourists stay—also occur frequently in some regions. </span></p>\n<p><span class='body-regular'>Street crime occurs throughout Colombia and can quickly become violent. If you are targeted by criminals, do not resist. Police procedures and investigations in Colombia differ from those in the United States, and crimes against tourists are not always prosecuted. This can be a source of frustration for victims. </span></p>\n<p><span class='body-regular'><span class='header-callout'>Terrorism </span></span></p>\n<p><span class='body-regular'>There is risk of terrorist violence, including terrorist attacks and other activity, in Colombia. Visit the U.S. Department of State’s <a href='https://www.state.gov/country-reports-on-terrorism-2' target='_blank'>Country Reports on Terrorism</a> to learn more.  </span></p>\n<p><span class='body-regular'>Terrorists in Colombia may attack with little or no warning and target: </span></p>\n<ul>\n<li><span class='body-regular'>U.S. government facilities </span></li>\n<li><span class='body-regular'>Local government facilities </span></li>\n<li><span class='body-regular'>Tourist areas and attractions </span></li>\n<li><span class='body-regular'>Transportation centers </span></li>\n<li><span class='body-regular'>Shopping malls and markets </span></li>\n<li><span class='body-regular'>Military and police facilities </span></li>\n<li><span class='body-regular'>Hotels </span></li>\n<li><span class='body-regular'>Clubs </span></li>\n<li><span class='body-regular'>Restaurants </span></li>\n<li><span class='body-regular'>Airports </span></li>\n</ul>\n<p><span class='body-regular'>Police, military personnel, and their facilities are often targeted, including in large cities. In the past, attacks have included car bombs, grenades, explosive devices placed in buildings or on main roads, and the use of drones. </span></p>\n<p><span class='body-regular'>Illegal armed groups, including narcotrafficking groups and terrorist organizations, have increased in number and expanded into more regions of Colombia. In remote areas where these groups are fighting with the government, they use improvised explosive devices (IEDs) and landmines against rivals and government forces.  These explosives may be hidden in vehicles, attached to drones, or buried in the ground. Truck bombs have also been used to attack police and military installations. Civilians could be unintentionally harmed by IED attacks aimed at rival groups and government targets.  </span></p>\n<p><span class='body-regular'><span class='header-callout'>Demonstrations </span></span></p>\n<ul>\n<li><span class='body-regular'>Political demonstrations are common throughout Colombia and can: </span></li>\n<li><span class='body-regular'>Shut down roads and highways without notice or estimated reopening timelines. </span></li>\n<li><span class='body-regular'>Lead to road closures that reduce access to public transportation.  </span></li>\n<li><span class='body-regular'>Interrupt travel within and between cities. </span></li>\n<li><span class='body-regular'>Become violent and result in deaths and injuries. </span></li>\n</ul>\n<p><span class='body-regular'>Due to the risks, U.S. government employees working in Colombia <b>are prohibited from</b>: </span></p>\n<ul>\n<li><span class='body-regular'>Going to Colombia’s land borders with neighboring countries without special authorization. </span></li>\n<li><span class='body-regular'>Using motorcycles. </span></li>\n<li><span class='body-regular'>Hailing taxis from the street or using any form of public transportation. </span></li>\n</ul>\n<p><span class='body-regular'><span class='header-callout'>Natural Disasters </span></span></p>\n<p><span class='body-regular'>Colombia has many volcanoes that can become active, and earthquakes are common throughout the country. After seismic events, tsunami warnings may be issued for coastal areas. For current alerts and more information, consult the <a href='https://www.sgc.gov.co/' target='_blank'><span class='links_external'>Servicio Geologico Colombiano</span></a>. </span></p>\n<p><span class='body-regular'>Landslides are also a risk due to Colombia’s mountainous terrain and informal settlements in mountain cities such as Bogota and Medellin. </span></p>\n<p><span class='body-regular'><b>Do Not Travel to: </b></span></p>\n<p><span class='body-regular'><b>Arauca, Cauca (excluding Popayán), Valle del Cauca (excluding Cali) and Norte de Santander </b>departments due to<b> crime and terrorism</b>. </span></p>\n<p><span class='body-regular'>Within 10km/5mi<b> of the Colombia-Venezuela border region </b>due to<b> crime, kidnapping, conflict between armed groups, and the </b>risk of <b>detention</b>. </span></p>",
+    "title": "Colombia - Level 3: Reconsider Travel",
+    "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.col.html"
+   }
+  ],
+  "travel_advisory_history": [
+   {
+    "advisory_id": "col",
+    "country_code": "CO",
+    "id": 154,
+    "level": 3,
+    "observed_at": "2026-12-07T03:50:21.692284+00:00",
+    "published_at": "2026-03-31T00:00:00+00:00",
+    "title": "Colombia - Level 3: Reconsider Travel"
+   }
+  ],
+  "embassy_alerts": [
+   {
+    "alerts": [
+     {
+      "event": "A planned protest is scheduled to take place at the U.S. Embassy today, December 28, 2026. The protest is expected to begin at 11:00 a.m. but the exact time remains unconfirmed. Colombian National Police will maintain a presence near the Embassy and will close Carrera 45 adjacent to the Embassy at approximately 09:30 a.m. The street will remain closed throughout the day in anticipation of the protest. Embassy personnel are instructed to defer non-business travel to the Embassy on December 28. U.S. citizens should monitor local updates for the latest information, avoid protests as they have the potential to turn violent, and plan alternate routes. The Embassy will maintain regular hours, and previously scheduled consular appointments will be completed.",
+      "location": "Bogotá",
+      "posted_at": "2026-12-28T19:37:48.000Z",
+      "title": "Demonstration Alert: Planned Protest at U.S. Embassy, December 28, 2026",
+      "type": "demonstration",
+      "url": "https://co.usembassy.gov/demonstration-alert-planned-protest-at-u-s-embassy-december-28-2026/"
+     },
+     {
+      "event": "Reconsider Travel to Meta Department, including Villavicencio, Colombia",
+      "location": "Meta Department, including Villavicencio, Colombia",
+      "posted_at": "2026-11-26T16:50:58.000Z",
+      "title": "Security Alert: U.S. Embassy Colombia, November 26, 2026",
+      "type": "security",
+      "url": "https://co.usembassy.gov/security-alert-u-s-embassy-colombia-november-26-2026-2/"
+     },
+     {
+      "event": "Reconsider Travel to Nariño Department, including Pasto, Colombia",
+      "location": "Nariño Department, including Pasto, Colombia",
+      "posted_at": "2026-11-26T16:44:56.000Z",
+      "title": "Security Alert: U.S. Embassy Colombia, November 26, 2026",
+      "type": "security",
+      "url": "https://co.usembassy.gov/security-alert-u-s-embassy-colombia-november-26-2026/"
+     },
+     {
+      "event": "Colombian National Police are responding to an ongoing armed incident at the Éxito store in the La Castellana area of Cartagena. U.S. citizens are advised to avoid the area.",
+      "location": "Cartegena, Éxito supermarket, Avenida Pedro de Heredia, La Castellana sector",
+      "posted_at": "2026-11-24T18:14:27.000Z",
+      "title": "Security Alert: Armed Standoff at Éxito Supermarket, Avenida Pedro de Heredia, Cartagena",
+      "type": "security",
+      "url": "https://co.usembassy.gov/security-alert-armed-standoff-at-exito-supermarket-avenida-pedro-de-heredia-cartagena/"
+     },
+     {
+      "event": "The U.S. Embassy in Bogotá advises U.S. citizens that a planned demonstration by transporters, taxi drivers, and related groups is scheduled for today, Monday, 23 November 2026, beginning at approximately 12:00 noon. The demonstration is expected to start at Parque de los Hippies in Chapinero and proceed along Carrera Séptima toward the Federación Colombiana de Municipios (Carrera 7 with Calle 74). Significant traffic delays are possible along the Carrera Séptima corridor during the midday hours.",
+      "location": "Bogotá",
+      "posted_at": "2026-11-23T13:50:36.000Z",
+      "title": "Demonstration Alert: Planned Demonstration on Carrera Séptima, Bogotá – November 23",
+      "type": "demonstration",
+      "url": "https://co.usembassy.gov/demonstration-alert-planned-demonstration-on-carrera-septima-bogota-november-23/"
+     },
+     {
+      "event": "Labor unions, social organizations, and political opposition groups have called a national strike and demonstrations for Thursday, November 19, 2026, in Bogotá, Medellín, Cali, Barranquilla, and Bucaramanga.",
+      "location": "Colombia (countrywide), with expected activity in major cities including Bogotá, Medellín, Cali, Barranquilla, and Bucaramanga.",
+      "posted_at": "2026-11-17T21:01:16.000Z",
+      "title": "Security Alert: National Strike and Demonstrations – November 19, 2026",
+      "type": "demonstration",
+      "url": "https://co.usembassy.gov/security-alert-national-strike-and-demonstrations-november-19-2026/"
+     },
+     {
+      "event": "Cartagena Independence Day Festivities",
+      "location": "Cartagena, Colombia",
+      "posted_at": "2026-11-06T15:13:07.000Z",
+      "title": "Security Alert: Cartagena Independence Day (November 11–16, 2026)",
+      "type": "security",
+      "url": "https://co.usembassy.gov/security-alert-cartagena-independence-day-november-11-16-2026/"
+     },
+     {
+      "event": "On Monday, October 19, 2026, a protest titled “Jornada y Marcha Continental Contra el Fracking” (Continental Day and March Against Fracking) is scheduled to take place at the U.S. Embassy in Bogotá. The protest is expected to begin at 11:00 am but the exact time remains unconfirmed. The activity may cause traffic disruptions, road closures, and delays to public transportation in the Teusaquillo locality and surrounding areas. U.S. citizens should monitor local updates for the latest information, avoid protests as they have the potential to turn violent, and plan alternate routes.",
+      "location": "Bogota",
+      "posted_at": "2026-10-19T15:16:33.000Z",
+      "title": "Demonstration Alert: Planned Protest Near the U.S. Embassy – October 19, 2026",
+      "type": "demonstration",
+      "url": "https://co.usembassy.gov/demonstration-alert-planned-protest-near-the-u-s-embassy-october-19-2026/"
+     },
+     {
+      "event": "On Wednesday, October 14, 2026, a protest titled “Day of mobilization in preparation for the strike against the Government” will take place. The exact time and meeting place remain unconfirmed, though the activity is expected to coincide with other mobilizations that day and may cause traffic disruptions, road closures, and delays to public transportation in central Bogotá, particularly in the localities of La Candelaria, Santa Fe, Teusaquillo, and Usme. U.S. citizens should monitor local updates for the latest information, avoid protests as they have the potential to turn violent, and plan alternate routes.",
+      "location": "Bogota",
+      "posted_at": "2026-10-13T21:28:52.000Z",
+      "title": "Demonstration Alert: Planned Protests in Bogota October 14",
+      "type": "demonstration",
+      "url": "https://co.usembassy.gov/demonstration-alert-planned-protests-in-bogota-october-14/"
+     }
+    ],
+    "country_code": "CO",
+    "fetched_at": "2026-12-29T03:07:56.035+00:00",
+    "last_error": null,
+    "ok": true
+   }
+  ]
  }
 }

@@ -27,8 +27,23 @@ export type GroundItem = {
 };
 
 /** checked_at: when the sources were read (ISO). */
+/** One part of a Breaking story, with its linked sources. */
+export type BreakingPart = { text: string; short?: string; sources: { name: string; url: string }[] };
+/** The disruption story, complete, from reported sources only (breaking.ts). */
+export type Breaking = {
+  headline: string;
+  when: string;
+  story: BreakingPart;
+  outlook: BreakingPart[];
+  places: BreakingPart[];
+  flights: BreakingPart[];
+  brief: string;
+};
+
 export type OnTheGround = {
   items: GroundItem[];
+  /** A disruption story for this trip: the card's Breaking section. */
+  breaking?: Breaking | null;
   checked_at?: string | null;
   /** Sources actually read, e.g. ["US State Dept", "UK government", "local rules and elections"]. */
   checked_sources?: string[] | null;

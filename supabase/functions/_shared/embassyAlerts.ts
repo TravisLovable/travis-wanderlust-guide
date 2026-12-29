@@ -18,6 +18,7 @@
 // Read at most every 3 hours per country, cached in embassy_alerts.
 
 import { errorChain, failureReason, http1Client } from "./feedFetch.ts";
+import { nowMs } from "./clock.ts";
 export { errorChain, failureReason };
 
 // deno-lint-ignore no-explicit-any
@@ -228,7 +229,7 @@ export async function embassyAlertsFor(db: Db, cc: string): Promise<{ alerts: Em
   const url = feedUrl(cc);
   const { data: row } = await db.from("embassy_alerts").select("*").eq("country_code", cc).maybeSingle();
   const cached = row as CacheRow | null;
-  const age = cached ? Date.now() - Date.parse(cached.fetched_at) : Infinity;
+  const age = cached ? nowMs() - Date.parse(cached.fetched_at) : Infinity;
   if (cached && age < FRESH_MS) return cached.ok && cached.alerts ? { alerts: cached.alerts, url } : null;
   const got = await fetchFeed(url);
   if ("error" in got) {

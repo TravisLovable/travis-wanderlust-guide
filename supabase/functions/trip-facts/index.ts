@@ -216,6 +216,8 @@ Deno.serve(async (req) => {
       ...(l?.aviation_checked ?? []),
       ...(l?.complete && l.checked.length ? ["news and official sites"] : []),
     ],
+    // The disruption story, complete (breaking.ts): the card's Breaking section.
+    breaking: l?.breaking ?? null,
     live_pending: pending,
     // The news check (or the flight data) didn't run for every place: the card must not say "nothing affecting your trip".
     live_failed: !pending && liveAttempted && (!l || !l.complete),
@@ -231,7 +233,7 @@ Deno.serve(async (req) => {
   const briefP = want("brief") && br && dated
     ? (async () => {
       const s = performance.now();
-      const runBrief = async (liveItems: TripLive["items"], newsUnchecked = false) => {
+      const runBrief = async (liveItems: TripLive["items"], newsUnchecked = false, breaking: TripLive["breaking"] = null) => {
         const visa = (await visaP) as Json | null;
         const entry = entryFacts(visa);
         const start = isDate(br.start) ? br.start : checkin!;
@@ -247,9 +249,11 @@ Deno.serve(async (req) => {
           // Live Ground items count in the chip and can lead the brief.
           liveGround: liveItems,
           newsUnchecked,
+          // A disruption story is the whole brief.
+          breaking: breaking ? { brief: breaking.brief, story: breaking.story } : null,
         };
         // Picks: cached per input set (sources inside have their own lifetimes).
-        const picks = await cached(db, `brief:v4:${await hashKey(input)}`, DAY, () => buildBrief(db, input), {
+        const picks = await cached(db, `brief:v5:${await hashKey(input)}`, DAY, () => buildBrief(db, input), {
           onWrite: (w) => writes.push(w),
         });
         // Every eligible item, in order: the status chip counts these, and the
@@ -268,6 +272,15 @@ Deno.serve(async (req) => {
         send("brief", { ...base, summary: picks.summary, summaryLinks: linksFor(picks.summary), source: "template", ms: Math.round(performance.now() - s) });
         const profile = { firstName, homeCity: br.originCity ?? null, passportCountry: br.originCountry ?? null };
         // Wording: cached until the picked lines or the profile change.
+        // Breaking is worded by code from reported facts: never rephrased.
+        if (picks.picked[0]?.breaking) {
+          timings.brief = { ms: Math.round(performance.now() - s), hit: null };
+          writes.push(Promise.resolve(db.from("brief_logs").insert({
+            destination: address, country_code: cc, start_date: start, end_date: end, brief: `${picks.greeting} ${picks.summary}`,
+            picked: picks.picked, candidates: picks.candidates, threshold: THRESHOLD, template_text: picks.summary, ai_text: null, ai_valid: null, ai_errors: null, shown: "template",
+          }).then(({ error }: { error: { message: string } | null }) => void (error && console.error("[trip-facts] log:", error.message)))));
+          return;
+        }
         const ph = await cached(db, `phrase:v2:${await hashKey([picks.picked.map((c) => c.text), picks.summary, profile])}`, 7 * DAY,
           () => phrase(picks.picked, picks.summary, profile), { ok: (x) => !!x, onWrite: (w) => writes.push(w), hit: (h) => (timings.phraseHit = { ms: 0, hit: h }) });
         timings.brief = { ms: Math.round(performance.now() - s), hit: null };
@@ -282,11 +295,11 @@ Deno.serve(async (req) => {
       // Live items that are already cached go into the first brief; a fresh check that finds something resends it.
       const unchecked = (l: TripLive | null) => liveAttempted && (!l || !l.complete);
       const first = await soon(liveP, 2500);
-      await runBrief(first === NOT_YET ? [] : first?.items ?? [], first !== NOT_YET && unchecked(first));
+      await runBrief(first === NOT_YET ? [] : first?.items ?? [], first !== NOT_YET && unchecked(first), first === NOT_YET ? null : first?.breaking ?? null);
       if (first === NOT_YET) {
         const l = await liveP;
         // Resend when something was found, or when the check failed (no "straightforward trip").
-        if (l?.items.length || unchecked(l)) await runBrief(l?.items ?? [], unchecked(l));
+        if (l?.items.length || l?.breaking || unchecked(l)) await runBrief(l?.items ?? [], unchecked(l), l?.breaking ?? null);
       }
     })().catch((e) => console.error("[trip-facts] brief", String(e)))
     : Promise.resolve();
