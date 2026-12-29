@@ -51,6 +51,8 @@ export type Candidate = {
   total: number;
   eligible: boolean;
   note?: string;
+  /** The Breaking summary: worded by code from reported facts, never rephrased. */
+  breaking?: boolean;
   /** A form the line names, linked to its official site (approved curated forms only). */
   link?: { text: string; url: string } | null;
 };
@@ -74,6 +76,8 @@ export type BriefInput = {
   here?: boolean;
   /** Live Ground items (news and official sites) already checked for this trip. */
   liveGround?: GroundItem[];
+  /** The disruption story (breaking.ts): when there is one, it is the brief. */
+  breaking?: { brief: string; story: { sources: { name: string }[] } } | null;
   /** The news check didn't complete for every place: no "straightforward trip". */
   newsUnchecked?: boolean;
   /** The trip's flights (countries resolved), so form windows can be dated. */
@@ -461,6 +465,14 @@ export async function buildBrief(db: Db, i: BriefInput) {
   all.sort((a, b) => b.total - a.total);
   dropAlreadyThere(all, i);
   const greeting = greetingFor(i.timeOfDay, i.firstName);
+  // A disruption story: the brief is its summary (at most three short sentences), nothing else.
+  if (i.breaking?.brief) {
+    const b: Candidate = {
+      ...candidate({ source: "ground", tier: "disruption", text: i.breaking.brief, dates: null, source_name: i.breaking.story.sources[0]?.name ?? "news", scores: { specific: 3, non_obvious: 3, actionable: 3 }, shown_in_tile: false }),
+      breaking: true,
+    };
+    return { greeting, summary: b.text, candidates: [b, ...all], picked: [b] };
+  }
   const picked: Candidate[] = [];
   for (const c of all.filter((x) => x.eligible)) {
     if (picked.length === 2) break;

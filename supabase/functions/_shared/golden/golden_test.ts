@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { type GoldenEvent, replay } from "./replay.ts";
-import { headlineProblems } from "../groundHeadline.ts";
+import { AIRLINE_OWN, headlineProblems } from "../groundHeadline.ts";
+import { SPECULATION } from "../groundLive.ts";
 
 const dir = new URL("./events/", import.meta.url);
 const events = [...Deno.readDirSync(dir)].filter((f) => f.name.endsWith(".json")).map((f) => f.name).sort();
@@ -31,6 +32,24 @@ for (const file of events) {
       for (const [iata, floor] of Object.entries(ev.expect.floors ?? {})) {
         const got = live.airport_counts?.[iata];
         assert(got?.floor === floor, `${iata}: the floor should be ${floor}, was ${got?.floor ?? "not reached"} (${JSON.stringify(got)})`);
+      }
+      const want = ev.expect.breaking;
+      if (want === null) assert(!live.breaking, `no Breaking expected, got: ${live.breaking?.brief}`);
+      if (want) {
+        const b = live.breaking;
+        assert(b, "Breaking missing");
+        // At most three short sentences, nothing guessed, nothing the airline already tells.
+        const sentences = b.brief.split(/(?<=[a-z0-9)])\.\s+(?=[A-Z])/).length;
+        assert(sentences <= 3, `brief has ${sentences} sentences: ${b.brief}`);
+        assert(!SPECULATION.test(b.brief) && !AIRLINE_OWN.test(b.brief), b.brief);
+        for (const m of want.brief) assert(new RegExp(m).test(b.brief), `brief missing /${m}/: ${b.brief}`);
+        for (const m of want.brief_not ?? []) assert(!new RegExp(m).test(b.brief), `brief has /${m}/: ${b.brief}`);
+        if (want.story) assert(new RegExp(want.story).test(b.story.text), `story: ${b.story.text}`);
+        for (const k of ["places", "flights", "outlook"] as const) {
+          for (const m of want[k] ?? []) assert(b[k].some((p) => new RegExp(m).test(p.text)), `${k} missing /${m}/: ${b[k].map((p) => p.text).join(" | ")}`);
+        }
+        // Every part links a source.
+        for (const p of [b.story, ...b.places, ...b.flights, ...b.outlook]) assert(p.sources.length && p.sources.every((s) => /^https:\/\//.test(s.url)), `no source: ${p.text}`);
       }
       // Every headline in Travis's format: no repeated place, no parentheses or "(broader context)".
       const places = [...new Set(stops.flatMap((s) => [s.city, ...(s.airports ?? []).map((a) => a.match(/\(([A-Z]{3})\)/)?.[1] ?? "")]))];

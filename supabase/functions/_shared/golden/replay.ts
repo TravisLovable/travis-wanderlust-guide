@@ -22,6 +22,8 @@ export type GoldenEvent = {
   stops?: LiveStop[];
   /** aviation_feeds rows by key. */
   feeds: Record<string, unknown>;
+  /** Other tables as recorded (travel_advisories, travel_advisory_history, embassy_alerts). */
+  tables?: Record<string, Record<string, unknown>[]>;
   /** ground_live_checks rows (ok) as recorded. */
   live_checks: { place_key: string; start_date: string; end_date: string; checked_at?: string; items: unknown[] }[];
   expect: {
@@ -29,6 +31,8 @@ export type GoldenEvent = {
     not?: string[];
     /** Card date-line notes that mustn't carry a match, e.g. { when: "back home", match: "protest" }. */
     not_on?: { when: string; match: string }[];
+    /** The Breaking story: lines its brief must have and mustn't, per part. */
+    breaking?: { brief: string[]; brief_not?: string[]; story?: string; places?: string[]; flights?: string[]; outlook?: string[] } | null;
     /** What the cancellation floor must see per airport, e.g. { MIA: "reported:cancelled_count" }. */
     floors?: Record<string, string>;
   };
@@ -39,12 +43,16 @@ export async function replay(ev: GoldenEvent): Promise<{ live: TripLive; headlin
   const restore = offline();
   try {
     const db = new FakeDb({
+      ...(ev.tables ?? {}),
       aviation_feeds: Object.entries(ev.feeds).map(([key, data]) => ({ key, ok: true, data, fetched_at: ev.at })),
       ground_live_checks: ev.live_checks.map((c) => ({ ...c, ok: true, checked_at: c.checked_at ?? ev.at })),
     });
     const stops = ev.stops ?? buildTripStops(ev.trip!);
     const live = await tripLive(db, stops, 10_000);
-    return { live, headlines: live.items.map((i) => i.headline), stops, db };
+    // What Ground shows: the items, and the Breaking story's lines.
+    const b = live.breaking;
+    const told = b ? [b.headline, ...[b.story, ...b.flights, ...b.places, ...b.outlook].map((p) => p.text)] : [];
+    return { live, headlines: [...live.items.map((i) => i.headline), ...told], stops, db };
   } finally {
     restore();
     setClock(null);

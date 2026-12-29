@@ -1,5 +1,5 @@
 import type * as React from "react";
-import type { GroundItem, OnTheGround } from "@/hooks/useVerifiedTripFacts";
+import type { Breaking, BreakingPart, GroundItem, OnTheGround } from "@/hooks/useVerifiedTripFacts";
 
 /**
  * "On the ground" overlay: political, city and government matters only
@@ -15,7 +15,8 @@ export function GroundCard({ ground }: { ground: OnTheGround | null }) {
     return <Note text="We couldn't check local conditions for this trip right now." />;
   }
   const items = ground.items.filter((i) => (i.section ?? "ground") === "ground");
-  if (items.length === 0 && ground.live_pending) {
+  const breaking = ground.breaking ?? null;
+  if (items.length === 0 && !breaking && ground.live_pending) {
     return (
       <div style={{ margin: "4px 6px 8px" }}>
         <p style={{ fontSize: 17, lineHeight: 1.4, color: "var(--ink-2)", margin: 0 }}>Checking news and official sites…</p>
@@ -23,7 +24,7 @@ export function GroundCard({ ground }: { ground: OnTheGround | null }) {
       </div>
     );
   }
-  if (items.length === 0 && ground.live_failed) {
+  if (items.length === 0 && !breaking && ground.live_failed) {
     return (
       <div style={{ margin: "4px 6px 8px" }}>
         <p style={{ fontSize: 17, lineHeight: 1.4, color: "var(--ink)", margin: 0 }}>
@@ -37,7 +38,7 @@ export function GroundCard({ ground }: { ground: OnTheGround | null }) {
       </div>
     );
   }
-  if (items.length === 0) {
+  if (items.length === 0 && !breaking) {
     return (
       <div style={{ margin: "4px 6px 8px" }}>
         <p style={{ fontSize: 17, lineHeight: 1.4, color: "var(--ink)", margin: 0 }}>Nothing affecting your trip.</p>
@@ -47,6 +48,7 @@ export function GroundCard({ ground }: { ground: OnTheGround | null }) {
   }
   return (
     <div className="grid gap-3">
+      {breaking && <BreakingSection b={breaking} />}
       {items.map((i, n) => (
         <Item key={`${i.kind}-${n}`} item={i} />
       ))}
@@ -116,6 +118,57 @@ function Item({ item }: { item: GroundItem }) {
       >
         Source: {item.source_name}
       </a>
+    </article>
+  );
+}
+
+/**
+ * Breaking: the disruption story, complete, from reported sources only.
+ * What happened, the outlook (official statements), the traveler's places
+ * (advisories, conditions at trip airports and cities), flights. Each line
+ * links its sources: the news for the story, the FAA for flights, the State
+ * Dept and embassy for advisories.
+ */
+function BreakingSection({ b }: { b: Breaking }) {
+  const rows: [string, BreakingPart[]][] = [
+    ["What happened", [b.story]],
+    ["Outlook", b.outlook],
+    ["Your places", b.places],
+    ["Flights", b.flights],
+  ];
+  return (
+    <article
+      aria-label="Breaking"
+      style={{ border: "1px solid var(--hair-strong)", borderRadius: 6, background: "var(--bg-raised)", padding: "14px 16px" }}
+    >
+      <div className="font-travis flex items-center" style={{ gap: 8, fontSize: 12.5, color: "var(--ink-3)" }}>
+        <span aria-hidden style={{ width: 7, height: 7, borderRadius: 999, background: "var(--signal-ok)", flex: "none" }} />
+        Breaking · {b.when}
+      </div>
+      <h3 style={{ fontSize: 18, lineHeight: 1.3, fontWeight: 500, margin: "8px 0 0", color: "var(--ink)" }}>{b.headline}</h3>
+      {rows.filter(([, parts]) => parts.length).map(([label, parts]) => (
+        <section key={label} style={{ marginTop: 12 }}>
+          <div className="font-travis" style={{ fontSize: 12, letterSpacing: 0.2, color: "var(--ink-3)", textTransform: "uppercase" }}>{label}</div>
+          <ul style={{ listStyle: "none", padding: 0, margin: "4px 0 0" }}>
+            {parts.map((p, n) => (
+              <li key={n} style={{ fontSize: 15, lineHeight: 1.45, color: "var(--ink-2)", marginTop: n ? 6 : 0 }}>
+                {p.text}.{" "}
+                {p.sources.map((src, k) => (
+                  <a
+                    key={k}
+                    href={src.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ fontSize: 13, color: "var(--ink-3)", textDecoration: "underline", marginRight: 6 }}
+                  >
+                    {src.name}
+                  </a>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </article>
   );
 }

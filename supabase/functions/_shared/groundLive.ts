@@ -90,6 +90,8 @@ export type LiveItem = {
   /** Counts the sources state for that airport, e.g. 150 for "150+ cancellations". */
   cancelled?: number | null;
   delayed?: number | null;
+  /** What an official source states about when it ends ("Cuban airspace closed until 9 PM ET Dec 28"), with that source. */
+  outlook?: { text: string; source_name: string; url: string } | null;
   /** The day the source reported it (breaking items). */
   reported_date?: string | null;
   /** A rule with no end date: end_date is OPEN_END and the line says "from <start>". */
@@ -133,7 +135,7 @@ const normUrl = (u: string) => {
 const OFFICIAL_SUFFIX = /(^|\.)(gov|mil|us)$|\.(gov|gob|gouv|govt|go|gv|admin)\.[a-z]{2}$|(^|\.)(gc\.ca|europa\.eu|canada\.ca|gov\.uk)$/;
 const OFFICIAL_HOSTS = new Set([
   "miami-airport.com", "flylaxairport.com", "flylax.com", "jfkairport.com", "laguardiaairport.com", "newarkairport.com",
-  "flyfrontier.com", "fly2ohare.com", "flychicago.com", "atl.com", "dfwairport.com", "flydenver.com", "iflyairport.com",
+  "fly2ohare.com", "flychicago.com", "atl.com", "dfwairport.com", "flydenver.com", "iflyairport.com",
   "mwaa.com", "flyreagan.com", "flydulles.com", "massport.com", "flysfo.com", "flysea.org", "portseattle.org",
   "cityofdoral.com", "fll.net", "broward.org", "flytpa.com", "tampaairport.com", "orlandoairports.net", "heathrow.com", "parisaeroport.fr",
   "schiphol.nl", "fraport.com", "aena.es", "metoffice.gov.uk", "meteofrance.com", "tfl.gov.uk", "mta.info", "wmata.com",
@@ -164,11 +166,13 @@ const isOutlet = (u: string) => {
   return /^(nbc|cbs|abc|fox)[a-z0-9]*\.com$/.test(s) || /^[kw][a-z]{2,3}(tv)?\.com$/.test(s);
 };
 /** Never counts as a source. */
-const NOT_SOURCES = /(^|\.)(wikipedia\.org|substack\.com|medium\.com|reddit\.com|x\.com|twitter\.com|facebook\.com|instagram\.com|tiktok\.com|youtube\.com|linkedin\.com|quora\.com|threads\.net|tripadvisor\.com|blogspot\.com|wordpress\.com)$/;
+const NOT_SOURCES = /(^|\.)(wikipedia\.org|substack\.com|medium\.com|reddit\.com|x\.com|twitter\.com|facebook\.com|instagram\.com|tiktok\.com|youtube\.com|linkedin\.com|quora\.com|threads\.net|tripadvisor\.com|blogspot\.com|wordpress\.com|aa\.com|delta\.com|united\.com|jetblue\.com|southwest\.com|spirit\.com|flyfrontier\.com|alaskaair\.com|allegiantair\.com|hawaiianairlines\.com|suncountry\.com|avianca\.com|copaair\.com|latamairlines\.com|aeromexico\.com|volaris\.com|vivaaerobus\.com|wingo\.com|britishairways\.com|virginatlantic\.com|airfrance\.com|klm\.com|lufthansa\.com|iberia\.com|aircanada\.com|westjet\.com|caribbean-airlines\.com|bahamasair\.com|jal\.co\.jp|ana\.co\.jp|emirates\.com|qatarairways\.com)$/;
 /** Kept out of the search itself (social media, blogs, forums). */
 const BLOCKED_DOMAINS = [
   "x.com", "twitter.com", "facebook.com", "instagram.com", "tiktok.com", "reddit.com", "youtube.com", "threads.net", "linkedin.com",
   "medium.com", "substack.com", "quora.com", "tripadvisor.com", "blogspot.com", "wordpress.com", "wikipedia.org",
+  // Airlines (waivers, rebooking, flight status): the traveler's airline already tells them.
+  "aa.com", "delta.com", "united.com", "jetblue.com", "southwest.com", "spirit.com", "flyfrontier.com", "alaskaair.com", "allegiantair.com", "hawaiianairlines.com", "suncountry.com", "avianca.com", "copaair.com", "latamairlines.com", "aeromexico.com", "volaris.com", "vivaaerobus.com", "wingo.com", "britishairways.com", "virginatlantic.com", "airfrance.com", "klm.com", "lufthansa.com", "iberia.com", "aircanada.com", "westjet.com", "caribbean-airlines.com", "bahamasair.com", "jal.co.jp", "ana.co.jp", "emirates.com", "qatarairways.com",
 ];
 
 /** Plain names for official sites, e.g. "Miami-Dade County". */
@@ -249,11 +253,13 @@ const RULES = `Rules:
 - where: one specific place where it is happening, at most 40 characters, e.g. "Miami International Airport", "Little Havana", "central Tokyo". No addresses, no lists, no slashes, no parentheses, no comments. Empty if it happened elsewhere (e.g. a conflict abroad that closes airspace).
 - airport: the code of the listed airport it happens at or affects (e.g. "MIA" when flights there are cancelled because airspace elsewhere closed), else "".
 - cancellations, delays: the numbers of cancelled and delayed flights at that airport that a source states (e.g. 150 for "more than 150 cancellations"), else null.
+- outlook: only what an official source (government, FAA, airport) states about when it ends or whether it was extended or lifted, at most 80 characters, e.g. "Cuban airspace closed until 9 PM ET Dec 28", "ground stop lifted at 4:10 PM". outlook_source_url: that official page. Both empty if no official source says so. Never a guess or an estimate.
+- Never report what the traveler's airline tells them: a flight's status, rebooking, refunds, waivers, baggage. Airline websites are not sources.
 - effect: only a concrete effect on travelers, at most 80 characters, e.g. "some flights cancelled", "security lines of 2+ hours". Empty if none is stated.
 - scope: airport, area, citywide, countywide, regional, statewide or national.
 
 JSON shape:
-{"items":[{"category":"enforcement","event":"...","where":"...","airport":"","cancellations":null,"delays":null,"effect":"","scope":"airport","start_date":"YYYY-MM-DD","end_date":"YYYY-MM-DD","reported_date":"YYYY-MM-DD","official_source_name":"","source_urls":["https://..."]}]}`;
+{"items":[{"category":"enforcement","event":"...","where":"...","airport":"","cancellations":null,"delays":null,"outlook":"","outlook_source_url":"","effect":"","scope":"airport","start_date":"YYYY-MM-DD","end_date":"YYYY-MM-DD","reported_date":"YYYY-MM-DD","official_source_name":"","source_urls":["https://..."]}]}`;
 
 const PLACE_SYSTEM = `You check one city and its airports for news that could affect a traveler: political, government, police/state and city or airport disruption only. Search the web, then answer with JSON only.
 
@@ -289,7 +295,7 @@ ${RULES}`;
 
 type Raw = {
   category?: string; event?: string; effect?: string; scope?: string; area?: string; where?: string;
-  airport?: string; cancellations?: number | null; delays?: number | null;
+  airport?: string; cancellations?: number | null; delays?: number | null; outlook?: string; outlook_source_url?: string;
   start_date?: string; end_date?: string; reported_date?: string; official_source_name?: string; source_urls?: string[];
 };
 
@@ -388,6 +394,8 @@ export function parseItems(text: string): Raw[] | null {
 // Neutral wording only (checked on every field that reaches a traveler).
 const ALARMING = /\b(chaos|chaotic|terror|terrifying|horrific|nightmare|panic|carnage|mayhem|bloodbath|siege|invasion|invaders?|crackdown|raids?|swarm(ed|ing)?|hordes?|thugs?|illegals?|illegal (aliens?|immigrants?)|regime|radical|extremists?|far[- ](left|right)|fascis\w*|tyrann\w*|outrage\w*|shocking|brutal|slaughter)\b/i;
 const OPINION = /\b(should|must|outrageous|shameful|unfair|unjust|cruel|heroic|disgrace\w*|sadly|unfortunately|luckily|thankfully|we|i|our)\b/i;
+/** A guess, not a statement: never in a Breaking line. */
+export const SPECULATION = /\b(may|might|could|likely|unlikely|expected|expect(s|ing)?|possibl[ey]|probabl[ey]|anticipated?|feared|rumou?r(s|ed)?|unconfirmed|reportedly|appears? to|seems? to|uncertain(ty)?|unclear|unknown)\b/i;
 const EVASION = /\b(avoid\w*|evad\w*|bypass\w*|hid(e|ing)|steer clear|stay away|get around|escap\w*|tip[- ]?offs?|warn (others|friends)|without being (seen|caught|stopped|checked))\b/i;
 
 const CATS = new Set<LiveCategory>([
@@ -443,9 +451,14 @@ export function validate(raws: Raw[], resultUrls: Map<string, string | null>, st
     const rawCode = String(raw.airport ?? "").trim().toUpperCase();
     const airport = codes.some((a) => a.iata === rawCode) ? rawCode : airportCode(`${where} ${event}`, codes);
     const stated = statedCounts(`${event}; ${effect}`);
+    // The outlook: an official page from the search, stated, never a guess.
+    const oText = clean(raw.outlook, 80), oUrl = String(raw.outlook_source_url ?? "");
+    const outlook = oText && !SPECULATION.test(oText) && !ALARMING.test(oText) && resultUrls.has(normUrl(oUrl)) && isOfficial(oUrl)
+      ? { text: oText, source_name: officialName(oUrl, null), url: oUrl } : null;
     const count = (n: unknown, fallback: number | null) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.round(n) : fallback);
     const base = {
       category, event, effect, scope, area: where || null, where: where || null, reported_date: reported, ...(openEnded ? { open_ended: true } : {}),
+      ...(outlook ? { outlook } : {}),
       ...(airport ? { airport, cancelled: count(raw.cancellations, stated.cancelled), delayed: count(raw.delays, stated.delayed) } : {}),
       start_date: raw.start_date, end_date: raw.end_date, official: isOff, major: isMajor(category, isOff, scope), source_name, sources,
     };

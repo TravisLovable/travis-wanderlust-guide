@@ -19,6 +19,8 @@
 import { countryStop, liveGround, type LiveItem, type LiveResult, type LiveStop, OPEN_END, rangeLabel, sourceLabel, stopAirports, whenLabel } from "./groundLive.ts";
 import { type AirportCounts, airportCode, airportCounts, cleanEffect, cleanWhat, composeHeadline, composeShort, countsBody, countsPhrase, type Facts, joinCauses, safeFacts, shortPlace, statedCounts } from "./groundHeadline.ts";
 import { todayUtc } from "./clock.ts";
+import { advisoryCheck, type Breaking, buildBreaking, linked, type Merged } from "./breaking.ts";
+const breakingSince = (today: string) => new Date(Date.parse(today) - 2 * 86_400_000).toISOString().slice(0, 10);
 import type { GroundItem } from "./onTheGround.ts";
 import { isDue } from "./liveBudget.ts";
 import { type AirportRef, airportFromLabel, type Anomaly, aviationFor, type AviationResult, type AviationSignal, leadFor, nearestAirport, signalItem, type TripAirports } from "./airportStatus.ts";
@@ -41,6 +43,8 @@ export type TripLive = {
   traffic?: Record<string, Anomaly>;
   /** Airport sources that failed, e.g. ["faa_events"]. */
   aviation_failed?: string[];
+  /** The disruption story, complete (breaking.ts); null when there isn't one. */
+  breaking?: Breaking | null;
   /** Per airport: what the cancellation floor saw (flight data and news counts). */
   airport_counts?: Record<string, AirportCounts>;
 };
@@ -220,7 +224,29 @@ export function signalGroundItem(sig: AviationSignal, stop: LiveStop | null): Gr
   return card(signalFacts(sig), it, { role: "destination" } as LiveStop, sentence(sig.effect));
 }
 
-type Entry = { it: LiveItem; stop: LiveStop; sig?: AviationSignal };
+export type Entry = { it: LiveItem; stop: LiveStop; sig?: AviationSignal };
+
+/**
+ * One item per story: two stops' checks often report the same event in
+ * different words ("U.S. military airstrikes on Cuba", "U.S. F-35 airstrikes
+ * on Cuban naval shipyard"). Same category, overlapping dates and about the
+ * same thing (a shared word, airport and city words aside): the first is kept,
+ * with the other's sources added.
+ */
+export function dedupe(entries: Entry[]): Entry[] {
+  const out: Entry[] = [];
+  for (const e of entries) {
+    const twin = e.sig ? undefined : out.find((k) => !k.sig && k.it.category === e.it.category && k.it.start_date <= e.it.end_date && e.it.start_date <= k.it.end_date &&
+      linked(`${k.it.event} ${k.it.effect}`, `${e.it.event} ${e.it.effect}`, [k.stop.city, e.stop.city]));
+    if (!twin) out.push(e);
+    else {
+      twin.it = { ...twin.it, sources: [...twin.it.sources, ...e.it.sources.filter((s) => !twin.it.sources.some((x) => x.url === s.url))].slice(0, 4),
+        cancelled: Math.max(twin.it.cancelled ?? 0, e.it.cancelled ?? 0) || twin.it.cancelled, delayed: Math.max(twin.it.delayed ?? 0, e.it.delayed ?? 0) || twin.it.delayed,
+        end_date: twin.it.end_date > e.it.end_date ? twin.it.end_date : e.it.end_date };
+    }
+  }
+  return out;
+}
 
 /** The airport and counts of an item checked before they were fields (cached items): from its wording. */
 export function withAirport(it: LiveItem, stop: LiveStop): LiveItem {
@@ -239,13 +265,16 @@ const EXPLAINS = new Set(["airport_disruption", "strike", "security_event", "mil
  * "FAA delays and Cuban airspace ban: 150+ cancellations and 500+ delays at
  * MIA today". The FAA item and the flight-data item for that airport fold in.
  */
-export function mergeAirports(entries: Entry[], traffic: Record<string, Anomaly>, today: string): { items: (Entry | GroundItem)[]; counts: Record<string, AirportCounts> } {
+export function mergeAirports(entries: Entry[], traffic: Record<string, Anomaly>, today: string): { items: (Entry | GroundItem)[]; counts: Record<string, AirportCounts>; merged: Merged[] } {
   const codes = new Set<string>([...Object.keys(traffic), ...entries.flatMap((e) => (e.it.airport ? [e.it.airport] : []))]);
   let out: (Entry | GroundItem)[] = [...entries];
   const counts: Record<string, AirportCounts> = {};
+  const merged: Merged[] = [];
   for (const iata of codes) {
-    const news = entries.filter((e) => !e.sig && e.it.airport === iata && EXPLAINS.has(e.it.category) && e.it.start_date <= today && e.it.end_date >= today);
     const t = traffic[iata];
+    // The airport's own today (its local date): at 10 pm in Miami it's already tomorrow in UTC.
+    const day = t?.date ?? today;
+    const news = entries.filter((e) => !e.sig && e.it.airport === iata && EXPLAINS.has(e.it.category) && e.it.start_date <= day && e.it.end_date >= day);
     const x = airportCounts(iata, t ? { cancelled: t.day.cancelled, delayed: t.day.delayed, flights: t.day.flights } : null,
       news.map((e) => ({ cancelled: e.it.cancelled ?? null, delayed: e.it.delayed ?? null, source: sourceLabel(e.it.source_name) })));
     counts[iata] = x;
@@ -257,14 +286,17 @@ export function mergeAirports(entries: Entry[], traffic: Record<string, Anomaly>
     const what = faa ? joinCauses(signalFacts(faa.sig!).what, cause) : cause;
     const source = [...new Set([...(faa ? ["FAA"] : []), sourceLabel(ex.it.source_name)])].join(" and ");
     // "today": the counts are the airport's own today (its local date), whatever dates the cause runs.
-    const f = safeFacts({ what, effect: countsPhrase(x), place: iata, when: rangeLabel(t?.date ?? today, t?.date ?? today), source }, [iata, ex.stop.city]);
+    const f = safeFacts({ what, effect: countsPhrase(x), place: iata, when: rangeLabel(day, day), source }, [iata, ex.stop.city]);
     // The cause's other effects (the counts are in the headline and the line below).
     const other = cleanEffect(ex.it.effect).split(/\s*,\s*/).filter((c) => !/\d.*\b(cancell?|delay)/i.test(c)).join(", ");
     const body = [sentence(other), countsBody(x), faa ? sentence(`FAA: ${faa.sig!.effect}`) : ""].filter(Boolean).join(" ");
-    const merged = card(f, ex.it, { role: "destination" } as LiveStop, body);
-    out = out.flatMap((e) => (e === ex ? [merged] : e === faa || e === spike ? [] : [e]));
+    const m = card(f, ex.it, { role: "destination" } as LiveStop, body);
+    merged.push({ iata, card: m, ex, faa, counts: x });
+    // Other reports of the same counts at this airport (another stop's check) fold in too.
+    const same = new Set(news.filter((e) => e !== ex && (e.it.cancelled != null || e.it.delayed != null)));
+    out = out.flatMap((e) => (e === ex ? [m] : e === faa || e === spike || same.has(e as Entry) ? [] : [e]));
   }
-  return { items: out, counts };
+  return { items: out, counts, merged };
 }
 
 /**
@@ -310,12 +342,23 @@ export async function tripLive(db: Db, stops: LiveStop[], timeoutMs = 45_000, op
       entries.push({ it: withAirport(it, s), stop: s });
     }
   });
-  const m = mergeAirports(entries, av.traffic ?? {}, todayUtc());
-  const items = m.items.map((e) => ("it" in e ? (e.sig ? signalGroundItem(e.sig, e.stop) : toGroundItem(e.it, e.stop)) : e));
+  const ents = dedupe(entries);
+  const m = mergeAirports(ents, av.traffic ?? {}, todayUtc());
+  const all = m.items.map((e) => ("it" in e ? (e.sig ? signalGroundItem(e.sig, e.stop) : toGroundItem(e.it, e.stop)) : e));
+  // Breaking: the story, complete, when there's a disruption (breaking.ts). Its items aren't listed again.
+  const dest = stops.find((s) => s.role === "destination");
+  const headlineOf = (e: Entry) => (e.sig ? signalGroundItem(e.sig, e.stop) : toGroundItem(e.it, e.stop)).headline;
+  let breaking = buildBreaking({ entries: ents, merged: m.merged, stops, today: todayUtc(), advisory: null, headlineOf });
+  if (breaking && dest && opts.news !== false) {
+    const since = entries.map((e) => e.it.start_date).filter((d) => d <= todayUtc() && d >= breakingSince(todayUtc())).sort()[0] ?? todayUtc();
+    const adv = await withTimeout(advisoryCheck(db, dest.country_code, countryName(dest.country_code), since), 8_000, null);
+    breaking = buildBreaking({ entries: ents, merged: m.merged, stops, today: todayUtc(), advisory: adv, headlineOf });
+  }
+  const items = breaking ? all.filter((i) => !breaking!.folded.includes(i.headline)) : all;
   const us = trip.airports.filter((a) => a.ref.country_code === "US" && av.checked.includes(a.ref.iata)).map((a) => a.ref.iata);
   const aviation_checked = [
     ...(us.length ? [`FAA airport status (${us.join(", ")})`] : []),
     ...(av.checked.length ? [`flight data (${av.checked.join(", ")})`] : []),
   ];
-  return { items, complete, checked, failed, aviation_checked, traffic: av.traffic, aviation_failed: av.failed, airport_counts: m.counts };
+  return { items, complete, checked, failed, aviation_checked, traffic: av.traffic, aviation_failed: av.failed, airport_counts: m.counts, breaking };
 }
