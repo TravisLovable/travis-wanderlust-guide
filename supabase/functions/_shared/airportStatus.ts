@@ -14,7 +14,7 @@
 // today's board 1 h, last week's board for the day, airport time zones 30 days.
 
 import airportsData from "./data/airports.json" with { type: "json" };
-import { adbGet } from "./aerodatabox.ts";
+import { AdbError, adbGet } from "./aerodatabox.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -255,7 +255,11 @@ export function routeSignals(programs: FlowProgram[], from: AirportRef, to: Airp
 
 /** Counts by scheduled local hour (0–23). */
 export type HourCounts = { c: number[]; d: number[]; n: number[] };
-export type Traffic = { cancelled: number; delayed: number; total: number; base_cancelled: number | null; base_delayed: number | null; local_hour: number; weekday: string };
+export type Traffic = {
+  cancelled: number; delayed: number; total: number; base_cancelled: number | null; base_delayed: number | null;
+  /** At the airport: today's date, the hour, the weekday. */
+  date: string; local_hour: number; weekday: string;
+};
 
 const DELAY_MIN = 15; // FAA/DOT definition of a delayed flight
 const empty = (): HourCounts => ({ c: Array(24).fill(0), d: Array(24).fill(0), n: Array(24).fill(0) });
@@ -284,11 +288,11 @@ export function tally(board: Json, into = empty()): HourCounts {
 const sum = (a: number[], upto = 24) => a.slice(0, upto).reduce((x, y) => x + y, 0);
 
 /** Today vs the same weekday last week: cancellations for the whole day, delays up to this hour. */
-export function compare(todayH: HourCounts, baseH: HourCounts | null, localHour: number, weekday: string): Traffic {
+export function compare(todayH: HourCounts, baseH: HourCounts | null, localHour: number, weekday: string, date: string): Traffic {
   const upto = localHour + 1;
   return {
     cancelled: sum(todayH.c), delayed: sum(todayH.d, upto), total: sum(todayH.n),
-    base_cancelled: baseH ? sum(baseH.c) : null, base_delayed: baseH ? sum(baseH.d, upto) : null, local_hour: localHour, weekday,
+    base_cancelled: baseH ? sum(baseH.c) : null, base_delayed: baseH ? sum(baseH.d, upto) : null, date, local_hour: localHour, weekday,
   };
 }
 
@@ -304,7 +308,8 @@ export function isSpike(t: Traffic): { cancellations: boolean; delays: boolean }
 /** 7 → "7"; 83 → "80+"; 154 → "150+". */
 export const approx = (n: number) => (n < 20 ? `${n}` : `${Math.floor(n / 10) * 10}+`);
 
-export function trafficSignal(a: AirportRef, t: Traffic, today: string): AviationSignal | null {
+/** The day is the airport's own (7 pm in Miami is still Dec 28 there). */
+export function trafficSignal(a: AirportRef, t: Traffic): AviationSignal | null {
   const s = isSpike(t);
   if (!s.cancellations && !s.delays) return null;
   const parts = [
@@ -315,11 +320,11 @@ export function trafficSignal(a: AirportRef, t: Traffic, today: string): Aviatio
     ? ` A normal ${t.weekday} by this time: about ${t.base_cancelled} cancellation${t.base_cancelled === 1 ? "" : "s"} and ${t.base_delayed} delays.`
     : "";
   return {
-    key: `adb:${a.iata}:traffic:${today}`, iata: a.iata, kind: "traffic_spike", airport: label(a),
+    key: `adb:${a.iata}:traffic:${t.date}`, iata: a.iata, kind: "traffic_spike", airport: label(a),
     event: `${parts.join(" and ")} so far today`,
     effect: `${a.iata} has ${parts.join(" and ")} so far today (flight data, arrivals and departures).${normal}`,
     severe: true, source_name: "AeroDataBox flight data", source_url: "https://aerodatabox.com/",
-    start_date: today, end_date: today,
+    start_date: t.date, end_date: t.date,
   };
 }
 
@@ -364,7 +369,7 @@ export const faaFlowPrograms = (db: Db) =>
 
 const airportTz = (db: Db, iata: string) =>
   cached<string>(db, `adb:tz:${iata}`, 30 * 24 * 60, async () => {
-    const r = await adbGet(`/airports/iata/${iata}`) as { timeZone?: string } | null;
+    const r = await adbPaced(`/airports/iata/${iata}`) as { timeZone?: string } | null;
     if (!r?.timeZone) throw new Error("no time zone");
     return r.timeZone;
   });
@@ -377,10 +382,29 @@ export function localNow(tz: string, now = new Date()): { date: string; hour: nu
 }
 const minusDays = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") - n * 86_400_000).toISOString().slice(0, 10);
 
+// AeroDataBox allows about one request a second on this plan: calls from
+// this instance go one at a time, 1.1 s apart, and a 429 is retried twice.
+let pace: Promise<unknown> = Promise.resolve();
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export function adbPaced(path: string): Promise<unknown> {
+  const run = pace.then(async () => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await adbGet(path);
+      } catch (e) {
+        if (!(e instanceof AdbError && e.status === 429) || attempt >= 2) throw e;
+        await sleep(2000 * (attempt + 1));
+      }
+    }
+  });
+  pace = run.catch(() => {}).then(() => sleep(1100));
+  return run;
+}
+
 async function board(iata: string, date: string): Promise<HourCounts> {
   const q = "?direction=Both&withLeg=true&withCancelled=true&withCodeshared=false&withCargo=false&withPrivate=false&withLocation=false";
   const h = empty();
-  for (const [a, b] of [["00:00", "11:59"], ["12:00", "23:59"]]) tally(await adbGet(`/flights/airports/iata/${iata}/${date}T${a}/${date}T${b}${q}`), h);
+  for (const [a, b] of [["00:00", "11:59"], ["12:00", "23:59"]]) tally(await adbPaced(`/flights/airports/iata/${iata}/${date}T${a}/${date}T${b}${q}`), h);
   return h;
 }
 
@@ -393,7 +417,7 @@ export async function airportTraffic(db: Db, iata: string): Promise<Traffic | nu
     cached<HourCounts>(db, `adb:board:${iata}:${now.date}`, 60, () => board(iata, now.date)),
     cached<HourCounts>(db, `adb:board:${iata}:${minusDays(now.date, 7)}`, 7 * 24 * 60, () => board(iata, minusDays(now.date, 7))),
   ]);
-  return todayH ? compare(todayH, baseH, now.hour, now.weekday) : null;
+  return todayH ? compare(todayH, baseH, now.hour, now.weekday, now.date) : null;
 }
 
 // ---------------------------------------------------------------- one trip
@@ -439,7 +463,7 @@ export async function aviationFor(db: Db, trip: TripAirports, now = new Date()):
     }
     const t = traffic[i];
     if (t) {
-      const s = trafficSignal(a.ref, t, today);
+      const s = trafficSignal(a.ref, t);
       if (s) push(s, a.days);
     } else out.complete = false;
     if ((a.ref.country_code !== "US" || events) && t) out.checked.push(a.ref.iata);

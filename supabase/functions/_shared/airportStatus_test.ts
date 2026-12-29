@@ -3,7 +3,7 @@ import {
   airportByCode, airportFromLabel, approx, compare, faaReason, faaSignals, inWindow, isSpike, minutesOf, nearestAirport,
   parseFlowPrograms, routeCrosses, routeSignals, signalItem, tally, trafficSignal,
 } from "./airportStatus.ts";
-import { tripAirports } from "./groundTrip.ts";
+import { signalGroundItem, toGroundItem, tripAirports } from "./groundTrip.ts";
 import { deliveryDecision, liveChanges, watchedAirports } from "./tripAlerts.ts";
 import type { LiveStop } from "./groundLive.ts";
 
@@ -90,21 +90,24 @@ function board(perHour: number, cancelled: number, late: number, date = TODAY) {
 
 Deno.test("traffic: a spike over the same weekday last week becomes an item", () => {
   const today = tally(board(20, 83, 154)), base = tally(board(20, 6, 40));
-  const t = compare(today, base, 14, "Monday");
+  const t = compare(today, base, 14, "Monday", TODAY);
   assertEquals([t.cancelled, t.total], [83, 480]);
   assert(isSpike(t).cancellations && isSpike(t).delays);
-  const s = trafficSignal(MIA, t, TODAY)!;
+  const s = trafficSignal(MIA, t)!;
   assertEquals(s.event, "80+ cancellations and 150+ delays so far today");
   assertEquals(s.effect, "MIA has 80+ cancellations and 150+ delays so far today (flight data, arrivals and departures). A normal Monday by this time: about 6 cancellations and 40 delays.");
   assert(s.severe);
   assertEquals(signalItem(s, TODAY).event, "MIA: 80+ cancellations and 150+ delays so far today");
   assertEquals(signalItem(s, TODAY).line, s.effect);
   // A normal day: nothing.
-  assertEquals(trafficSignal(MIA, compare(tally(board(20, 7, 45)), base, 14, "Monday"), TODAY), null);
+  assertEquals(trafficSignal(MIA, compare(tally(board(20, 7, 45)), base, 14, "Monday", TODAY)), null);
   // No baseline: only a very large count.
-  assertEquals(trafficSignal(MIA, compare(tally(board(20, 30, 60)), null, 14, "Monday"), TODAY), null);
-  assert(trafficSignal(MIA, compare(tally(board(20, 60, 60)), null, 14, "Monday"), TODAY));
+  assertEquals(trafficSignal(MIA, compare(tally(board(20, 30, 60)), null, 14, "Monday", TODAY)), null);
+  assert(trafficSignal(MIA, compare(tally(board(20, 60, 60)), null, 14, "Monday", TODAY)));
   assertEquals([approx(7), approx(83), approx(154)], ["7", "80+", "150+"]);
+  // The airport's own date: 7 pm in Miami on Dec 28 is Dec 29 in UTC, and the item says Dec 28.
+  const late = trafficSignal(MIA, compare(today, base, 19, "Monday", "2026-12-28"))!;
+  assertEquals([late.start_date, late.key], ["2026-12-28", "adb:MIA:traffic:2026-12-28"]);
 });
 
 Deno.test("trip airports: Miami → Barranquilla and back, with routes", () => {
@@ -152,4 +155,18 @@ Deno.test("watched trips: flights give the airports; an airport alert is urgent 
   assertEquals(deliveryDecision({ localHour: 3, urgent: true, deliveredTodayForTrip: 0, hoursUntilStart: 100, hoursUntilFlight: 96 }), "wait_hours");
   // Not urgent: quiet hours apply even close to the flight.
   assertEquals(deliveryDecision({ localHour: 3, urgent: false, deliveredTodayForTrip: 0, hoursUntilStart: 100, hoursUntilFlight: 10 }), "wait_hours");
+});
+
+Deno.test("wording: airport codes keep their capitals; airport items have no role prefix", () => {
+  const t = compare(tally(board(20, 83, 154)), tally(board(20, 6, 40)), 14, "Monday", TODAY);
+  const sig = trafficSignal(MIA, t)!;
+  const home = { role: "home", city: "Miami Beach", start: "2026-12-31", end: "2026-12-31" } as LiveStop;
+  const g = signalGroundItem(sig, home);
+  assertEquals(g.headline, "MIA: 80+ cancellations and 150+ delays so far today");
+  assert(g.short.startsWith("MIA: 80+ cancellations"));
+  // A news item at the home airport: prefix, first word lowercased, codes untouched.
+  const news = toGroundItem({ ...signalItem(sig), event: "Taxi strike" }, home);
+  assert(news.short.startsWith("Back home: taxi strike"));
+  const code = toGroundItem({ ...signalItem(sig), event: "TSA lines over 2 hours" }, home);
+  assert(code.short.startsWith("Back home: TSA lines"));
 });

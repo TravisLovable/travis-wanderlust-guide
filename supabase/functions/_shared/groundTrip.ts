@@ -119,7 +119,8 @@ export function toGroundItem(it: LiveItem, stop: LiveStop): GroundItem {
   return {
     kind: "safety", section: "ground",
     headline: `${home}${headline}`,
-    short: `${home}${headline.replace(/^./, (c) => c.toLowerCase())} (${whenLabel(it)})`,
+    // Lowercase the first letter only for a plain word ("Taxi strike"), never a code ("MIA: …").
+    short: `${home}${home ? headline.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()) : headline} (${whenLabel(it)})`,
     when: whenLabel(it),
     body: it.effect && it.effect !== it.event ? `${it.effect.replace(/^./, (c) => c.toUpperCase())}.` : it.line.replace(/ \([^()]*\)\.$/, "."),
     why: null, what_to_do: null,
@@ -153,7 +154,9 @@ export function tripAirports(stops: LiveStop[]): { trip: TripAirports; refs: (Ai
 
 /** A flight-data or FAA signal as a Ground card item. */
 export function signalGroundItem(sig: AviationSignal, stop: LiveStop | null): GroundItem {
-  return { ...toGroundItem(signalItem(sig), stop ?? ({ role: "destination" } as LiveStop)), kind: "safety" };
+  // No "On your way out:" / "Back home:" prefix: the airport code says where.
+  void stop;
+  return { ...toGroundItem(signalItem(sig), { role: "destination" } as LiveStop), kind: "safety" };
 }
 
 /**
@@ -163,7 +166,8 @@ export function signalGroundItem(sig: AviationSignal, stop: LiveStop | null): Gr
 export async function tripLive(db: Db, stops: LiveStop[], timeoutMs = 45_000): Promise<TripLive> {
   // Airports first (fast): what they show goes to the news check as a lead.
   const { trip, refs } = tripAirports(stops);
-  const av = await withTimeout(aviationFor(db, trip), 15_000, { signals: [], checked: [], complete: false });
+  // Up to ~10 paced AeroDataBox calls on a cold cache (about 1 a second).
+  const av = await withTimeout(aviationFor(db, trip), 25_000, { signals: [], checked: [], complete: false });
   const sigs = av.signals;
   const withLeads = stops.map((s, i) => {
     const codes = new Set(refs[i].filter((a): a is AirportRef => !!a).map((a) => a.iata));

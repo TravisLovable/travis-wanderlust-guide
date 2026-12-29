@@ -66,6 +66,8 @@ Deno.test("timing: every place on the trip is due until its dates are past", () 
   assert(isDue({ role: "departure", start: d(10), end: d(10) }));
   assert(isDue({ role: "departure", start: d(2), end: d(2) }));
   assert(!isDue({ role: "home", start: d(-2), end: d(-2) }));
+  // A day's grace: local dates vs UTC today (7 pm in Miami is tomorrow in UTC).
+  assert(isDue({ role: "departure", start: d(-1), end: d(-1) }));
 });
 
 Deno.test("recency: a future event outside the trip dates is not recent", () => {

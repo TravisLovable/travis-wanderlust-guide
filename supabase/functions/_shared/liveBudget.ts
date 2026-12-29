@@ -52,9 +52,14 @@ export function refreshHours(stop: { start: string; end?: string; role?: string 
   return d > 7 ? 24 : d > 3 ? 12 : 3;
 }
 
-/** Every place is due until its dates are past. */
+/**
+ * Every place is due until its dates are past. Dates are local and today is
+ * UTC: a day's grace keeps a departure at 7 pm in Miami (already "tomorrow"
+ * in UTC) on the list.
+ */
 export function isDue(stop: { role?: string; start: string; end: string }): boolean {
-  return stop.end >= today();
+  const yesterday = new Date(Date.now() - DAY).toISOString().slice(0, 10);
+  return stop.end >= yesterday;
 }
 
 /** Urgent: dates start within 48 hours, or are under way. Runs even at the cap. */
