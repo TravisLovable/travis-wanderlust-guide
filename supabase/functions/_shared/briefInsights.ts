@@ -30,6 +30,8 @@ type TierName = keyof typeof TIER;
 export const THRESHOLD = 6;
 const MAX_CHARS = 200;
 export const FALLBACK = "Straightforward trip. Nothing that should change your plans.";
+/** When the news check failed: nothing found isn't the same as nothing there. */
+export const FALLBACK_UNCHECKED = "Couldn't check the news for this trip just now. Nothing in official advisories.";
 
 /** "Evening, Maya." — or just "Evening." when the name is unknown. Never "Traveler". */
 export function greetingFor(timeOfDay: string, firstName: string | null | undefined): string {
@@ -72,6 +74,8 @@ export type BriefInput = {
   here?: boolean;
   /** Live Ground items (news and official sites) already checked for this trip. */
   liveGround?: GroundItem[];
+  /** The news check didn't complete for every place: no "straightforward trip". */
+  newsUnchecked?: boolean;
   /** The trip's flights (countries resolved), so form windows can be dated. */
   legs?: PlanLeg[];
   /**
@@ -459,6 +463,6 @@ export async function buildBrief(db: Db, i: BriefInput) {
     if (picked.length && text.length > MAX_CHARS) continue; // second one only if it fits
     picked.push(c);
   }
-  const summary = picked.length ? picked.map((p) => p.text).join(" ") : FALLBACK;
+  const summary = picked.length ? picked.map((p) => p.text).join(" ") : i.newsUnchecked ? FALLBACK_UNCHECKED : FALLBACK;
   return { greeting, summary, candidates: all, picked };
 }

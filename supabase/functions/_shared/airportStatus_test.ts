@@ -101,7 +101,17 @@ Deno.test("traffic: a spike over the same weekday last week becomes an item", ()
   assertEquals(signalItem(s, TODAY).line, s.effect);
   // A normal day: nothing.
   assertEquals(trafficSignal(MIA, compare(tally(board(20, 7, 45)), base, 14, "Monday", TODAY)), null);
-  // No baseline: only a very large count.
+  // No baseline: judged by share of flights. MIA's real Dec 28 board (562 delays, 23 cancellations
+  // of 1,426 flights, 7 pm) is a normal day, which a raw count of 120+ delays had flagged.
+  const mia28 = {
+    c: [0, 0, 0, 0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 1, 0, 0, 0],
+    d: [13, 3, 2, 1, 1, 8, 20, 17, 29, 28, 44, 28, 39, 35, 31, 36, 37, 52, 39, 35, 20, 16, 19, 9],
+    n: [20, 4, 3, 4, 5, 23, 52, 63, 80, 80, 99, 73, 86, 75, 73, 85, 81, 95, 92, 94, 78, 65, 67, 29],
+  };
+  assertEquals(trafficSignal(MIA, compare(mia28, null, 19, "Monday", "2026-12-28")), null);
+  // …and against last Monday's real board (596 delays, 19 cancellations): still normal.
+  const mia21 = { c: Array(24).fill(0).map((_, i) => (i < 19 ? 1 : 0)), d: [10, 1, 1, 2, 2, 6, 10, 15, 30, 18, 32, 25, 38, 30, 39, 31, 33, 52, 54, 49, 47, 32, 26, 13], n: mia28.n };
+  assertEquals(trafficSignal(MIA, compare(mia28, mia21, 19, "Monday", "2026-12-28")), null);
   assertEquals(trafficSignal(MIA, compare(tally(board(20, 30, 60)), null, 14, "Monday", TODAY)), null);
   assert(trafficSignal(MIA, compare(tally(board(20, 60, 60)), null, 14, "Monday", TODAY)));
   assertEquals([approx(7), approx(83), approx(154)], ["7", "80+", "150+"]);
