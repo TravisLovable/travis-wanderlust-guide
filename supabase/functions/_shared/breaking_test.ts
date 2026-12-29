@@ -2,7 +2,7 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import { buildBreaking, linked, sayable } from "./breaking.ts";
 import { cleanEffect } from "./groundHeadline.ts";
 import { type LiveItem, type LiveStop, validate } from "./groundLive.ts";
-import type { Entry } from "./groundTrip.ts";
+import { type Entry, mergeAirports } from "./groundTrip.ts";
 
 const BAQ = { role: "destination", city: "Barranquilla", region: "Atlantico", country_code: "CO", lat: 10.97, lng: -74.78, start: "2026-12-28", end: "2026-12-31", airports: ["Ernesto Cortissoz Airport (BAQ)"] } as LiveStop;
 const MIA = { role: "departure", city: "Miami Beach", region: "FL", country_code: "US", lat: 25.79, lng: -80.13, start: "2026-12-28", end: "2026-12-28", airports: ["Miami International Airport (MIA)"] } as LiveStop;
@@ -65,4 +65,12 @@ Deno.test("airline content is never a line: rebooking, waivers, baggage", () => 
 Deno.test("Breaking: the story is tied to the disruption by what it's about, not by shared airport words", () => {
   assert(linked("U.S. military airstrikes on Cuba", "FAA Cuban airspace ban: mass cancellations at MIA"));
   assert(!linked("Taxi strike: flights delayed at airport", "FAA Cuban airspace ban: flights delayed at airport"));
+});
+
+Deno.test("merge: the airport's local date, not UTC (10 pm in Miami is tomorrow in UTC)", () => {
+  const ban = item({ category: "airport_disruption", event: "FAA Cuba airspace closure", effect: "150+ cancellations", airport: "MIA", cancelled: 150, delayed: null, end_date: "2026-12-28" });
+  const traffic = { MIA: { date: "2026-12-28", day: { cancelled: 23, delayed: 500, flights: 1200 } } } as never;
+  const m = mergeAirports([{ it: ban, stop: MIA }], traffic, "2026-12-29");
+  assertEquals(m.counts.MIA.floor, "reported:cancelled_count");
+  assertEquals(m.merged.map((x) => x.card.headline), ["FAA Cuba airspace closure: 150+ cancellations and 500+ delays at MIA today"]);
 });

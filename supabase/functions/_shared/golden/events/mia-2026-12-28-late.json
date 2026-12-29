@@ -1,0 +1,1725 @@
+{
+ "name": "MIA disruption, later checks, Dec 28, 2026 at 10:39 pm (Miami Beach → Barranquilla, back Dec 31)",
+ "reported": "2026-12-29 rerun on the test account (after #137): the MIA counts didn't merge for the Dec 28 check (its date was compared with the UTC date, Dec 29), the merged item lost its counts (\"MIA\" named twice), the same story showed in four items, and \"ongoing uncertainty\" and baggage/rebooking lines were shown.",
+ "at": "2026-12-29T03:39:00Z",
+ "note": "The news checks recorded in production at 02:28 UTC (Miami Beach / MIA, Dec 28 and Dec 31) and 01:15 UTC (Barranquilla); FAA status, MIA hour counts and Colombia's advisory and embassy rows as in mia-2026-12-28.json.",
+ "trip": {
+  "place": {
+   "name": "Barranquilla",
+   "formatted_address": "Barranquilla, Atlantico, Colombia",
+   "country_code": "CO",
+   "lat": 10.9685,
+   "lng": -74.7813
+  },
+  "start": "2026-12-28",
+  "end": "2026-12-31",
+  "destAirports": [
+   "Ernesto Cortissoz Airport (BAQ)"
+  ],
+  "home": {
+   "city": "Miami Beach",
+   "region": "FL",
+   "country_code": "US",
+   "lat": 25.7907,
+   "lng": -80.13,
+   "airports": [
+    "Miami International Airport (MIA)"
+   ]
+  }
+ },
+ "feeds": {
+  "faa:events": [
+   {
+    "airportId": "APF",
+    "groundStop": null,
+    "groundDelay": null,
+    "airportClosure": null,
+    "arrivalDelay": null,
+    "departureDelay": {
+     "airportId": "APF",
+     "reason": "VOL:Compacted Demand",
+     "arrivalDeparture": {
+      "type": "Departure",
+      "min": "1 hour and 1 minute",
+      "max": "1 hour and 15 minutes",
+      "trend": "Increasing"
+     },
+     "updateTime": "2026-12-28T18:18:00Z",
+     "averageDelay": "60",
+     "trend": "increasing"
+    },
+    "airportConfig": null,
+    "deicing": null,
+    "airportLongName": "Naples Muni",
+    "latitude": "26.1517",
+    "longitude": "-81.7748"
+   },
+   {
+    "airportId": "EWR",
+    "groundStop": null,
+    "groundDelay": {
+     "id": "85d4b992-3e99-48a2-8f5c-62f36199194c",
+     "createdAt": "2026-12-28T19:59:19Z",
+     "airportId": "EWR",
+     "sourceTimeStamp": "2026-12-28T19:57:53Z",
+     "updatedAt": "2026-12-28T19:59:19Z",
+     "impactingCondition": "wind",
+     "avgDelay": 114.0,
+     "maxDelay": 195,
+     "startTime": "2026-12-28T19:45:00Z",
+     "endTime": "2026-12-29T05:59:00Z",
+     "center": "ZNY",
+     "advisoryUrl": "https://www.fly.faa.gov/adv/adv_otherdis.jsp?advn=105&adv_date=12282026&facId=EWR&title=ATCSCC ADVZY 105 EWR/ZNY 12/28/2026 CDM GROUND DELAY PROGRAM&titleDate=12/28/2026",
+     "departureScope": null,
+     "includedFacilities": [
+      "ZLA",
+      "ZAU",
+      "ZLC",
+      "ZTL",
+      "ZDC",
+      "ZNY",
+      "ZHU",
+      "ZJX",
+      "ZFW",
+      "ZOB",
+      "ZDV",
+      "ZOA",
+      "ZSE",
+      "ZBW",
+      "ZMA",
+      "ZKC",
+      "ZME",
+      "ZID",
+      "ZAB",
+      "ZMP",
+      "CYHZ",
+      "CYOW",
+      "CYUL",
+      "CYYZ",
+      "CYTZ",
+      "CYQB"
+     ],
+     "fuelFlowAdvisoryDelayTime": {
+      "id": "d3c19d5e-f8c4-43b5-a5cf-ccce0bc61203",
+      "controlElement": "EWR",
+      "delayProgramType": "GDP",
+      "startTime": "2026-12-28T19:45:00Z",
+      "endTime": "2026-12-29T05:59:00Z",
+      "dasDelays": {
+       "delayTimeAmount": "2026-12-28T19:45:00.000+00:00",
+       "dasDelay": [
+        {
+         "delay": 145,
+         "seq": 1
+        },
+        {
+         "delay": 140,
+         "seq": 2
+        },
+        {
+         "delay": 136,
+         "seq": 3
+        },
+        {
+         "delay": 132,
+         "seq": 4
+        },
+        {
+         "delay": 126,
+         "seq": 5
+        },
+        {
+         "delay": 121,
+         "seq": 6
+        },
+        {
+         "delay": 119,
+         "seq": 7
+        },
+        {
+         "delay": 118,
+         "seq": 8
+        },
+        {
+         "delay": 119,
+         "seq": 9
+        },
+        {
+         "delay": 121,
+         "seq": 10
+        },
+        {
+         "delay": 123,
+         "seq": 11
+        },
+        {
+         "delay": 126,
+         "seq": 12
+        },
+        {
+         "delay": 128,
+         "seq": 13
+        },
+        {
+         "delay": 129,
+         "seq": 14
+        },
+        {
+         "delay": 131,
+         "seq": 15
+        },
+        {
+         "delay": 133,
+         "seq": 16
+        },
+        {
+         "delay": 136,
+         "seq": 17
+        },
+        {
+         "delay": 139,
+         "seq": 18
+        },
+        {
+         "delay": 142,
+         "seq": 19
+        },
+        {
+         "delay": 144,
+         "seq": 20
+        },
+        {
+         "delay": 145,
+         "seq": 21
+        },
+        {
+         "delay": 144,
+         "seq": 22
+        },
+        {
+         "delay": 143,
+         "seq": 23
+        },
+        {
+         "delay": 141,
+         "seq": 24
+        },
+        {
+         "delay": 139,
+         "seq": 25
+        },
+        {
+         "delay": 134,
+         "seq": 26
+        },
+        {
+         "delay": 129,
+         "seq": 27
+        },
+        {
+         "delay": 123,
+         "seq": 28
+        },
+        {
+         "delay": 114,
+         "seq": 29
+        },
+        {
+         "delay": 104,
+         "seq": 30
+        },
+        {
+         "delay": 95,
+         "seq": 31
+        },
+        {
+         "delay": 87,
+         "seq": 32
+        },
+        {
+         "delay": 79,
+         "seq": 33
+        },
+        {
+         "delay": 72,
+         "seq": 34
+        },
+        {
+         "delay": 66,
+         "seq": 35
+        },
+        {
+         "delay": 60,
+         "seq": 36
+        },
+        {
+         "delay": 53,
+         "seq": 37
+        },
+        {
+         "delay": 46,
+         "seq": 38
+        },
+        {
+         "delay": 39,
+         "seq": 39
+        },
+        {
+         "delay": 31,
+         "seq": 40
+        },
+        {
+         "delay": 24,
+         "seq": 41
+        }
+       ]
+      },
+      "sourceTimeStamp": "2026-12-28T19:57:53Z",
+      "createdAt": "2026-11-22T16:59:31Z",
+      "updatedAt": "2026-12-28T19:59:33Z"
+     },
+     "includedFlights": ": ALL CONTIGUOUS US DEP",
+     "fadtParamType": "GDP",
+     "gsCancelReceivedTs": null,
+     "gsCancelSourceTs": null,
+     "compression": false,
+     "blanket": false
+    },
+    "airportClosure": null,
+    "arrivalDelay": null,
+    "departureDelay": {
+     "airportId": "EWR",
+     "reason": "WX:Wind",
+     "arrivalDeparture": {
+      "type": "Departure",
+      "min": "16 minutes",
+      "max": "30 minutes",
+      "trend": "Increasing"
+     },
+     "updateTime": "2026-12-28T20:11:00Z",
+     "averageDelay": "15",
+     "trend": "increasing"
+    },
+    "airportConfig": {
+     "id": "daa0927a-f7e0-4e4c-ba6e-5e793e940bd3",
+     "createdAt": "2026-12-28T19:11:17Z",
+     "airportId": "EWR",
+     "arrivalRunwayConfig": "04R",
+     "departureRunwayConfig": "04L",
+     "arrivalRate": 29,
+     "sourceTimeStamp": "2026-12-28T19:11:16Z"
+    },
+    "deicing": null,
+    "airportLongName": "Newark International",
+    "latitude": "40.6895",
+    "longitude": "-74.1745"
+   },
+   {
+    "airportId": "MIA",
+    "groundStop": null,
+    "groundDelay": null,
+    "airportClosure": null,
+    "arrivalDelay": null,
+    "departureDelay": {
+     "airportId": "MIA",
+     "reason": "TM Initiatives:MIT:VOL",
+     "arrivalDeparture": {
+      "type": "Departure",
+      "min": "30 minutes",
+      "max": "44 minutes",
+      "trend": "Decreasing"
+     },
+     "updateTime": "2026-12-28T20:03:00Z",
+     "averageDelay": "45",
+     "trend": "decreasing"
+    },
+    "airportConfig": {
+     "id": "d1965bb8-19e8-4b00-a135-f5baf43f8387",
+     "createdAt": "2026-12-28T12:03:33Z",
+     "airportId": "MIA",
+     "arrivalRunwayConfig": "26R/30",
+     "departureRunwayConfig": "26L/27",
+     "arrivalRate": 72,
+     "sourceTimeStamp": "2026-12-28T12:03:32Z"
+    },
+    "deicing": null,
+    "airportLongName": "Miami International",
+    "latitude": "25.7959",
+    "longitude": "-80.2871"
+   },
+   {
+    "airportId": "RSW",
+    "groundStop": null,
+    "groundDelay": null,
+    "airportClosure": null,
+    "arrivalDelay": null,
+    "departureDelay": {
+     "airportId": "RSW",
+     "reason": "VOL:Volume",
+     "arrivalDeparture": {
+      "type": "Departure",
+      "min": "16 minutes",
+      "max": "30 minutes",
+      "trend": "Increasing"
+     },
+     "updateTime": "2026-12-28T17:07:00Z",
+     "averageDelay": "15",
+     "trend": "increasing"
+    },
+    "airportConfig": {
+     "id": "524ad305-586e-4660-8599-006994371434",
+     "createdAt": "2026-12-28T11:26:32Z",
+     "airportId": "RSW",
+     "arrivalRunwayConfig": "06",
+     "departureRunwayConfig": " ",
+     "arrivalRate": 25,
+     "sourceTimeStamp": "2026-12-28T11:26:32Z"
+    },
+    "deicing": null,
+    "airportLongName": "Southwest Florida International",
+    "latitude": "26.5337",
+    "longitude": "-81.7553"
+   },
+   {
+    "airportId": "SFO",
+    "groundStop": null,
+    "groundDelay": {
+     "id": "024f8367-0fc7-420e-8036-50c90e0575df",
+     "createdAt": "2026-12-28T14:11:40Z",
+     "airportId": "SFO",
+     "sourceTimeStamp": "2026-12-28T14:09:50Z",
+     "updatedAt": "2026-12-28T14:11:40Z",
+     "impactingCondition": "wind",
+     "avgDelay": 90.0,
+     "maxDelay": 198,
+     "startTime": "2026-12-28T16:00:00Z",
+     "endTime": "2026-12-29T06:59:00Z",
+     "center": "ZOA",
+     "advisoryUrl": "https://www.fly.faa.gov/adv/adv_otherdis.jsp?advn=72&adv_date=12282026&facId=SFO&title=ATCSCC ADVZY 072 SFO/ZOA 12/28/2026 CDM GROUND DELAY PROGRAM&titleDate=12/28/2026",
+     "departureScope": null,
+     "includedFacilities": [
+      "ZLA",
+      "ZAU",
+      "ZLC",
+      "ZTL",
+      "ZDC",
+      "ZNY",
+      "ZHU",
+      "ZJX",
+      "ZFW",
+      "ZOB",
+      "ZDV",
+      "ZOA",
+      "ZSE",
+      "ZBW",
+      "ZMA",
+      "ZKC",
+      "ZME",
+      "ZID",
+      "ZAB",
+      "ZMP",
+      "CYEG",
+      "CYVR",
+      "CYYC"
+     ],
+     "fuelFlowAdvisoryDelayTime": {
+      "id": "eb69eb22-2a81-4cae-832f-3f14defcbb21",
+      "controlElement": "SFO",
+      "delayProgramType": "GDP",
+      "startTime": "2026-12-28T16:00:00Z",
+      "endTime": "2026-12-29T06:59:00Z",
+      "dasDelays": {
+       "delayTimeAmount": "2026-12-28T16:00:00.000+00:00",
+       "dasDelay": [
+        {
+         "delay": 88,
+         "seq": 1
+        },
+        {
+         "delay": 101,
+         "seq": 2
+        },
+        {
+         "delay": 115,
+         "seq": 3
+        },
+        {
+         "delay": 127,
+         "seq": 4
+        },
+        {
+         "delay": 138,
+         "seq": 5
+        },
+        {
+         "delay": 146,
+         "seq": 6
+        },
+        {
+         "delay": 151,
+         "seq": 7
+        },
+        {
+         "delay": 149,
+         "seq": 8
+        },
+        {
+         "delay": 142,
+         "seq": 9
+        },
+        {
+         "delay": 133,
+         "seq": 10
+        },
+        {
+         "delay": 127,
+         "seq": 11
+        },
+        {
+         "delay": 124,
+         "seq": 12
+        },
+        {
+         "delay": 122,
+         "seq": 13
+        },
+        {
+         "delay": 119,
+         "seq": 14
+        },
+        {
+         "delay": 115,
+         "seq": 15
+        },
+        {
+         "delay": 107,
+         "seq": 16
+        },
+        {
+         "delay": 101,
+         "seq": 17
+        },
+        {
+         "delay": 97,
+         "seq": 18
+        },
+        {
+         "delay": 96,
+         "seq": 19
+        },
+        {
+         "delay": 96,
+         "seq": 20
+        },
+        {
+         "delay": 96,
+         "seq": 21
+        },
+        {
+         "delay": 95,
+         "seq": 22
+        },
+        {
+         "delay": 91,
+         "seq": 23
+        },
+        {
+         "delay": 84,
+         "seq": 24
+        },
+        {
+         "delay": 77,
+         "seq": 25
+        },
+        {
+         "delay": 74,
+         "seq": 26
+        },
+        {
+         "delay": 75,
+         "seq": 27
+        },
+        {
+         "delay": 77,
+         "seq": 28
+        },
+        {
+         "delay": 79,
+         "seq": 29
+        },
+        {
+         "delay": 82,
+         "seq": 30
+        },
+        {
+         "delay": 84,
+         "seq": 31
+        },
+        {
+         "delay": 86,
+         "seq": 32
+        },
+        {
+         "delay": 87,
+         "seq": 33
+        },
+        {
+         "delay": 88,
+         "seq": 34
+        },
+        {
+         "delay": 87,
+         "seq": 35
+        },
+        {
+         "delay": 86,
+         "seq": 36
+        },
+        {
+         "delay": 85,
+         "seq": 37
+        },
+        {
+         "delay": 85,
+         "seq": 38
+        },
+        {
+         "delay": 86,
+         "seq": 39
+        },
+        {
+         "delay": 86,
+         "seq": 40
+        },
+        {
+         "delay": 84,
+         "seq": 41
+        },
+        {
+         "delay": 82,
+         "seq": 42
+        },
+        {
+         "delay": 78,
+         "seq": 43
+        },
+        {
+         "delay": 74,
+         "seq": 44
+        },
+        {
+         "delay": 74,
+         "seq": 45
+        },
+        {
+         "delay": 76,
+         "seq": 46
+        },
+        {
+         "delay": 79,
+         "seq": 47
+        },
+        {
+         "delay": 83,
+         "seq": 48
+        },
+        {
+         "delay": 87,
+         "seq": 49
+        },
+        {
+         "delay": 91,
+         "seq": 50
+        },
+        {
+         "delay": 93,
+         "seq": 51
+        },
+        {
+         "delay": 94,
+         "seq": 52
+        },
+        {
+         "delay": 92,
+         "seq": 53
+        },
+        {
+         "delay": 90,
+         "seq": 54
+        },
+        {
+         "delay": 87,
+         "seq": 55
+        },
+        {
+         "delay": 82,
+         "seq": 56
+        },
+        {
+         "delay": 74,
+         "seq": 57
+        },
+        {
+         "delay": 66,
+         "seq": 58
+        },
+        {
+         "delay": 55,
+         "seq": 59
+        },
+        {
+         "delay": 45,
+         "seq": 60
+        }
+       ]
+      },
+      "sourceTimeStamp": "2026-12-28T14:09:50Z",
+      "createdAt": "2026-11-22T17:45:23Z",
+      "updatedAt": "2026-12-28T14:11:55Z"
+     },
+     "includedFlights": ": ALL CONTIGUOUS US DEP",
+     "fadtParamType": "GDP",
+     "gsCancelReceivedTs": null,
+     "gsCancelSourceTs": null,
+     "compression": false,
+     "blanket": false
+    },
+    "airportClosure": null,
+    "arrivalDelay": null,
+    "departureDelay": null,
+    "airportConfig": {
+     "id": "317d0d94-c2cc-457b-875a-ba1b27d951e8",
+     "createdAt": "2026-12-28T19:07:10Z",
+     "airportId": "SFO",
+     "arrivalRunwayConfig": "28L/28R (.308)",
+     "departureRunwayConfig": "28L/28R",
+     "arrivalRate": 36,
+     "sourceTimeStamp": "2026-12-28T19:07:09Z"
+    },
+    "deicing": null,
+    "airportLongName": "San Francisco International",
+    "latitude": "37.6213",
+    "longitude": "-122.3790"
+   }
+  ],
+  "faa:flow": [],
+  "adb:tz:MIA": "America/New_York",
+  "adb:tz:BAQ": "America/Bogota",
+  "adb:hours2:MIA:2026-11-16": {
+   "c": [
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    2,
+    2,
+    4,
+    0,
+    1,
+    1,
+    0,
+    1,
+    0,
+    3,
+    0,
+    2,
+    1,
+    0,
+    2,
+    0,
+    0,
+    1
+   ],
+   "d": [
+    6,
+    1,
+    1,
+    1,
+    1,
+    6,
+    17,
+    22,
+    34,
+    28,
+    35,
+    27,
+    38,
+    19,
+    27,
+    25,
+    34,
+    37,
+    40,
+    51,
+    47,
+    35,
+    29,
+    13
+   ],
+   "n": [
+    11,
+    2,
+    3,
+    1,
+    6,
+    18,
+    39,
+    56,
+    80,
+    60,
+    86,
+    68,
+    75,
+    52,
+    66,
+    60,
+    79,
+    79,
+    83,
+    81,
+    88,
+    72,
+    50,
+    27
+   ]
+  },
+  "adb:hours2:MIA:2026-11-23": {
+   "c": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    2,
+    0,
+    1,
+    0,
+    0,
+    1,
+    0,
+    3,
+    0,
+    1,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "d": [
+    3,
+    2,
+    4,
+    1,
+    5,
+    3,
+    17,
+    10,
+    16,
+    18,
+    33,
+    18,
+    26,
+    19,
+    23,
+    19,
+    33,
+    34,
+    31,
+    40,
+    34,
+    22,
+    16,
+    16
+   ],
+   "n": [
+    10,
+    3,
+    4,
+    2,
+    6,
+    20,
+    41,
+    62,
+    77,
+    62,
+    91,
+    61,
+    80,
+    56,
+    70,
+    64,
+    81,
+    80,
+    81,
+    76,
+    81,
+    68,
+    46,
+    33
+   ]
+  },
+  "adb:hours2:MIA:2026-11-30": {
+   "c": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    2,
+    2,
+    0,
+    1,
+    0,
+    1,
+    1,
+    0,
+    3,
+    1,
+    2,
+    0,
+    1,
+    2,
+    0,
+    0,
+    1
+   ],
+   "d": [
+    7,
+    3,
+    0,
+    1,
+    2,
+    6,
+    7,
+    8,
+    15,
+    21,
+    39,
+    18,
+    20,
+    17,
+    24,
+    18,
+    24,
+    32,
+    30,
+    34,
+    34,
+    27,
+    19,
+    14
+   ],
+   "n": [
+    15,
+    5,
+    2,
+    4,
+    6,
+    22,
+    42,
+    62,
+    78,
+    64,
+    94,
+    65,
+    74,
+    56,
+    70,
+    74,
+    72,
+    81,
+    77,
+    81,
+    82,
+    73,
+    48,
+    35
+   ]
+  },
+  "adb:hours2:MIA:2026-12-07": {
+   "c": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    2,
+    2,
+    2,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    4,
+    1,
+    2,
+    0,
+    0,
+    1,
+    0,
+    0,
+    1
+   ],
+   "d": [
+    6,
+    3,
+    2,
+    0,
+    1,
+    6,
+    8,
+    10,
+    20,
+    18,
+    41,
+    33,
+    34,
+    20,
+    31,
+    25,
+    38,
+    29,
+    41,
+    39,
+    32,
+    35,
+    24,
+    11
+   ],
+   "n": [
+    16,
+    3,
+    3,
+    2,
+    3,
+    29,
+    41,
+    52,
+    76,
+    73,
+    91,
+    75,
+    79,
+    55,
+    76,
+    66,
+    83,
+    80,
+    79,
+    77,
+    73,
+    77,
+    52,
+    23
+   ]
+  },
+  "adb:hours2:MIA:2026-12-14": {
+   "c": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    2,
+    2,
+    2,
+    0,
+    2,
+    0,
+    0,
+    2,
+    1,
+    3,
+    0,
+    3,
+    2,
+    1,
+    2,
+    3,
+    3,
+    1
+   ],
+   "d": [
+    3,
+    1,
+    2,
+    2,
+    1,
+    10,
+    17,
+    23,
+    32,
+    36,
+    56,
+    40,
+    51,
+    38,
+    49,
+    44,
+    49,
+    46,
+    67,
+    49,
+    44,
+    49,
+    37,
+    10
+   ],
+   "n": [
+    10,
+    4,
+    7,
+    3,
+    5,
+    26,
+    45,
+    50,
+    74,
+    70,
+    87,
+    67,
+    75,
+    57,
+    67,
+    66,
+    78,
+    78,
+    82,
+    74,
+    73,
+    72,
+    54,
+    22
+   ]
+  },
+  "adb:hours2:MIA:2026-12-21": {
+   "c": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    3,
+    1,
+    1,
+    1,
+    0,
+    0,
+    1,
+    0,
+    2,
+    1,
+    2,
+    1,
+    2,
+    2,
+    0,
+    0,
+    1
+   ],
+   "d": [
+    10,
+    1,
+    1,
+    2,
+    2,
+    6,
+    10,
+    15,
+    30,
+    18,
+    32,
+    25,
+    38,
+    30,
+    39,
+    31,
+    33,
+    52,
+    54,
+    49,
+    47,
+    32,
+    26,
+    13
+   ],
+   "n": [
+    16,
+    2,
+    4,
+    6,
+    4,
+    23,
+    48,
+    66,
+    79,
+    71,
+    95,
+    75,
+    81,
+    71,
+    75,
+    80,
+    78,
+    93,
+    87,
+    96,
+    79,
+    65,
+    53,
+    32
+   ]
+  },
+  "adb:hours2:MIA:2026-12-28": {
+   "c": [
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    2,
+    2,
+    0,
+    3,
+    1,
+    1,
+    1,
+    2,
+    5,
+    3,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "d": [
+    13,
+    3,
+    2,
+    1,
+    1,
+    8,
+    19,
+    17,
+    29,
+    29,
+    44,
+    27,
+    39,
+    35,
+    30,
+    37,
+    39,
+    53,
+    44,
+    42,
+    23,
+    17,
+    20,
+    8
+   ],
+   "n": [
+    20,
+    4,
+    3,
+    4,
+    5,
+    23,
+    51,
+    63,
+    81,
+    80,
+    99,
+    73,
+    86,
+    76,
+    72,
+    85,
+    80,
+    95,
+    91,
+    96,
+    80,
+    65,
+    67,
+    29
+   ]
+  }
+ },
+ "tables": {
+  "travel_advisories": [
+   {
+    "advisory_id": "col",
+    "area_name": "Colombia",
+    "country_code": "CO",
+    "fetched_at": "2026-12-29T01:27:37.33+00:00",
+    "fips_code": "CO",
+    "level": 3,
+    "published_at": "2026-03-31T00:00:00+00:00",
+    "reason": "Reconsider travel to Colombia due to crime, terrorism, civil unrest, kidnapping, and natural disasters.",
+    "source_updated_at": "2026-03-31T00:00:00+00:00",
+    "summary_html": "Reconsider travel<p>to <b>Colombia </b>due to&nbsp;<b>crime, terrorism, civil unrest, </b>&nbsp;<b>kidnapping, and natural disasters.</b>&nbsp;Some areas have an increased risk. Read the entire Travel Advisory.</p>\n<p><span class='body-regular'>Violent crime is common in many areas of Colombia, including murder, assault, and robbery. Other crimes, such as drugging, extortion, kidnapping, and armed break-ins—including at hotels and other places tourists stay—also occur frequently in some regions. </span></p>\n<p><span class='body-regular'>Street crime occurs throughout Colombia and can quickly become violent. If you are targeted by criminals, do not resist. Police procedures and investigations in Colombia differ from those in the United States, and crimes against tourists are not always prosecuted. This can be a source of frustration for victims. </span></p>\n<p><span class='body-regular'><span class='header-callout'>Terrorism </span></span></p>\n<p><span class='body-regular'>There is risk of terrorist violence, including terrorist attacks and other activity, in Colombia. Visit the U.S. Department of State’s <a href='https://www.state.gov/country-reports-on-terrorism-2' target='_blank'>Country Reports on Terrorism</a> to learn more.  </span></p>\n<p><span class='body-regular'>Terrorists in Colombia may attack with little or no warning and target: </span></p>\n<ul>\n<li><span class='body-regular'>U.S. government facilities </span></li>\n<li><span class='body-regular'>Local government facilities </span></li>\n<li><span class='body-regular'>Tourist areas and attractions </span></li>\n<li><span class='body-regular'>Transportation centers </span></li>\n<li><span class='body-regular'>Shopping malls and markets </span></li>\n<li><span class='body-regular'>Military and police facilities </span></li>\n<li><span class='body-regular'>Hotels </span></li>\n<li><span class='body-regular'>Clubs </span></li>\n<li><span class='body-regular'>Restaurants </span></li>\n<li><span class='body-regular'>Airports </span></li>\n</ul>\n<p><span class='body-regular'>Police, military personnel, and their facilities are often targeted, including in large cities. In the past, attacks have included car bombs, grenades, explosive devices placed in buildings or on main roads, and the use of drones. </span></p>\n<p><span class='body-regular'>Illegal armed groups, including narcotrafficking groups and terrorist organizations, have increased in number and expanded into more regions of Colombia. In remote areas where these groups are fighting with the government, they use improvised explosive devices (IEDs) and landmines against rivals and government forces.  These explosives may be hidden in vehicles, attached to drones, or buried in the ground. Truck bombs have also been used to attack police and military installations. Civilians could be unintentionally harmed by IED attacks aimed at rival groups and government targets.  </span></p>\n<p><span class='body-regular'><span class='header-callout'>Demonstrations </span></span></p>\n<ul>\n<li><span class='body-regular'>Political demonstrations are common throughout Colombia and can: </span></li>\n<li><span class='body-regular'>Shut down roads and highways without notice or estimated reopening timelines. </span></li>\n<li><span class='body-regular'>Lead to road closures that reduce access to public transportation.  </span></li>\n<li><span class='body-regular'>Interrupt travel within and between cities. </span></li>\n<li><span class='body-regular'>Become violent and result in deaths and injuries. </span></li>\n</ul>\n<p><span class='body-regular'>Due to the risks, U.S. government employees working in Colombia <b>are prohibited from</b>: </span></p>\n<ul>\n<li><span class='body-regular'>Going to Colombia’s land borders with neighboring countries without special authorization. </span></li>\n<li><span class='body-regular'>Using motorcycles. </span></li>\n<li><span class='body-regular'>Hailing taxis from the street or using any form of public transportation. </span></li>\n</ul>\n<p><span class='body-regular'><span class='header-callout'>Natural Disasters </span></span></p>\n<p><span class='body-regular'>Colombia has many volcanoes that can become active, and earthquakes are common throughout the country. After seismic events, tsunami warnings may be issued for coastal areas. For current alerts and more information, consult the <a href='https://www.sgc.gov.co/' target='_blank'><span class='links_external'>Servicio Geologico Colombiano</span></a>. </span></p>\n<p><span class='body-regular'>Landslides are also a risk due to Colombia’s mountainous terrain and informal settlements in mountain cities such as Bogota and Medellin. </span></p>\n<p><span class='body-regular'><b>Do Not Travel to: </b></span></p>\n<p><span class='body-regular'><b>Arauca, Cauca (excluding Popayán), Valle del Cauca (excluding Cali) and Norte de Santander </b>departments due to<b> crime and terrorism</b>. </span></p>\n<p><span class='body-regular'>Within 10km/5mi<b> of the Colombia-Venezuela border region </b>due to<b> crime, kidnapping, conflict between armed groups, and the </b>risk of <b>detention</b>. </span></p>",
+    "title": "Colombia - Level 3: Reconsider Travel",
+    "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.col.html"
+   }
+  ],
+  "travel_advisory_history": [
+   {
+    "advisory_id": "col",
+    "country_code": "CO",
+    "id": 154,
+    "level": 3,
+    "observed_at": "2026-12-07T03:50:21.692284+00:00",
+    "published_at": "2026-03-31T00:00:00+00:00",
+    "title": "Colombia - Level 3: Reconsider Travel"
+   }
+  ],
+  "embassy_alerts": [
+   {
+    "alerts": [
+     {
+      "event": "A planned protest is scheduled to take place at the U.S. Embassy today, December 28, 2026. The protest is expected to begin at 11:00 a.m. but the exact time remains unconfirmed. Colombian National Police will maintain a presence near the Embassy and will close Carrera 45 adjacent to the Embassy at approximately 09:30 a.m. The street will remain closed throughout the day in anticipation of the protest. Embassy personnel are instructed to defer non-business travel to the Embassy on December 28. U.S. citizens should monitor local updates for the latest information, avoid protests as they have the potential to turn violent, and plan alternate routes. The Embassy will maintain regular hours, and previously scheduled consular appointments will be completed.",
+      "location": "Bogotá",
+      "posted_at": "2026-12-28T19:37:48.000Z",
+      "title": "Demonstration Alert: Planned Protest at U.S. Embassy, December 28, 2026",
+      "type": "demonstration",
+      "url": "https://co.usembassy.gov/demonstration-alert-planned-protest-at-u-s-embassy-december-28-2026/"
+     },
+     {
+      "event": "Reconsider Travel to Meta Department, including Villavicencio, Colombia",
+      "location": "Meta Department, including Villavicencio, Colombia",
+      "posted_at": "2026-11-26T16:50:58.000Z",
+      "title": "Security Alert: U.S. Embassy Colombia, November 26, 2026",
+      "type": "security",
+      "url": "https://co.usembassy.gov/security-alert-u-s-embassy-colombia-november-26-2026-2/"
+     },
+     {
+      "event": "Reconsider Travel to Nariño Department, including Pasto, Colombia",
+      "location": "Nariño Department, including Pasto, Colombia",
+      "posted_at": "2026-11-26T16:44:56.000Z",
+      "title": "Security Alert: U.S. Embassy Colombia, November 26, 2026",
+      "type": "security",
+      "url": "https://co.usembassy.gov/security-alert-u-s-embassy-colombia-november-26-2026/"
+     },
+     {
+      "event": "Colombian National Police are responding to an ongoing armed incident at the Éxito store in the La Castellana area of Cartagena. U.S. citizens are advised to avoid the area.",
+      "location": "Cartegena, Éxito supermarket, Avenida Pedro de Heredia, La Castellana sector",
+      "posted_at": "2026-11-24T18:14:27.000Z",
+      "title": "Security Alert: Armed Standoff at Éxito Supermarket, Avenida Pedro de Heredia, Cartagena",
+      "type": "security",
+      "url": "https://co.usembassy.gov/security-alert-armed-standoff-at-exito-supermarket-avenida-pedro-de-heredia-cartagena/"
+     },
+     {
+      "event": "The U.S. Embassy in Bogotá advises U.S. citizens that a planned demonstration by transporters, taxi drivers, and related groups is scheduled for today, Monday, 23 November 2026, beginning at approximately 12:00 noon. The demonstration is expected to start at Parque de los Hippies in Chapinero and proceed along Carrera Séptima toward the Federación Colombiana de Municipios (Carrera 7 with Calle 74). Significant traffic delays are possible along the Carrera Séptima corridor during the midday hours.",
+      "location": "Bogotá",
+      "posted_at": "2026-11-23T13:50:36.000Z",
+      "title": "Demonstration Alert: Planned Demonstration on Carrera Séptima, Bogotá – November 23",
+      "type": "demonstration",
+      "url": "https://co.usembassy.gov/demonstration-alert-planned-demonstration-on-carrera-septima-bogota-november-23/"
+     },
+     {
+      "event": "Labor unions, social organizations, and political opposition groups have called a national strike and demonstrations for Thursday, November 19, 2026, in Bogotá, Medellín, Cali, Barranquilla, and Bucaramanga.",
+      "location": "Colombia (countrywide), with expected activity in major cities including Bogotá, Medellín, Cali, Barranquilla, and Bucaramanga.",
+      "posted_at": "2026-11-17T21:01:16.000Z",
+      "title": "Security Alert: National Strike and Demonstrations – November 19, 2026",
+      "type": "demonstration",
+      "url": "https://co.usembassy.gov/security-alert-national-strike-and-demonstrations-november-19-2026/"
+     },
+     {
+      "event": "Cartagena Independence Day Festivities",
+      "location": "Cartagena, Colombia",
+      "posted_at": "2026-11-06T15:13:07.000Z",
+      "title": "Security Alert: Cartagena Independence Day (November 11–16, 2026)",
+      "type": "security",
+      "url": "https://co.usembassy.gov/security-alert-cartagena-independence-day-november-11-16-2026/"
+     },
+     {
+      "event": "On Monday, October 19, 2026, a protest titled “Jornada y Marcha Continental Contra el Fracking” (Continental Day and March Against Fracking) is scheduled to take place at the U.S. Embassy in Bogotá. The protest is expected to begin at 11:00 am but the exact time remains unconfirmed. The activity may cause traffic disruptions, road closures, and delays to public transportation in the Teusaquillo locality and surrounding areas. U.S. citizens should monitor local updates for the latest information, avoid protests as they have the potential to turn violent, and plan alternate routes.",
+      "location": "Bogota",
+      "posted_at": "2026-10-19T15:16:33.000Z",
+      "title": "Demonstration Alert: Planned Protest Near the U.S. Embassy – October 19, 2026",
+      "type": "demonstration",
+      "url": "https://co.usembassy.gov/demonstration-alert-planned-protest-near-the-u-s-embassy-october-19-2026/"
+     },
+     {
+      "event": "On Wednesday, October 14, 2026, a protest titled “Day of mobilization in preparation for the strike against the Government” will take place. The exact time and meeting place remain unconfirmed, though the activity is expected to coincide with other mobilizations that day and may cause traffic disruptions, road closures, and delays to public transportation in central Bogotá, particularly in the localities of La Candelaria, Santa Fe, Teusaquillo, and Usme. U.S. citizens should monitor local updates for the latest information, avoid protests as they have the potential to turn violent, and plan alternate routes.",
+      "location": "Bogota",
+      "posted_at": "2026-10-13T21:28:52.000Z",
+      "title": "Demonstration Alert: Planned Protests in Bogota October 14",
+      "type": "demonstration",
+      "url": "https://co.usembassy.gov/demonstration-alert-planned-protests-in-bogota-october-14/"
+     }
+    ],
+    "country_code": "CO",
+    "fetched_at": "2026-12-29T03:07:56.035+00:00",
+    "last_error": null,
+    "ok": true
+   }
+  ]
+ },
+ "live_checks": [
+  {
+   "place_key": "US:miami beach:fl:miami international airport (mia)",
+   "start_date": "2026-12-31",
+   "end_date": "2026-12-31",
+   "checked_at": "2026-12-29T02:28:47.459011+00:00",
+   "items": [
+    {
+     "area": "Miami International Airport (MIA)",
+     "category": "airport_disruption",
+     "effect": "190+ cancellations, 330+ delays; baggage delays; rebooking waits",
+     "end_date": "2026-12-31",
+     "event": "FAA Cuba airspace ban; cascading MIA delays",
+     "key": "live:airport_disruption:faa-cuba-airspace-ban-cascading-mia-dela:2026-12",
+     "line": "FAA Cuba airspace ban; cascading MIA delays reported at Miami International Airport (MIA), Dec 28–31: 190+ cancellations, 330+ delays; baggage delays; rebooking waits (Miami International Airport).",
+     "major": true,
+     "official": true,
+     "reported_date": "2026-12-28",
+     "scope": "airport",
+     "source_name": "Miami International Airport",
+     "sources": [
+      {
+       "title": "MIA statement about flights to Cuba",
+       "url": "https://news.miami-airport.com/mia-statement-about-flights-to-cuba"
+      }
+     ],
+     "start_date": "2026-12-28",
+     "where": "Miami International Airport (MIA)"
+    },
+    {
+     "area": "Miami metro area (broader regional impact)",
+     "category": "military",
+     "effect": "Mass flight cancellations and delays at MIA; ongoing uncertainty",
+     "end_date": "2026-12-31",
+     "event": "U.S. military airstrikes on Cuba",
+     "key": "live:military:u-s-military-airstrikes-on-cuba:2026-12",
+     "line": "U.S. military airstrikes on Cuba reported in Miami metro area (broader regional impact), Dec 28–31: Mass flight cancellations and delays at MIA; ongoing uncertainty (CBS News and wsvn.com).",
+     "major": true,
+     "official": false,
+     "reported_date": "2026-12-28",
+     "scope": "regional",
+     "source_name": "CBS News and wsvn.com",
+     "sources": [
+      {
+       "title": "Live updates on U.S. military action in Cuba: What's next and how ...",
+       "url": "https://www.cbsnews.com/miami/live-updates/cuba-military-strike-updates-south-florida-reactions/"
+      },
+      {
+       "title": "MIA cancels all flights to and from Cuba following US airstrikes; ...",
+       "url": "https://wsvn.com/news/us-world/mia-cancels-cuba-flights/"
+      }
+     ],
+     "start_date": "2026-12-28",
+     "where": "Miami metro area (broader regional impact)"
+    },
+    {
+     "area": "SW 8th St (SW 32nd–37th Ave), Little Havana, Miami",
+     "category": "closure",
+     "effect": "Road closed to traffic; drivers advised to use alternate routes",
+     "end_date": "2026-12-28",
+     "event": "Calle Ocho closure, Little Havana gatherings",
+     "key": "live:closure:calle-ocho-closure-little-havana-gatheri:2026-12",
+     "line": "Calle Ocho closure, Little Havana gatherings reported in SW 8th St (SW 32nd–37th Ave), Little Havana, Miami, Dec 28: Road closed to traffic; drivers advised to use alternate routes (local10.com and CBS News).",
+     "major": false,
+     "official": false,
+     "reported_date": "2026-12-28",
+     "scope": "area",
+     "source_name": "local10.com and CBS News",
+     "sources": [
+      {
+       "title": "Traffic alert: Police officers close Eighth Street in Miami’s ...",
+       "url": "https://www.local10.com/traffic/2026/12/28/traffic-alert-police-officers-close-eighth-street-in-miamis-little-havana/"
+      },
+      {
+       "title": "Live updates on U.S. military action in Cuba: What's next and how ...",
+       "url": "https://www.cbsnews.com/miami/live-updates/cuba-military-strike-updates-south-florida-reactions/"
+      },
+      {
+       "title": "Cuban Americans in Little Havana, SW Miami-Dade and Hialeah rejoice, ...",
+       "url": "https://wsvn.com/news/local/miami-dade/cubans-celebrate-us-cuba-strikes/"
+      }
+     ],
+     "start_date": "2026-12-28",
+     "where": "SW 8th St (SW 32nd–37th Ave), Little Havana, Miami"
+    },
+    {
+     "area": "Little Havana and Torch of Friendship, Miami",
+     "category": "protest",
+     "effect": "",
+     "end_date": "2026-12-28",
+     "event": "Gatherings and anti-war protest, Cuba strikes",
+     "key": "live:protest:gatherings-and-anti-war-protest-cuba-str:2026-12",
+     "line": "Gatherings and anti-war protest, Cuba strikes reported in Little Havana and Torch of Friendship, Miami, Dec 28 (CBS News and cbs17.com).",
+     "major": true,
+     "official": false,
+     "reported_date": "2026-12-28",
+     "scope": "area",
+     "source_name": "CBS News and cbs17.com",
+     "sources": [
+      {
+       "title": "Live updates on U.S. military action in Cuba: What's next and how ...",
+       "url": "https://www.cbsnews.com/miami/live-updates/cuba-military-strike-updates-south-florida-reactions/"
+      },
+      {
+       "title": "Hundreds celebrate US strikes on Cuba in Miami’s Little Havana ...",
+       "url": "https://www.cbs17.com/news/ap-hundreds-celebrate-us-strikes-on-cuba-in-miamis-little-havana-neighborhood/"
+      }
+     ],
+     "start_date": "2026-12-28",
+     "where": "Little Havana and Torch of Friendship, Miami"
+    }
+   ]
+  },
+  {
+   "place_key": "US:miami beach:fl:miami international airport (mia)",
+   "start_date": "2026-12-28",
+   "end_date": "2026-12-28",
+   "checked_at": "2026-12-29T02:28:31.560257+00:00",
+   "items": [
+    {
+     "area": "Miami International Airport (MIA)",
+     "category": "airport_disruption",
+     "effect": "150+ cancellations, 300+ delays; baggage and rebooking delays",
+     "end_date": "2026-12-28",
+     "event": "FAA Cuba airspace closure: mass cancellations & delays",
+     "key": "live:airport_disruption:faa-cuba-airspace-closure-mass-cancellat:2026-12",
+     "line": "FAA Cuba airspace closure: mass cancellations & delays reported at Miami International Airport (MIA), Dec 28: 150+ cancellations, 300+ delays; baggage and rebooking delays (Miami International Airport).",
+     "major": true,
+     "official": true,
+     "reported_date": "2026-12-28",
+     "scope": "airport",
+     "source_name": "Miami International Airport",
+     "sources": [
+      {
+       "title": "MIA statement about flights to Cuba",
+       "url": "https://news.miami-airport.com/mia-statement-about-flights-to-cuba"
+      }
+     ],
+     "start_date": "2026-12-28",
+     "where": "Miami International Airport (MIA)"
+    },
+    {
+     "area": "Miami International Airport (MIA), Runway 27 / taxiways",
+     "category": "security_event",
+     "effect": "73-min ground stop; avg 41-min delay; 2 taxiways closed",
+     "end_date": "2026-12-28",
+     "event": "Air France Flt 90 potential threat; FAA ground stop",
+     "key": "live:security_event:air-france-flt-90-potential-threat-faa-g:2026-12",
+     "line": "Air France Flt 90 potential threat; FAA ground stop reported at Miami International Airport (MIA), Runway 27 / taxiways, Dec 28: 73-min ground stop; avg 41-min delay; 2 taxiways closed (local10.com and Fox News).",
+     "major": true,
+     "official": false,
+     "reported_date": "2026-12-28",
+     "scope": "airport",
+     "source_name": "local10.com and Fox News",
+     "sources": [
+      {
+       "title": "Air France flight grounded at MIA due to ‘potential threat,’ ...",
+       "url": "https://www.local10.com/news/local/2026/12/28/air-france-flight-grounded-at-mia-due-to-potential-threat-deputies-say/"
+      },
+      {
+       "title": "Potential threat involving Air France flight at Miami airport prompts ...",
+       "url": "https://www.foxnews.com/us/potential-threat-involving-air-france-flight-miami-airport-prompts-security-sweep-ground-stop-lifted"
+      },
+      {
+       "title": "‘Potential threat' involving aircraft investigated at Miami ...",
+       "url": "https://www.nbcmiami.com/news/local/potential-threat-involving-aircraft-investigated-at-miami-international-airport/3905000/"
+      }
+     ],
+     "start_date": "2026-12-28",
+     "where": "Miami International Airport (MIA), Runway 27 / taxiways"
+    },
+    {
+     "area": "Havana, Cuba (approx. 90 miles from Miami)",
+     "category": "military",
+     "effect": "",
+     "end_date": "2026-12-28",
+     "event": "U.S. F-35 airstrikes on Cuban naval shipyard, Havana",
+     "key": "live:military:u-s-f-35-airstrikes-on-cuban-naval-shipy:2026-12",
+     "line": "U.S. F-35 airstrikes on Cuban naval shipyard, Havana reported in Havana, Cuba (approx. 90 miles from Miami), Dec 28 (NBC News and CBS News).",
+     "major": true,
+     "official": false,
+     "reported_date": "2026-12-28",
+     "scope": "regional",
+     "source_name": "NBC News and CBS News",
+     "sources": [
+      {
+       "title": "U.S. launches military strike on Cuba",
+       "url": "https://www.nbcnews.com/world/latin-america/us-launches-military-strike-cuba-rcna616710"
+      },
+      {
+       "title": "U.S. military launches strikes against Cuba following weeks of ...",
+       "url": "https://www.cbsnews.com/news/cuba-us-military-strikes/"
+      }
+     ],
+     "start_date": "2026-12-28",
+     "where": "Havana, Cuba (approx. 90 miles from Miami)"
+    },
+    {
+     "area": "Calle Ocho (SW 8th St), Little Havana, Miami",
+     "category": "closure",
+     "effect": "Road closure; no reopening timeline given",
+     "end_date": "2026-12-28",
+     "event": "Calle Ocho closed by Miami Police for Cuba crowds",
+     "key": "live:closure:calle-ocho-closed-by-miami-police-for-cu:2026-12",
+     "line": "Calle Ocho closed by Miami Police for Cuba crowds reported in Calle Ocho (SW 8th St), Little Havana, Miami, Dec 28: Road closure; no reopening timeline given (CBS News).",
+     "major": false,
+     "official": false,
+     "reported_date": "2026-12-28",
+     "scope": "area",
+     "source_name": "CBS News",
+     "sources": [
+      {
+       "title": "Live updates on U.S. military action in Cuba: What's next and how ...",
+       "url": "https://www.cbsnews.com/miami/live-updates/cuba-military-strike-updates-south-florida-reactions/"
+      }
+     ],
+     "start_date": "2026-12-28",
+     "where": "Calle Ocho (SW 8th St), Little Havana, Miami"
+    },
+    {
+     "area": "301 Biscayne Blvd, Miami (Torch of Friendship)",
+     "category": "protest",
+     "effect": "",
+     "end_date": "2026-12-28",
+     "event": "Anti-war demonstration, Torch of Friendship / Biscayne",
+     "key": "live:protest:anti-war-demonstration-torch-of-friendsh:2026-12",
+     "line": "Anti-war demonstration, Torch of Friendship / Biscayne reported in 301 Biscayne Blvd, Miami (Torch of Friendship), Dec 28 (CBS News and local10.com).",
+     "major": true,
+     "official": false,
+     "reported_date": "2026-12-28",
+     "scope": "area",
+     "source_name": "CBS News and local10.com",
+     "sources": [
+      {
+       "title": "Live updates on U.S. military action in Cuba: What's next and how ...",
+       "url": "https://www.cbsnews.com/miami/live-updates/cuba-military-strike-updates-south-florida-reactions/"
+      },
+      {
+       "title": "Travel disruptions deepen in the Caribbean and beyond after the ...",
+       "url": "https://www.local10.com/news/florida/2026/12/28/travel-disruptions-deepen-in-the-caribbean-and-beyond-after-the-us-attacks-cuba/"
+      }
+     ],
+     "start_date": "2026-12-28",
+     "where": "301 Biscayne Blvd, Miami (Torch of Friendship)"
+    }
+   ]
+  },
+  {
+   "place_key": "CO:barranquilla:atlántico:ernesto cortissoz airport (baq)",
+   "start_date": "2026-12-28",
+   "end_date": "2026-12-31",
+   "checked_at": "2026-12-29T01:15:58.692049+00:00",
+   "items": [
+    {
+     "area": "Barranquilla–Cartagena (Vía al Mar) national corridor",
+     "category": "rule",
+     "effect": "Freight trucks ≥3.4t banned on corridor; Dec 31 08:00–23:00",
+     "end_date": "2027-01-03",
+     "event": "Heavy-vehicle road restriction, New Year period",
+     "key": "live:rule:heavy-vehicle-road-restriction-new-year-:2026-12",
+     "line": "Heavy-vehicle road restriction, New Year period in Barranquilla–Cartagena (Vía al Mar) national corridor, in force Dec 31–Jan 3: Freight trucks ≥3.4t banned on corridor; Dec 31 08:00–23:00 (Ministerio de Transporte de Colombia / Infobae).",
+     "major": true,
+     "official": true,
+     "reported_date": "2026-12-23",
+     "scope": "regional",
+     "source_name": "Ministerio de Transporte de Colombia / Infobae",
+     "sources": [
+      {
+       "title": "Boletín Estratégico de Seguridad y Movilidad",
+       "url": "https://mintransporte.gov.co/publicaciones/12452/boletin-estrategico-de-seguridad-y-movilidad/"
+      }
+     ],
+     "start_date": "2026-12-31",
+     "where": "Barranquilla–Cartagena (Vía al Mar) national corridor"
+    },
+    {
+     "area": "Mercado Público area, central Barranquilla",
+     "category": "closure",
+     "effect": "24-hr partial lane closures on affected blocks through Dec 31",
+     "end_date": "2026-12-31",
+     "event": "Partial road closures, public market infrastructure works",
+     "key": "live:closure:partial-road-closures-public-market-infr:2026-11",
+     "line": "Partial road closures, public market infrastructure works reported in Mercado Público area, central Barranquilla, Nov 13–Dec 31: 24-hr partial lane closures on affected blocks through Dec 31 (Secretaría de Tránsito y Seguridad Vial de).",
+     "major": false,
+     "official": true,
+     "reported_date": "2026-11-13",
+     "scope": "area",
+     "source_name": "Secretaría de Tránsito y Seguridad Vial de",
+     "sources": [
+      {
+       "title": "Cierres parciales y temporales en sectores del mercado público por obras de recuperación de infraestructura",
+       "url": "https://barranquilla.gov.co/transito/cierres-parciales-y-temporales-en-sectores-del-mercado-publico-por-obras-de-recuperacion-de-infraestructura"
+      }
+     ],
+     "start_date": "2026-11-13",
+     "where": "Mercado Público area, central Barranquilla"
+    }
+   ]
+  }
+ ],
+ "expect": {
+  "ground": [
+   {
+    "match": "190\\+ cancellations and \\d+\\+ delays at MIA today$",
+    "why": "the floor on MIA's reported counts (the highest report, 190+), merged into the cause"
+   },
+   {
+    "match": "^U\\.S\\. F-35 airstrikes on Cuban naval shipyard in Havana on Dec 28$",
+    "why": "the story, once (two checks reported it in different words)"
+   }
+  ],
+  "not": [
+   "uncertain",
+   "[Bb]aggage",
+   "rebook",
+   ";",
+   "broader",
+   "approx\\.",
+   "150\\+ cancellations"
+  ],
+  "not_on": [
+   {
+    "when": "back home",
+    "match": "demonstration|protest"
+   }
+  ],
+  "floors": {
+   "MIA": "reported:cancelled_count"
+  },
+  "breaking": {
+   "brief": [
+    "^U\\.S\\. (F-35|military) airstrikes on Cuba",
+    "190\\+ cancellations"
+   ],
+   "brief_not": [
+    "[Bb]aggage",
+    "rebook",
+    "waiver",
+    "uncertain"
+   ],
+   "places": [
+    "^US Embassy Colombia demonstration alert, Dec 28"
+   ]
+  }
+ }
+}

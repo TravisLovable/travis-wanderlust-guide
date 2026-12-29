@@ -395,7 +395,7 @@ export function parseItems(text: string): Raw[] | null {
 const ALARMING = /\b(chaos|chaotic|terror|terrifying|horrific|nightmare|panic|carnage|mayhem|bloodbath|siege|invasion|invaders?|crackdown|raids?|swarm(ed|ing)?|hordes?|thugs?|illegals?|illegal (aliens?|immigrants?)|regime|radical|extremists?|far[- ](left|right)|fascis\w*|tyrann\w*|outrage\w*|shocking|brutal|slaughter)\b/i;
 const OPINION = /\b(should|must|outrageous|shameful|unfair|unjust|cruel|heroic|disgrace\w*|sadly|unfortunately|luckily|thankfully|we|i|our)\b/i;
 /** A guess, not a statement: never in a Breaking line. */
-export const SPECULATION = /\b(may|might|could|likely|unlikely|expected|expect(s|ing)?|possibl[ey]|probabl[ey]|anticipated?|feared|rumou?r(s|ed)?|unconfirmed|reportedly|appears? to|seems? to)\b/i;
+export const SPECULATION = /\b(may|might|could|likely|unlikely|expected|expect(s|ing)?|possibl[ey]|probabl[ey]|anticipated?|feared|rumou?r(s|ed)?|unconfirmed|reportedly|appears? to|seems? to|uncertain(ty)?|unclear|unknown)\b/i;
 const EVASION = /\b(avoid\w*|evad\w*|bypass\w*|hid(e|ing)|steer clear|stay away|get around|escap\w*|tip[- ]?offs?|warn (others|friends)|without being (seen|caught|stopped|checked))\b/i;
 
 const CATS = new Set<LiveCategory>([

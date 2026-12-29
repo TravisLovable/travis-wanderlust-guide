@@ -162,6 +162,10 @@ export function buildBreaking(a: { entries: Entry[]; merged: Merged[]; stops: Li
   }
   for (const e of news) {
     if (e === root || merged.some((m) => m.ex === e) || !CONDITIONS.has(e.it.category) || !recent(e, today)) continue;
+    // Another report of the counts at a merged airport is in Flights already.
+    if (merged.some((m) => m.iata === e.it.airport) && (e.it.cancelled != null || e.it.delayed != null)) continue;
+    // Another report of the story itself.
+    if (ROOT[e.it.category] != null && e.it.category === root.it.category && linked(text(e), text(root), cities)) continue;
     const h = a.headlineOf(e);
     if (!sayable(h)) continue;
     places.push({ text: `${h} (${rangeLabel(e.it.start_date, e.it.end_date)})`, sources: srcOf(e.it) });
@@ -175,7 +179,8 @@ export function buildBreaking(a: { entries: Entry[]; merged: Merged[]; stops: Li
   // Places: the destination's advisories first, then a condition at a trip place if it still fits.
   const said = places.map((p) => (p.short ?? p.text).replace(/ \([^()]*\)$/, ""));
   let s3 = said.length ? `${said[0]}.` : "";
-  if (said[1] && [s1, s2, s3].join(" ").length + said[1].length < BRIEF_MAX) s3 = `${said[0]}; ${lc(said[1])}.`;
+  // The second keeps its capital: it may start with a name ("Air France …").
+  if (said[1] && [s1, s2, s3].join(" ").length + said[1].length < BRIEF_MAX) s3 = `${said[0]}; ${said[1]}.`;
   const brief = [s1, s2, s3].filter(Boolean).join(" ");
 
   return { headline: cap(rootWhat), when: md(root.it.start_date), story, outlook, places, flights, brief, folded: [...folded] };

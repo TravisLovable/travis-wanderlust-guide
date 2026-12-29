@@ -74,7 +74,7 @@ export function cleanWhat(event: string, category?: string): { what: string; res
   let e = noParens(event).replace(/\s*&\s*/g, " and ");
   let rest = "";
   if (category !== "election") {
-    const m = e.match(/^([^:]{3,}?):\s*(.+)$/);
+    const m = e.match(/^([^:;]{3,}?)[:;]\s*(.+)$/);
     if (m) [e, rest] = [m[1], m[2]];
   }
   // After a comma, dash or slash comes a place or a list, never part of what.
@@ -120,6 +120,7 @@ export function headlineProblems(h: string, places: string[] = []): string[] {
   // An airport by its code and by its name: "at MIA at Miami International Airport".
   if (/\b[A-Z]{3}\b/.test(body) && /\bairport\b/i.test(body)) out.push("airport named twice");
   if (/\//.test(body)) out.push("slash");
+  if (/;/.test(body)) out.push("semicolon");
   if (VAGUE_PLACE.test(body)) out.push("vague place wording");
   if ((body.match(/:/g) ?? []).length > 1) out.push("more than one colon");
   if (body.length > 120) out.push("too long");
