@@ -55,8 +55,12 @@ type GroundAlertItem = {
 };
 type LiveAlertItem = {
   line: string; city: string; role: string; major: boolean; source_name: string; start_date: string; end_date: string;
-  /** The next flight through the airport it's about (UTC): within 72 h, an urgent text goes out at any hour. */
+  /** The next flight through the airport it's about (UTC). */
   flight_utc?: string | null;
+  /** That flight's scheduled departure (UTC): within 4 hours, the text goes out at any hour. */
+  flight_dep_utc?: string | null;
+  /** Live category (crime, protest, strike...): decides whether it's an urgent safety item. */
+  category?: string;
   /** FAA / flight-data signal (airportStatus.ts) rather than a news item. */
   aviation?: boolean;
 };
@@ -150,7 +154,7 @@ export async function collectState(db: Db, trip: Trip, who: Traveler): Promise<A
         short: it.short,
         what_to_do: it.what_to_do,
         source_name: it.source_name,
-        // Embassy alerts follow quiet hours and the daily limit like other news.
+        // Area safety warnings are urgent (sent at any hour); dated embassy alerts follow quiet hours and the daily limit.
         urgent: it.kind === "safety" && !it.ages_out,
         ...(it.ages_out ? { ages_out: true } : {}),
         ...(it.alert_text ? { fact: it.alert_text.fact, fact_short: it.alert_text.fact_short, url: it.source_url } : {}),
@@ -438,69 +442,116 @@ export const capFirst = cap;
 
 // --------------------------------------------------------------- delivery
 
-export const SEND_FROM_HOUR = 9; // local, inclusive
-export const SEND_UNTIL_HOUR = 20; // local, exclusive
+/** Quiet hours, in the traveler's current local time: nothing goes out from 9 pm to 6 am, except the two cases below. */
+export const QUIET_FROM_HOUR = 21; // local, inclusive
+export const QUIET_UNTIL_HOUR = 6; // local, exclusive
 export const DAILY_CAP = 2;
-/** Urgent alerts for a trip starting within this many hours (or under way) go out at any hour. */
+/** Trips starting within this many hours (or under way) are rechecked more often. */
 export const URGENT_ANY_HOUR_WITHIN_H = 48;
-/** Urgent alerts about an airport on the trip go out at any hour within this many hours of a flight through it. */
-export const URGENT_FLIGHT_WITHIN_H = 72;
+/** A text about a flight departing within this many hours goes out at any hour. */
+export const FLIGHT_ANY_HOUR_WITHIN_H = 4;
 
 export const hoursUntil = (startDate: string, now: Date) => (Date.parse(`${startDate}T00:00:00Z`) - now.getTime()) / 3_600_000;
 
+export const isQuietHour = (h: number) => h >= QUIET_FROM_HOUR || h < QUIET_UNTIL_HOUR;
+
+/** Live categories that are about the traveler's safety (strikes, elections and closures are not). */
+const SAFETY_LIVE = new Set(["crime", "enforcement", "protest", "military", "state_action", "security_event", "weather_warning"]);
+
 /**
- * Sending window (traveler's home time) and per-trip daily cap. Urgent alerts
- * are never capped and never count toward the cap (deliveredTodayForTrip
- * counts non-urgent texts only).
+ * An urgent safety item: an area safety warning (Ground), a travel advisory
+ * raised to level 3 or 4, or major live news about crime, enforcement,
+ * unrest, military or state action, a security operation or a weather warning.
  */
-export function deliveryDecision(a: { localHour: number; urgent: boolean; deliveredTodayForTrip: number; hoursUntilStart: number; hoursUntilFlight?: number | null }):
+export function isUrgentSafety(a: { kind: string; urgent: boolean; detail?: unknown }): boolean {
+  if (!a.urgent) return false;
+  if (a.kind === "ground_new" || a.kind === "advisory_up") return true;
+  const cat = (a.detail as { category?: string } | null)?.category;
+  return a.kind === "live_new" && !!cat && SAFETY_LIVE.has(cat);
+}
+
+/**
+ * Quiet hours (9 pm to 6 am, traveler's current local time) and the per-trip
+ * daily cap. Two kinds of text always go out, at any hour and past the cap:
+ * urgent safety items, and texts about a flight departing within 4 hours.
+ * Other urgent texts wait out quiet hours but are never capped and never count
+ * toward the cap (deliveredTodayForTrip counts non-urgent texts only).
+ */
+export function deliveryDecision(a: { localHour: number; urgent: boolean; urgentSafety: boolean; deliveredTodayForTrip: number; hoursUntilDeparture?: number | null }):
   "deliver" | "wait_hours" | "wait_cap" {
-  // Urgent and the trip is close or under way: the traveler needs it now, even overnight.
-  if (a.urgent && a.hoursUntilStart <= URGENT_ANY_HOUR_WITHIN_H) return "deliver";
-  // Urgent, about an airport they fly through within 72 hours (or just did): quiet hours don't apply.
-  if (a.urgent && a.hoursUntilFlight != null && a.hoursUntilFlight > -6 && a.hoursUntilFlight <= URGENT_FLIGHT_WITHIN_H) return "deliver";
-  if (a.localHour < SEND_FROM_HOUR || a.localHour >= SEND_UNTIL_HOUR) return "wait_hours";
+  if (a.urgentSafety) return "deliver";
+  if (a.hoursUntilDeparture != null && a.hoursUntilDeparture > 0 && a.hoursUntilDeparture <= FLIGHT_ANY_HOUR_WITHIN_H) return "deliver";
+  if (isQuietHour(a.localHour)) return "wait_hours";
   if (!a.urgent && a.deliveredTodayForTrip >= DAILY_CAP) return "wait_cap";
   return "deliver";
+}
+
+/**
+ * Where the traveler is now, for quiet hours. With flights: the arrival
+ * airport of the last flight that has departed (home before the first one).
+ * Without: the destination during the trip's dates, home otherwise.
+ */
+export function whereNow(
+  trip: { start_date: string; end_date: string; latitude: number | null; longitude: number | null },
+  legs: { arr_iata: string; sched_dep_utc?: string | null; dep_date: string }[],
+  now: Date,
+  localDay: string,
+): { lat: number; lng: number } | "home" {
+  const timed = legs.filter((l) => Date.parse(l.sched_dep_utc ?? "") > 0);
+  if (timed.length) {
+    const gone = timed.filter((l) => Date.parse(l.sched_dep_utc!) <= now.getTime()).sort((x, y) => x.sched_dep_utc!.localeCompare(y.sched_dep_utc!));
+    const last = gone[gone.length - 1];
+    const a = last ? airportByCode(last.arr_iata) : null;
+    return a ? { lat: a.lat, lng: a.lng } : "home";
+  }
+  if (trip.latitude != null && trip.longitude != null && localDay >= trip.start_date && localDay <= trip.end_date) {
+    return { lat: trip.latitude, lng: trip.longitude };
+  }
+  return "home";
 }
 
 // ------------------------------------------------------------ live layer
 
 /** Airports and routes of a watched trip: from its flights, else the nearest airports to home and the destination on the trip's first and last days. */
-export function watchedAirports(trip: Trip, legs: StopLeg[], home: { lat: number; lng: number } | null): { trip: TripAirports; flightUtc: (iata: string) => string | null } {
+export function watchedAirports(trip: Trip, legs: StopLeg[], home: { lat: number; lng: number } | null): {
+  trip: TripAirports;
+  flightUtc: (iata: string) => string | null;
+  /** The scheduled departure of that same flight (null without flight times). */
+  flightDepUtc: (iata: string) => string | null;
+} {
   const out: TripAirports = { airports: [], routes: [] };
-  const times = new Map<string, string[]>();
-  const add = (a: AirportRef | null, day: string, utc: string | null) => {
+  const times = new Map<string, { at: string; dep: string | null }[]>();
+  const add = (a: AirportRef | null, day: string, utc: string | null, dep: string | null) => {
     if (!a) return;
     const x = out.airports.find((y) => y.ref.iata === a.iata);
     if (x) x.days = [...new Set([...x.days, day])];
     else out.airports.push({ ref: a, days: [day] });
-    times.set(a.iata, [...(times.get(a.iata) ?? []), utc ?? `${day}T12:00:00Z`]);
+    times.set(a.iata, [...(times.get(a.iata) ?? []), { at: utc ?? `${day}T12:00:00Z`, dep }]);
   };
   if (legs.length) {
     for (const l of legs) {
       const dep = airportByCode(l.dep_iata), arr = airportByCode(l.arr_iata);
       const arrDay = (l.sched_arr_utc ?? "").slice(0, 10) || l.dep_date;
-      add(dep, l.dep_date, l.sched_dep_utc);
-      add(arr, arrDay, l.sched_arr_utc);
+      add(dep, l.dep_date, l.sched_dep_utc, l.sched_dep_utc ?? null);
+      add(arr, arrDay, l.sched_arr_utc, l.sched_dep_utc ?? null);
       if (dep && arr) out.routes.push({ from: dep, to: arr, day: l.dep_date });
     }
   } else {
     const dest = nearestAirport(trip.latitude, trip.longitude), from = home ? nearestAirport(home.lat, home.lng) : null;
     if (dest && from && dest.iata !== from.iata) {
-      add(from, trip.start_date, null);
-      add(dest, trip.start_date, null);
-      add(dest, trip.end_date, null);
-      add(from, trip.end_date, null);
+      add(from, trip.start_date, null, null);
+      add(dest, trip.start_date, null, null);
+      add(dest, trip.end_date, null, null);
+      add(from, trip.end_date, null, null);
       out.routes.push({ from, to: dest, day: trip.start_date }, { from: dest, to: from, day: trip.end_date });
     }
   }
   // The next flight through this airport that hasn't happened more than 6 hours ago.
-  const flightUtc = (iata: string) => {
+  const next = (iata: string) => {
     const now = Date.now();
-    return (times.get(iata) ?? []).filter((t) => Date.parse(t) > now - 6 * 3_600_000).sort()[0] ?? null;
+    return (times.get(iata) ?? []).filter((t) => Date.parse(t.at) > now - 6 * 3_600_000).sort((x, y) => x.at.localeCompare(y.at))[0] ?? null;
   };
-  return { trip: out, flightUtc };
+  return { trip: out, flightUtc: (iata) => next(iata)?.at ?? null, flightDepUtc: (iata) => next(iata)?.dep ?? null };
 }
 
 /**
@@ -526,7 +577,7 @@ export async function collectLive(db: Db, trip: Trip, who: Traveler, legs: StopL
     const it = signalItem(sig);
     out[it.key] = {
       line: it.line, city: sig.airport, role: "airport", major: true, source_name: it.source_name,
-      start_date: it.start_date, end_date: it.end_date, flight_utc: air.flightUtc(sig.iata), aviation: true,
+      start_date: it.start_date, end_date: it.end_date, flight_utc: air.flightUtc(sig.iata), flight_dep_utc: air.flightDepUtc(sig.iata), aviation: true,
     };
   }
   for (const [i, r] of results.entries()) {
@@ -534,12 +585,13 @@ export async function collectLive(db: Db, trip: Trip, who: Traveler, legs: StopL
     const items = r.ok ? r.items : r.partial ?? [];
     // News about one of the trip's airports counts as an airport disruption for the 72-hour rule.
     const codes = (stops[i].airports ?? []).map((l) => l.match(/\b([A-Z]{3})\b/)?.[1]).filter((c): c is string => !!c).map(canonicalIata);
-    const flight = codes.map(air.flightUtc).filter((t): t is string => !!t).sort()[0] ?? null;
+    const flightCode = codes.filter((c) => air.flightUtc(c)).sort((x, y) => air.flightUtc(x)!.localeCompare(air.flightUtc(y)!))[0];
+    const flight = flightCode ? air.flightUtc(flightCode) : null, flightDep = flightCode ? air.flightDepUtc(flightCode) : null;
     for (const it of surfaced(stops[i], items)) {
       out[it.key] ??= {
         line: it.line, city: stops[i].city, role: stops[i].role, major: it.major, source_name: it.source_name,
-        start_date: it.start_date, end_date: it.end_date,
-        ...(it.category === "airport_disruption" && flight ? { flight_utc: flight } : {}),
+        start_date: it.start_date, end_date: it.end_date, category: it.category,
+        ...(it.category === "airport_disruption" && flight ? { flight_utc: flight, ...(flightDep ? { flight_dep_utc: flightDep } : {}) } : {}),
       };
     }
   }
