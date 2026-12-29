@@ -266,10 +266,14 @@ export function routeSignals(programs: FlowProgram[], from: AirportRef, to: Airp
 //   (the airport country's public holidays, Dec 24–26, Dec 31, Jan 1)
 //   excluded. Relative rules need at least 3 baseline days.
 //   Absolute floor at a major airport (always triggers): 40+ cancellations,
-//   10%+ of the day's scheduled flights cancelled, or 30%+ of flights so far
-//   delayed 15+ minutes.
+//   or 10%+ of the day's scheduled flights cancelled.
+//   Delays: 30%+ of flights so far delayed 15+ minutes counts only when it's
+//   also at least 1.5 times the baseline. A busy hub is often 30–45% delayed
+//   on a normal day (MIA, every Monday Nov 16–Dec 21, 2026: 31–45%; the G20
+//   Monday, Dec 14: 60%), so the share alone doesn't trigger, and without a
+//   baseline delays don't either.
 //   Evaluated for the full day and for a rolling 3-hour window (the window:
-//   the same percentages with 30+ flights, or a jump over its own baseline).
+//   the same rules with 30+ flights, or a jump over its own baseline).
 
 /** Counts by scheduled local hour (0–23). */
 export type HourCounts = { c: number[]; d: number[]; n: number[] };
@@ -312,7 +316,7 @@ export function median(xs: number[]): number | null {
 
 export const BASELINE_WEEKS = 8;
 export const MIN_BASELINE_DAYS = 3;
-export const FLOOR = { cancelled: 40, cancelled_share: 0.10, delayed_share: 0.30, min_so_far: 50, window_min_flights: 30 } as const;
+export const FLOOR = { cancelled: 40, cancelled_share: 0.10, delayed_share: 0.30, delayed_vs_base: 1.5, min_so_far: 50, window_min_flights: 30 } as const;
 export const WINDOW_H = 3;
 
 export type Counts = { cancelled: number; delayed: number; flights: number; base_cancelled: number | null; base_delayed: number | null };
@@ -344,10 +348,11 @@ export function evaluate(iata: string, today: HourCounts, base: { date: string; 
   if (major) {
     if (day.cancelled >= FLOOR.cancelled) t.push("day:cancelled_count");
     else if (day.scheduled >= FLOOR.min_so_far && day.cancelled >= FLOOR.cancelled_share * day.scheduled) t.push("day:cancelled_share");
-    if (day.flights >= FLOOR.min_so_far && day.delayed >= FLOOR.delayed_share * day.flights) t.push("day:delayed_share");
+    const overNormal = (n: number, base: number | null) => base != null && n >= FLOOR.delayed_vs_base * base;
+    if (day.flights >= FLOOR.min_so_far && day.delayed >= FLOOR.delayed_share * day.flights && overNormal(day.delayed, day.base_delayed)) t.push("day:delayed_share");
     if (window.flights >= FLOOR.window_min_flights) {
       if (window.cancelled >= FLOOR.cancelled_share * window.flights) t.push("window:cancelled_share");
-      if (window.delayed >= FLOOR.delayed_share * window.flights) t.push("window:delayed_share");
+      if (window.delayed >= FLOOR.delayed_share * window.flights && overNormal(window.delayed, window.base_delayed)) t.push("window:delayed_share");
     }
   }
   if (enough) {

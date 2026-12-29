@@ -3,7 +3,7 @@ import {
   airportByCode, airportFromLabel, approx, baselineDates, evaluate, faaReason, faaSignals, type HourCounts, inWindow, median, minutesOf, nearestAirport,
   parseFlowPrograms, routeCrosses, routeSignals, signalItem, tally, trafficSignal,
 } from "./airportStatus.ts";
-import { signalGroundItem, toGroundItem, tripAirports } from "./groundTrip.ts";
+import { alreadyNamed, onStopDays, signalGroundItem, toGroundItem, tripAirports } from "./groundTrip.ts";
 import { deliveryDecision, liveChanges, watchedAirports } from "./tripAlerts.ts";
 import type { LiveStop } from "./groundLive.ts";
 
@@ -122,13 +122,28 @@ Deno.test("anomaly rule: the absolute floor at a major airport, with or without 
   assertEquals(ev(tally(board(20, 40, 20)), []).triggers, ["day:cancelled_count"]);
   // 10% of the day's flights cancelled (48 of 480 → count; 30 of 300 → share).
   assert(ev(tally(board(12, 30, 10)), []).triggers.includes("day:cancelled_share"));
-  // 30% of flights so far delayed (300 flights by 2 pm → 90+).
-  assert(ev(tally(board(20, 0, 95)), []).triggers.includes("day:delayed_share"));
+  // 30% of flights so far delayed (300 flights by 2 pm → 90+), and 1.5× a normal Monday (43 → 65+).
+  assert(ev(tally(board(20, 0, 95))).triggers.includes("day:delayed_share"));
   assertEquals(ev(tally(board(20, 0, 80)), []).triggers, []);
+  // No baseline: the delay share alone doesn't trigger (busy hubs are often 30–45% delayed).
+  assertEquals(ev(tally(board(20, 0, 95)), []).triggers, []);
   // Not a major airport: the floor doesn't apply, only the baseline.
   assertEquals(ev(tally(board(20, 40, 20)), [], 14, false).triggers, []);
   for (const hub of ["MIA", "JFK", "LAX", "ORD", "ATL", "LHR", "CDG", "NRT", "MEX", "BOG"]) assert(airportByCode(hub)!.major, hub);
   assert(!airportByCode("SMR")!.major); // Santa Marta: medium
+});
+
+Deno.test("anomaly rule: MIA's real Mondays (hour counts recorded Dec 29): a normal day isn't flagged, the G20 Monday is", () => {
+  const ev28 = JSON.parse(Deno.readTextFileSync(new URL("./golden/events/mia-2026-12-28.json", import.meta.url)));
+  const h = (d: string) => ev28.feeds[`adb:hours2:MIA:${d}`] as HourCounts;
+  const mondays = ["2026-12-21", "2026-12-14", "2026-12-07", "2026-11-30", "2026-11-23", "2026-11-16"];
+  // Dec 28, 7 pm: 43% delayed against a median Monday of about 40%.
+  const x = evaluate("MIA", h("2026-12-28"), mondays.map((d) => ({ date: d, h: h(d) })), 19, "Monday", "2026-12-28", true);
+  assertEquals(x.triggers, []);
+  assert(x.day.delayed >= 0.3 * x.day.flights); // the old 30% floor would have fired
+  // Dec 14 (the G20 summit), against the other five: 60% delayed.
+  const g20 = evaluate("MIA", h("2026-12-14"), mondays.filter((d) => d !== "2026-12-14").map((d) => ({ date: d, h: h(d) })), 19, "Monday", "2026-12-14", true);
+  assert(g20.triggers.includes("day:delayed_share"), g20.triggers.join() || JSON.stringify(g20.day));
 });
 
 Deno.test("anomaly rule: a rolling 3-hour window catches a sudden disruption", () => {
@@ -227,4 +242,22 @@ Deno.test("wording: airport codes keep their capitals; airport items have no rol
   assert(news.short.startsWith("Back home: taxi strike"));
   const code = toGroundItem({ ...signalItem(sig), event: "TSA lines over 2 hours" }, home);
   assert(code.short.startsWith("Back home: TSA lines"));
+});
+
+Deno.test("wording: a place the headline already names isn't repeated", () => {
+  assert(alreadyNamed("FAA Cuban airspace ban: mass cancellations & delays at MIA", "Miami International Airport (MIA)"));
+  assert(alreadyNamed("Anti-war demonstration, Torch of Friendship / Biscayne Blvd", "301 Biscayne Blvd (Torch of Friendship), downtown Miami"));
+  assert(!alreadyNamed("Taxi strike", "Miami International Airport (MIA)"));
+  // A whole word, not part of one ("MIAMI" doesn't name "MIA").
+  assert(!alreadyNamed("Miami marathon road closures", "Terminal D (MIA)"));
+  const it = { ...signalItem(trafficSignal(MIA, ev(tally(board(20, 83, 154))))!), event: "FAA Cuban airspace ban at MIA", where: "Miami International Airport (MIA)" };
+  const out = { role: "departure", city: "Miami Beach", start: "2026-12-28", end: "2026-12-28" } as LiveStop;
+  assertEquals(toGroundItem(it as never, out).headline, "On your way out: FAA Cuban airspace ban at MIA");
+});
+
+Deno.test("away from the destination, only items on the traveler's days there", () => {
+  const home = { role: "home", city: "Miami Beach", start: "2026-12-31", end: "2026-12-31" } as LiveStop;
+  assert(!onStopDays({ start_date: "2026-12-28", end_date: "2026-12-28" }, home));
+  assert(onStopDays({ start_date: "2026-12-28", end_date: "2027-01-02" }, home));
+  assert(onStopDays({ start_date: "2026-12-01", end_date: "2099-12-31" }, home));
 });

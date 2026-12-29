@@ -134,9 +134,22 @@ export async function tripStops(db: Db, a: {
   return buildTripStops({ ...a, destAirports, home });
 }
 
+/**
+ * The headline already says where: a part of the place ("MIA" of "Miami
+ * International Airport (MIA)", "Torch of Friendship" of "301 Biscayne Blvd
+ * (Torch of Friendship), downtown Miami") is in the event.
+ */
+export function alreadyNamed(event: string, where: string): boolean {
+  const e = fold(event);
+  return where.split(/[,/()]/).map((p) => fold(p.trim())).filter((p) => p.length >= 3)
+    .some((p) => new RegExp(`(^|[^a-z0-9])${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`).test(e));
+}
+
 /** A live item as a Ground card item: what, where, when, source (the source links to the page). */
 export function toGroundItem(it: LiveItem, stop: LiveStop): GroundItem {
-  const where = it.where ? ` ${/\b(airport|terminal|station|port|border|road|highway)\b/i.test(it.where) ? "at" : "in"} ${it.where}` : "";
+  const where = it.where && !alreadyNamed(it.event, it.where)
+    ? ` ${/\b(airport|terminal|station|port|border|road|highway)\b/i.test(it.where) ? "at" : "in"} ${it.where}`
+    : "";
   const home = stop.role === "departure" ? "On your way out: " : stop.role === "home" ? "Back home: " : "";
   const headline = it.category === "election" ? it.event : `${it.event}${where}`;
   return {
@@ -154,6 +167,9 @@ export function toGroundItem(it: LiveItem, stop: LiveStop): GroundItem {
 }
 
 /** The trip's airports with the days flown through them, and its routes (out: home → destination; back: destination → home). */
+/** The item's dates overlap the stop's days (an open end counts as still on). */
+export const onStopDays = (it: { start_date: string; end_date: string }, s: LiveStop) => it.start_date <= s.end && (it.end_date === OPEN_END || it.end_date >= s.start);
+
 export function tripAirports(stops: LiveStop[]): { trip: TripAirports; refs: (AirportRef | null)[][] } {
   const refs = stops.map((s) => s.role === "country" ? [] : (s.airports ?? []).map((l) => airportFromLabel(l, s)));
   const trip: TripAirports = { airports: [], routes: [] };
@@ -218,8 +234,9 @@ export async function tripLive(db: Db, stops: LiveStop[], timeoutMs = 45_000, op
     checked.push(s.role === "country" ? s.city : [s.city, ...(s.airports ?? [])].join(", "));
     for (const it of r.items) {
       if (it.category === "weather_warning" || keys.has(it.key)) continue;
-      // Away from the destination, only items that matter everywhere.
-      if (s.role !== "destination" && s.role !== "country" && !it.major) continue;
+      // Away from the destination, only items that matter everywhere, on the days the traveler is there
+      // (a protest in Miami on Dec 28 isn't "Back home" for a Dec 31 return).
+      if (s.role !== "destination" && s.role !== "country" && (!it.major || !onStopDays(it, s))) continue;
       keys.add(it.key);
       items.push(toGroundItem(it, s));
     }
