@@ -2,6 +2,7 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import { type GoldenEvent, replay } from "./replay.ts";
 import { AIRLINE_OWN, headlineProblems } from "../groundHeadline.ts";
 import { SPECULATION } from "../groundLive.ts";
+import { validateBreakingBrief } from "../briefBreaking.ts";
 
 const dir = new URL("./events/", import.meta.url);
 const events = [...Deno.readDirSync(dir)].filter((f) => f.name.endsWith(".json")).map((f) => f.name).sort();
@@ -42,6 +43,9 @@ for (const file of events) {
         const sentences = b.brief.split(/(?<=[a-z0-9)])\.\s+(?=[A-Z])/).length;
         assert(sentences <= 3, `brief has ${sentences} sentences: ${b.brief}`);
         assert(!SPECULATION.test(b.brief) && !AIRLINE_OWN.test(b.brief), b.brief);
+        // The brief's hard limits (40 words, 3 sentences, 5 lines on an iPhone SE, natural sentences).
+        assertEquals(validateBreakingBrief("Evening, Traveler.", b.brief, b.facts), [], b.brief);
+        assert(b.brief.startsWith(b.brief_parts[0].text), "the story leads the brief");
         for (const m of want.brief) assert(new RegExp(m).test(b.brief), `brief missing /${m}/: ${b.brief}`);
         for (const m of want.brief_not ?? []) assert(!new RegExp(m).test(b.brief), `brief has /${m}/: ${b.brief}`);
         if (want.story) assert(new RegExp(want.story).test(b.story.text), `story: ${b.story.text}`);

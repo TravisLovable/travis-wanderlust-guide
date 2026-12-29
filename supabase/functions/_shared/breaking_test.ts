@@ -38,7 +38,7 @@ Deno.test("Breaking: an official outlook is told, a guess never", () => {
   const curfew = item({ event: "Curfew in Barranquilla", category: "state_action", outlook: { text: "curfew lifted at 6 AM Dec 29", source_name: "Alcaldía de Barranquilla", url: "https://www.barranquilla.gov.co/x" } });
   const b = buildBreaking({ entries: [{ it: curfew, stop: BAQ }], merged: [], stops: [BAQ], today: "2026-12-28", headlineOf, advisory: null })!;
   assertEquals(b.outlook.map((o) => o.text), ["Curfew lifted at 6 AM Dec 29"]);
-  assert(b.brief.startsWith("Curfew in Barranquilla on Dec 28; curfew lifted at 6 AM Dec 29."), b.brief);
+  assertEquals(b.brief, "Curfew in Barranquilla was reported on Dec 28. Alcaldía de Barranquilla says the curfew lifted at 6 AM Dec 29.");
   assert(!sayable("airspace expected to reopen tonight"));
   assert(!sayable("rebooking waits at the counters"));
 });
