@@ -205,20 +205,21 @@ const scaleOf = (m: Merged) => {
 };
 
 /** Where the traveler is in the trip: today, and the trip's first and last days (YYYY-MM-DD). */
-export type Stage = { today: string; start: string; end: string };
+export type Stage = { today: string; start: string; end: string; departed?: boolean };
 const dayGap = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
 /**
  * Does a disruption at this airport matter to the traveler now?
  *   destination airport: always;
- *   departure airport: before leaving, within 3 days of the departure day (on it included); never once under way;
+ *   departure airport: before leaving, within 3 days of the departure day (on it included); never once under way
+ *     (past the first day, or the phone is at the destination: `departed`);
  *   return airport: on the return day (a disruption reported for today matters then).
  */
 export function airportRelevant(iata: string, stops: LiveStop[], st: Stage): boolean {
   const roles = new Set(stops.filter((s) => (s.airports ?? []).some((l) => l.includes(`(${iata})`) || l === iata)).map((s) => s.role));
   if (!roles.size) return true;
   if (roles.has("destination")) return true;
-  if (roles.has("departure") && st.today <= st.start && dayGap(st.today, st.start) <= 3) return true;
+  if (roles.has("departure") && !st.departed && st.today <= st.start && dayGap(st.today, st.start) <= 3) return true;
   if (roles.has("home") && st.today >= st.end) return true;
   return false;
 }

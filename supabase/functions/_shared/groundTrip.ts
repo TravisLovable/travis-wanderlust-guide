@@ -100,6 +100,8 @@ export function buildTripStops(a: {
   home: HomeInfo | null;
   /** The traveler's today (YYYY-MM-DD, their own clock). Past the first day, they've left: no departure stop. */
   today?: string | null;
+  /** They've left already (the phone is at the destination): no departure stop, whatever the date. */
+  departed?: boolean;
 }): LiveStop[] {
   const cc = a.place.country_code;
   const parts = a.place.formatted_address.split(",").map((s) => s.trim()).filter(Boolean);
@@ -112,7 +114,7 @@ export function buildTripStops(a: {
     const h = a.home;
     for (const s of [{ role: "departure" as const, start: a.start, end: a.start }, { role: "home" as const, start: a.end, end: a.end }]) {
       if (!isDue(s)) continue;
-      if (s.role === "departure" && a.today && a.today > a.start) continue;
+      if (s.role === "departure" && (a.departed || (a.today && a.today > a.start))) continue;
       stops.push({ ...s, city: h.city, region: h.region, country_code: h.country_code, lat: h.lat, lng: h.lng, ...(h.airports.length ? { airports: h.airports } : {}) });
     }
   }
@@ -138,6 +140,7 @@ export async function tripStops(db: Db, a: {
   end: string;
   homeCity?: string | null;
   today?: string | null;
+  departed?: boolean;
 }): Promise<LiveStop[]> {
   const [destAirports, home] = await Promise.all([
     destinationAirports(db, a.place).catch(() => []),
@@ -307,7 +310,7 @@ export function mergeAirports(entries: Entry[], traffic: Record<string, Anomaly>
  * Live Ground for a trip. Weather warnings are left to Weather (texts keep
  * them). Fresh checks run only for places that are due and not cached.
  */
-export async function tripLive(db: Db, stops: LiveStop[], timeoutMs = 45_000, opts: { news?: boolean; maxFetch?: number; today?: string | null } = {}): Promise<TripLive> {
+export async function tripLive(db: Db, stops: LiveStop[], timeoutMs = 45_000, opts: { news?: boolean; maxFetch?: number; today?: string | null; departed?: boolean } = {}): Promise<TripLive> {
   // Airports first (fast): what they show goes to the news check as a lead.
   const { trip, refs } = tripAirports(stops);
   // Up to ~10 paced AeroDataBox calls on a cold cache (about 1 a second).
@@ -355,7 +358,7 @@ export async function tripLive(db: Db, stops: LiveStop[], timeoutMs = 45_000, op
   // The trip's stage on the traveler's own clock: which airports matter now (breaking.ts airportRelevant).
   // Without the traveler's date: the earliest date it can be anywhere (UTC−12), so a traveler
   // still on their departure evening isn't taken for one who has left.
-  const stage = dest ? { today: opts.today ?? new Date(nowMs() - 12 * 3_600_000).toISOString().slice(0, 10), start: dest.start, end: dest.end } : undefined;
+  const stage = dest ? { today: opts.today ?? new Date(nowMs() - 12 * 3_600_000).toISOString().slice(0, 10), start: dest.start, end: dest.end, departed: opts.departed } : undefined;
   let breaking = buildBreaking({ entries: ents, merged: m.merged, stops, today: todayUtc(), advisory: null, headlineOf, stage });
   if (breaking && dest && opts.news !== false) {
     const since = entries.map((e) => e.it.start_date).filter((d) => d <= todayUtc() && d >= breakingSince(todayUtc())).sort()[0] ?? todayUtc();

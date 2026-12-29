@@ -209,6 +209,8 @@ Deno.serve(async (req) => {
   const br = b.brief as Json | undefined;
   // The traveler's today, on their own clock (the app sends it); else the earliest date it can be anywhere (UTC−12).
   const travelerToday = isDate(br?.today) ? br!.today as string : new Date(Date.now() - 12 * 3_600_000).toISOString().slice(0, 10);
+  // Left already: past the first day, or the phone is at the destination (the app's "In Tokyo").
+  const departed = br?.here === true || (!!checkin && travelerToday > checkin);
 
   // Live Ground (news and official sites) for the destination city and its
   // airports, the country, and the home airport within 3 days of travel
@@ -218,8 +220,8 @@ Deno.serve(async (req) => {
   const liveP: Promise<TripLive | null> = liveAttempted
     ? tripStops(db, {
       place: { name, formatted_address: address, country_code: cc, lat: p.lat, lng: p.lng }, start: checkin!, end: checkout!,
-      homeCity: typeof br?.originCity === "string" ? br.originCity : null, today: travelerToday,
-    }).then((stops) => tripLive(db, stops, undefined, { today: travelerToday })).catch((e) => (console.error("[trip-facts] live ground", String(e)), null))
+      homeCity: typeof br?.originCity === "string" ? br.originCity : null, today: travelerToday, departed,
+    }).then((stops) => tripLive(db, stops, undefined, { today: travelerToday, departed })).catch((e) => (console.error("[trip-facts] live ground", String(e)), null))
     : Promise.resolve(null);
   const NOT_YET = Symbol("pending");
   const soon = <T>(q: Promise<T>, ms: number) => Promise.race([q, new Promise<typeof NOT_YET>((r) => setTimeout(() => r(NOT_YET), ms))]);
@@ -257,7 +259,7 @@ Deno.serve(async (req) => {
         const end = isDate(br.end) ? br.end : checkout!;
         const firstName = typeof br.firstName === "string" && !/^traveler$/i.test(br.firstName.trim()) ? br.firstName.trim() : "";
         // Under way (past the first day, or the phone is there): the destination's clock ("Afternoon" at 1:55 PM in Tokyo).
-        const underWay = br.here === true || travelerToday > checkin!;
+        const underWay = departed;
         const tz = underWay ? await destTimeZone() : null;
         const hour = tz ? hourIn(tz) : typeof br.localHour === "number" && br.localHour >= 0 && br.localHour < 24 ? br.localHour : new Date().getUTCHours();
         const timeOfDay = hour < 12 ? "Morning" : hour < 17 ? "Afternoon" : "Evening";
