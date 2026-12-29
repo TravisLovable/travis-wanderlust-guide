@@ -3,6 +3,7 @@
 // never returned; the booking reference (PNR) is only used to tell whether
 // legs are on the same ticket (callers hash it, never store it).
 
+import { canonicalIata } from "./airportCodes.ts";
 export type BcbpLeg = {
   pnr: string;
   from: string;
@@ -25,7 +26,7 @@ export function parseBcbp(raw: string): { legs: BcbpLeg[] } | null {
     const num = f(16, 21).replace(/^0+(?=\d)/, "");
     const julianDay = Number(f(21, 24));
     if (!/^[A-Z]{3}$/.test(f(7, 10)) || !/^[A-Z]{3}$/.test(f(10, 13)) || !/^[A-Z0-9]{2,3}$/.test(carrier) || !julianDay) return null;
-    legs.push({ pnr: f(0, 7), from: f(7, 10), to: f(10, 13), carrier, flightNumber: `${carrier}${num.replace(/\s/g, "")}`, julianDay });
+    legs.push({ pnr: f(0, 7), from: canonicalIata(f(7, 10)), to: canonicalIata(f(10, 13)), carrier, flightNumber: `${carrier}${num.replace(/\s/g, "")}`, julianDay });
     const condSize = parseInt(s.slice(i + 35, i + 37), 16);
     i += 37 + (Number.isFinite(condSize) ? condSize : 0);
   }

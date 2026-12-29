@@ -9,6 +9,7 @@
 // names, seats, ticket numbers, booking reference (only a salted hash of it,
 // to tell same-ticket legs apart).
 
+import { canonicalIata } from "./airportCodes.ts";
 import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 import { AdbError, type AdbFlight, flightStatus } from "./aerodatabox.ts";
 import { hashPnr } from "./bcbp.ts";
@@ -107,7 +108,7 @@ export function parseTypedFlights(text: string, today = new Date()): WantedLeg[]
     const date = parseDate(seg, today) ?? (legs.length ? legs[legs.length - 1].date : null);
     if (!date) return null;
     const route = /\b([A-Z]{3})\s*(?:to|-|–|→|>)\s*([A-Z]{3})\b/.exec(seg);
-    legs.push({ flight_number: `${h[1]}${h[2].replace(/^0+(?=\d)/, "")}`, date, ...(route ? { from: route[1], to: route[2] } : {}) });
+    legs.push({ flight_number: `${h[1]}${h[2].replace(/^0+(?=\d)/, "")}`, date, ...(route ? { from: canonicalIata(route[1]), to: canonicalIata(route[2]) } : {}) });
   }
   return legs;
 }
@@ -191,7 +192,7 @@ export async function readFlightBytes(buf: Uint8Array, type: string, today = new
     const d = String(f.date ?? "").trim();
     const date = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : /^\d{2}-\d{2}$/.test(d) ? inferYear(Number(d.slice(0, 2)), Number(d.slice(3)), today) : null;
     if (!m || !date) continue;
-    const code = (s: unknown) => (/^[A-Z]{3}$/.test(String(s ?? "").toUpperCase()) ? String(s).toUpperCase() : undefined);
+    const code = (s: unknown) => (/^[A-Z]{3}$/.test(String(s ?? "").trim().toUpperCase()) ? canonicalIata(String(s)) : undefined);
     legs.push({ flight_number: `${m[1]}${m[2]}`, date, from: code(f.from_iata), to: code(f.to_iata) });
   }
   const pnr = String(out.booking_reference ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");

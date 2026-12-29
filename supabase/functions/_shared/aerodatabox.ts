@@ -2,6 +2,7 @@
 // set AERODATABOX_VIA = direct | apimarket | rapidapi, or leave it unset and the
 // first channel that accepts the key is used (and remembered for this instance).
 
+import { canonicalAirports, codeVariants } from "./airportCodes.ts";
 const KEY = () => Deno.env.get("AERODATABOX_API_KEY") ?? "";
 
 type Channel = "direct" | "apimarket" | "rapidapi";
@@ -23,8 +24,15 @@ export class AdbError extends Error {
 }
 
 /** GET a path (starting with "/"). Returns parsed JSON, or null for 204/404 (no such flight). */
-export function adbGet(path: string): Promise<unknown> {
-  return adbRequest("GET", path);
+export async function adbGet(path: string): Promise<unknown> {
+  // An airport's new code first, then its old one (feeds can lag a code change).
+  const m = path.match(/\/airports\/iata\/([A-Za-z]{3})(?=[/?]|$)/);
+  const codes = m ? codeVariants(m[1]) : [null];
+  for (const c of codes) {
+    const r = await adbRequest("GET", c && m ? path.replace(m[0], `/airports/iata/${c}`) : path);
+    if (r !== null) return canonicalAirports(r);
+  }
+  return null;
 }
 
 export async function adbRequest(method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<unknown> {

@@ -5,6 +5,7 @@
 // Texts: no "Travis:" prefix (the contact card shows it), lead with the action,
 // keep the source, max 320 characters. No weather.
 
+import { canonicalIata } from "./airportCodes.ts";
 import { advisoryFor, blankPagesFor, onTheGround } from "./onTheGround.ts";
 import {
   atCutoff, cutoffWithDate, EXPIRY_RE, formatExpiry, isUSPassport, needPhrase, parseValidity, passportOk,
@@ -532,7 +533,7 @@ export async function collectLive(db: Db, trip: Trip, who: Traveler, legs: StopL
     if (!r.ok) complete = false, console.error("[trip-alerts] live unavailable", stops[i].city, r.error);
     const items = r.ok ? r.items : r.partial ?? [];
     // News about one of the trip's airports counts as an airport disruption for the 72-hour rule.
-    const codes = (stops[i].airports ?? []).map((l) => l.match(/\b([A-Z]{3})\b/)?.[1]).filter((c): c is string => !!c);
+    const codes = (stops[i].airports ?? []).map((l) => l.match(/\b([A-Z]{3})\b/)?.[1]).filter((c): c is string => !!c).map(canonicalIata);
     const flight = codes.map(air.flightUtc).filter((t): t is string => !!t).sort()[0] ?? null;
     for (const it of surfaced(stops[i], items)) {
       out[it.key] ??= {
