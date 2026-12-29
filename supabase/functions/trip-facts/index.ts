@@ -171,7 +171,7 @@ Deno.serve(async (req) => {
       const since = uid ? await watchedSince(db, uid, p.lat, p.lng, checkin!, checkout!).catch(() => null) : null;
       // checked_at: when the sources were read (the card shows "Checked 3 hr ago").
       // 3 hours: US embassy alerts are "happening now" (their feed is read at most every 3 hours too).
-      const v = await cached(db, `ground:v4:${await hashKey([cc, checkin, checkout, places, since])}`, 3 * HOUR,
+      const v = await cached(db, `ground:v5:${await hashKey([cc, checkin, checkout, places, since])}`, 3 * HOUR,
         async () => {
           const g = await callFn("on-the-ground", { country_code: cc, start_date: checkin, end_date: checkout, places, watched_since: since }, `Bearer ${ANON}`);
           return g && Array.isArray((g as Json).items) ? { ...(g as Json), checked_at: new Date().toISOString() } : g;
