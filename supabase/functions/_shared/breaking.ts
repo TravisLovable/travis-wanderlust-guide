@@ -111,12 +111,17 @@ const recent = (e: Entry, today: string) =>
 /** "until about 23:00 UTC" in an FAA effect. */
 const until = (effect: string) => effect.match(/until about ([0-9:]+ UTC)/)?.[1] ?? null;
 
-export function buildBreaking(a: { entries: Entry[]; merged: Merged[]; stops: LiveStop[]; today: string; advisory: AdvisoryCheck | null; headlineOf: (e: Entry) => string }): Breaking | null {
-  const { entries, merged, today } = a;
+export function buildBreaking(a: { entries: Entry[]; merged: Merged[]; stops: LiveStop[]; today: string; advisory: AdvisoryCheck | null; headlineOf: (e: Entry) => string; stage?: Stage }): Breaking | null {
+  const { entries, today } = a;
+  const dest = a.stops.find((s) => s.role === "destination");
+  // Only the airports that matter at this point of the trip (airportRelevant): a disruption at the
+  // departure airport is out once the traveler has left, the return airport counts on the return day.
+  const st: Stage | null = a.stage ?? (dest ? { today, start: dest.start, end: dest.end } : null);
+  const relevant = (iata: string) => !st || airportRelevant(iata, a.stops, st);
+  const merged = a.merged.filter((m) => relevant(m.iata));
   const news = entries.filter((e) => !e.sig);
   const sigs = entries.filter((e) => !!e.sig) as (Entry & { sig: AviationSignal })[];
-  const severe = sigs.filter((e) => e.sig.source_name === "FAA" && ["ground_stop", "closure"].includes(e.sig.kind));
-  const dest = a.stops.find((s) => s.role === "destination");
+  const severe = sigs.filter((e) => e.sig.source_name === "FAA" && ["ground_stop", "closure"].includes(e.sig.kind) && relevant(e.sig.iata));
   const destRoot = news.filter((e) => e.stop === dest && recent(e, today) && e.it.major && (ROOT[e.it.category] ?? 0) >= 5);
   if (!merged.length && !severe.length && !destRoot.length) return null;
 
@@ -185,7 +190,7 @@ export function buildBreaking(a: { entries: Entry[]; merged: Merged[]; stops: Li
     folded.add(h);
   }
 
-  // The brief: the story, the scale at trip airports, the destination. Natural sentences; the detail stays on the card.
+  // The brief: the impact at the traveler's airport and its cause (or the story at the destination), then the destination. Natural sentences; the detail stays on the card.
   const { parts: brief_parts, facts } = briefParts({ root, rootWhat, merged, severe, outlook, adv, stops: a.stops });
   const brief = fitBreaking("Evening, Traveler.", brief_parts);
 
@@ -193,56 +198,96 @@ export function buildBreaking(a: { entries: Entry[]; merged: Merged[]; stops: Li
 }
 
 const airportName = (iata: string) => airportByCode(iata)?.name ?? iata;
-/** "Miami International Airport" → "Miami's airport" (shorter, no code); a name without a city stays as it is. */
-const airportShort = (iata: string) => {
-  const core = airportName(iata).replace(/\s+(International\s+)?Airport$/i, "").trim();
-  return core && core !== airportName(iata) && !/\s/.test(core) ? `${core}'s airport` : airportName(iata);
-};
 /** "190+ cancellations and 640+ delays" (no airport, no "today"). */
 const scaleOf = (m: Merged) => {
   const c = m.counts, n = (x: number) => (x < 20 ? `${x}` : `${Math.floor(x / 10) * 10}+`);
   return [...(c.cancelled ? [`${n(c.cancelled)} cancellation${c.cancelled === 1 ? "" : "s"}`] : []), ...(c.delayed ? [`${n(c.delayed)} delays`] : [])].join(" and ");
 };
 
+/** Where the traveler is in the trip: today, and the trip's first and last days (YYYY-MM-DD). */
+export type Stage = { today: string; start: string; end: string };
+const dayGap = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+
 /**
- * The brief's sentences, in plain words, from the parts already sourced:
- *   story: "NBC News reports U.S. F-35 airstrikes on Cuban naval shipyard in Havana on Dec 28."
- *   scale: "Miami International Airport has 190+ cancellations and 640+ delays today."
- *   destination: an embassy alert for a trip city, an advisory change, or "The US advisory for Colombia is unchanged."
+ * Does a disruption at this airport matter to the traveler now?
+ *   destination airport: always;
+ *   departure airport: before leaving, within 3 days of the departure day (on it included); never once under way;
+ *   return airport: on the return day (a disruption reported for today matters then).
+ */
+export function airportRelevant(iata: string, stops: LiveStop[], st: Stage): boolean {
+  const roles = new Set(stops.filter((s) => (s.airports ?? []).some((l) => l.includes(`(${iata})`) || l === iata)).map((s) => s.role));
+  if (!roles.size) return true;
+  if (roles.has("destination")) return true;
+  if (roles.has("departure") && st.today <= st.start && dayGap(st.today, st.start) <= 3) return true;
+  if (roles.has("home") && st.today >= st.end) return true;
+  return false;
+}
+
+/**
+ * The brief's sentences, in plain words, from the parts already sourced.
+ * A disruption at the traveler's own airport leads with its impact there, the cause after it:
+ *   "MIA has 190+ cancellations and 640+ delays today after U.S. F-35 airstrikes on Cuban naval shipyard in Havana."
+ * The cause leads only when it happened at the destination:
+ *   "Curfew in Barranquilla was reported on Dec 28."
+ * Then the destination: an embassy alert for a trip city, an advisory change, or "No advisory changes for Colombia."
  * An embassy alert for another city (Bogotá on a Barranquilla trip) stays on the card.
  */
 function briefParts(a: { root: Entry; rootWhat: string; merged: Merged[]; severe: Entry[]; outlook: Part[]; adv: AdvisoryCheck | null; stops: LiveStop[] }): { parts: BriefPart[]; facts: string[] } {
   const parts: BriefPart[] = [], facts: string[] = [];
   const date = md(a.root.it.start_date);
   const what = a.rootWhat.replace(/:.*$/, "").replace(/\s*\([^()]*\)/g, "");
-  if (a.root.sig) {
-    parts.push({ kind: "story", text: `The FAA reports a ${lc(a.root.sig.event).replace(/^faa /, "")} at ${airportName(a.root.sig.iata)} today.` });
-  } else {
-    // "U.S. military airstrikes on Cuba were reported on Dec 28." (the sources are linked on the card)
-    const head = what.split(/\s(?:on|in|at|near|over|against|across|by|for|of|from)\s/)[0].trim().split(/\s+/).pop() ?? "";
-    const plural = /[^s]s$/i.test(head);
-    parts.push({ kind: "story", text: `${cap(what)} ${plural ? "were" : "was"} reported on ${date}.` });
-  }
-  facts.push(`${what}, ${date}${a.root.sig ? "" : ` (reported by ${sourceLabel(a.root.it.source_name)})`}.`);
-  if (!a.root.sig) for (const c of cleanEffect(a.root.it.effect).split(/\s*,\s*/)) if (c && sayable(c)) facts.push(`Reported with it: ${c}.`);
-  // The outlook, only as an official source states it: "Alcaldía de Barranquilla says the curfew lifted at 6 AM Dec 29."
-  const officialOutlook = a.outlook.find((o) => !/^The FAA still lists/.test(o.text));
-  if (officialOutlook) {
-    const o = officialOutlook.text.replace(/^FAA:\s*/, "");
-    const t = `${officialOutlook.sources[0]?.name ?? "Officials"} says ${lc(o).replace(/^(?!the |a |an )/, "the ")}.`;
-    parts.push({ kind: "outlook", text: t });
-    facts.push(t);
-  }
+  const atDestination = a.root.stop?.role === "destination" || a.root.stop?.role === "country";
   const m = a.merged[0];
-  if (m) {
-    const scale = scaleOf(m);
-    parts.push({ kind: "scale", text: `${cap(airportShort(m.iata))} has ${scale} today.` });
-    facts.push(`${airportName(m.iata)} has ${scale} today, with the ${cleanWhat(m.ex.it.event, m.ex.it.category).what}.`);
-  } else if (a.severe[0] && a.severe[0] !== a.root) {
-    const g = a.severe[0].sig!;
-    parts.push({ kind: "scale", text: `The FAA reports a ${lc(g.event).replace(/^faa /, "")} at ${airportName(g.iata)}.` });
-    facts.push(parts[parts.length - 1].text);
+  const g = !m ? a.severe[0]?.sig : undefined;
+  const impactFirst = !atDestination && (!!m || !!g);
+
+  // The cause, as a short phrase ("U.S. military airstrikes on Cuba") and as the facts it rests on.
+  const causeFacts: string[] = [];
+  if (!a.root.sig) {
+    causeFacts.push(`${what}, ${date} (reported by ${sourceLabel(a.root.it.source_name)}).`);
+    for (const c of cleanEffect(a.root.it.effect).split(/\s*,\s*/)) if (c && sayable(c)) causeFacts.push(`Reported with it: ${c}.`);
   }
+  const officialOutlook = a.outlook.find((o) => !/^The FAA still lists/.test(o.text));
+  const outlookText = officialOutlook
+    ? `${officialOutlook.sources[0]?.name ?? "Officials"} says ${lc(officialOutlook.text.replace(/^FAA:\s*/, "")).replace(/^(?!the |a |an )/, "the ")}.`
+    : null;
+
+  if (impactFirst) {
+    // 1. The impact at the traveler's airport, the cause after it.
+    const iata = m ? m.iata : g!.iata;
+    const impact = m ? `has ${scaleOf(m)} today` : `has an ${lc(g!.event).replace(/^faa /i, "FAA ")} today`;
+    const after = a.root.sig ? "" : ` after ${lc(what)}`;
+    parts.push({ kind: "scale", text: `${iata} ${impact}${after}.` });
+    const ex = m && m.ex !== a.root ? cleanWhat(m.ex.it.event, m.ex.it.category).what : null;
+    facts.push(`${iata} (${airportName(iata)}, the traveler's airport) ${impact}${ex ? `, with the ${ex}` : ""}.`);
+    facts.push(...causeFacts.map((f, i) => (i === 0 ? `Cause: ${f}` : f)));
+    if (outlookText) {
+      parts.push({ kind: "outlook", text: outlookText });
+      facts.push(outlookText);
+    }
+  } else {
+    // 1. The story, when it happened at the destination (or there is no impact at the traveler's airports).
+    if (a.root.sig) {
+      parts.push({ kind: "story", text: `The FAA reports a ${lc(a.root.sig.event).replace(/^faa /, "")} at ${airportName(a.root.sig.iata)} today.` });
+      facts.push(parts[0].text);
+    } else {
+      // "U.S. military airstrikes on Cuba were reported on Dec 28." (the sources are linked on the card)
+      const head = what.split(/\s(?:on|in|at|near|over|against|across|by|for|of|from)\s/)[0].trim().split(/\s+/).pop() ?? "";
+      const plural = /[^s]s$/i.test(head);
+      parts.push({ kind: "story", text: `${cap(what)} ${plural ? "were" : "was"} reported on ${date}.` });
+      facts.push(...causeFacts);
+    }
+    if (outlookText) {
+      parts.push({ kind: "outlook", text: outlookText });
+      facts.push(outlookText);
+    }
+    if (m) {
+      parts.push({ kind: "scale", text: `${m.iata} has ${scaleOf(m)} today.` });
+      facts.push(`${m.iata} (${airportName(m.iata)}) has ${scaleOf(m)} today.`);
+    }
+  }
+
+  // 3. The destination.
   const adv = a.adv;
   if (adv) {
     const places = a.stops.filter((s) => s.role !== "country").map((s) => fold(s.city));
@@ -250,9 +295,9 @@ function briefParts(a: { root: Entry; rootWhat: string; merged: Merged[]; severe
     const dest = here
       ? `The US Embassy in ${adv.country} issued a ${here.kind} for ${here.city} on ${md(here.date)}.`
       : adv.advisory?.changed
-      ? `The US State Dept updated its ${adv.country} advisory on ${md(adv.advisory.changed)}.`
+      ? `The US State Department updated its ${adv.country} advisory on ${md(adv.advisory.changed)}.`
       : adv.advisory
-      ? `The US advisory for ${adv.country} is unchanged.`
+      ? `No advisory changes for ${adv.country}.`
       : "";
     if (dest) {
       parts.push({ kind: "destination", text: dest });

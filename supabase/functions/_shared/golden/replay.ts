@@ -38,7 +38,8 @@ export type GoldenEvent = {
   };
 };
 
-export async function replay(ev: GoldenEvent): Promise<{ live: TripLive; headlines: string[]; stops: LiveStop[]; db: FakeDb }> {
+/** opts.today: the traveler's own date (the app sends it); the trip's stage follows from it. */
+export async function replay(ev: GoldenEvent, opts: { today?: string } = {}): Promise<{ live: TripLive; headlines: string[]; stops: LiveStop[]; db: FakeDb }> {
   setClock(ev.at);
   const restore = offline();
   try {
@@ -47,8 +48,8 @@ export async function replay(ev: GoldenEvent): Promise<{ live: TripLive; headlin
       aviation_feeds: Object.entries(ev.feeds).map(([key, data]) => ({ key, ok: true, data, fetched_at: ev.at })),
       ground_live_checks: ev.live_checks.map((c) => ({ ...c, ok: true, checked_at: c.checked_at ?? ev.at })),
     });
-    const stops = ev.stops ?? buildTripStops(ev.trip!);
-    const live = await tripLive(db, stops, 10_000);
+    const stops = ev.stops ?? buildTripStops({ ...ev.trip!, today: opts.today });
+    const live = await tripLive(db, stops, 10_000, { today: opts.today });
     // What Ground shows: the items, and the Breaking story's lines.
     const b = live.breaking;
     const told = b ? [b.headline, ...[b.story, ...b.flights, ...b.places, ...b.outlook].map((p) => p.text)] : [];

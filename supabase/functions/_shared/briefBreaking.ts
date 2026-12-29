@@ -26,7 +26,7 @@ export const SE_LINE_CHARS = 37;
 
 /** A brief sentence and what it is, in priority order: story, scale, destination. */
 export type BriefPart = { kind: "story" | "outlook" | "scale" | "destination"; text: string };
-/** Dropped first when the brief is over a limit: the destination, then the outlook, then the scale. The story stays. */
+/** Dropped first when the brief is over a limit: the destination, then the outlook, then the scale. The first sentence (the lead) stays. */
 const DROP_ORDER: BriefPart["kind"][] = ["destination", "outlook", "scale"];
 
 const ABBREVIATION = /\b(flt|flts|avg|min|mins|hr|hrs|approx|est|intl|int'l|govt|dept|apt|nr|w\/)\b\.?/i;
@@ -71,21 +71,21 @@ export function fitBreaking(greeting: string, parts: BriefPart[]): string {
   let keep = [...parts];
   for (const kind of DROP_ORDER) {
     if (!validateBreakingBrief(greeting, keep.map((p) => p.text).join(" ")).length) break;
-    keep = keep.filter((p) => p.kind !== kind);
+    keep = keep.filter((p, i) => i === 0 || p.kind !== kind);
   }
   return keep.map((p) => p.text).join(" ");
 }
 
 const SYSTEM = `You write the brief at the top of a trip page, in Travis's voice: a well-travelled friend, plain and calm.
 
-You get FACTS about a breaking event, most important first. Write at most three short, natural sentences.
+You get FACTS about a breaking event, most important first. Write at most three short, natural sentences, in the order of the FACTS: the first fact leads the first sentence. When the first fact is the impact at the traveler's airport, say the impact first and the cause after it ("MIA has 190+ cancellations and 640+ delays today after US strikes on Cuba closed Cuban airspace.").
 
 Rules:
 - Use only the FACTS. Do not add any fact: no new numbers, dates, places, names, times of day or causes. Say one thing caused another only if a fact says so.
 - Keep every number and date exactly as written ("190+" stays "190+").
-- Plain words: no colons or semicolons, no abbreviations (write "average", "minutes", "flight"), no flight numbers, no airport codes (say the city or the airport's name).
+- Plain words: no colons or semicolons, no abbreviations (write "average", "minutes", "flight"), no flight numbers. An airport code from the FACTS ("MIA") is fine; don't add the airport's full name.
 - No guesses, no advice, no greeting (it is added separately), no exclamation marks, no questions.
-- At most ${MAX_WORDS - 4} words in total.
+- At most ${MAX_WORDS - 4} words and ${SE_LINE_CHARS * MAX_LINES_SE - 30} characters in total. Leave out the least important fact rather than go over.
 
 Reply with only the sentences.`;
 
@@ -100,19 +100,23 @@ export type PhrasedBreaking = { text: string; source: "ai" | "template"; templat
 export async function phraseBreaking(greeting: string, facts: string[], template: string, firstName: string): Promise<PhrasedBreaking> {
   const base: PhrasedBreaking = { text: template, source: "template", template, ai: null, errors: [] };
   if (!Deno.env.get("ANTHROPIC_API_KEY")) return { ...base, errors: ["no ANTHROPIC_API_KEY"] };
-  let ai: string;
-  try {
-    const client = new Anthropic();
-    const res = await client.messages.create({
-      model: MODEL, max_tokens: 160, thinking: NO_THINKING, system: SYSTEM,
-      messages: [{ role: "user", content: `FACTS:\n${facts.map((f, i) => `${i + 1}. ${f}`).join("\n")}` }],
-    });
-    ai = res.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim().replace(/^"|"$/g, "");
-  } catch (e) {
-    return { ...base, errors: [`ai call failed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200)] };
+  // One try, then one retry told what the check refused.
+  // deno-lint-ignore no-explicit-any
+  const messages: any[] = [{ role: "user", content: `FACTS:\n${facts.map((f, i) => `${i + 1}. ${f}`).join("\n")}` }];
+  let ai = "", errors: string[] = [];
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const client = new Anthropic();
+      const res = await client.messages.create({ model: MODEL, max_tokens: 160, thinking: NO_THINKING, system: SYSTEM, messages });
+      ai = res.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim().replace(/^"|"$/g, "");
+    } catch (e) {
+      return { ...base, ai: ai || null, errors: [...errors, `ai call failed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200)] };
+    }
+    errors = [...validateBreakingBrief(greeting, ai, facts), ...checkFacts(ai, facts, firstName)];
+    if (!errors.length) return { text: ai, source: "ai", template, ai, errors: [] };
+    messages.push({ role: "assistant", content: ai }, { role: "user", content: `That fails the check: ${errors.join("; ")}. Rewrite it shorter, same rules. Reply with only the sentences.` });
   }
-  const errors = [...validateBreakingBrief(greeting, ai, facts), ...checkFacts(ai, facts, firstName)];
-  return errors.length ? { ...base, ai, errors } : { text: ai, source: "ai", template, ai, errors: [] };
+  return { ...base, ai, errors };
 }
 
 /** Every number, date and name from the facts (the brief's own checks, without its length rules). */

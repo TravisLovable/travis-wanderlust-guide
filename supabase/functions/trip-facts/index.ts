@@ -49,6 +49,14 @@ const SECTION: Record<string, string> = {
 /** Bump to drop every cached entry of one source after a shape change. */
 const V = "v1";
 
+/** The hour (0–23) now in an IANA time zone. */
+const hourIn = (tz: string) => {
+  try {
+    return Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date())) % 24;
+  } catch {
+    return new Date().getUTCHours();
+  }
+};
 const isDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const r2 = (n: number) => n.toFixed(2);
 
@@ -146,6 +154,12 @@ Deno.serve(async (req) => {
     () => callFn("get-astronomy", { latitude: p.lat, longitude: p.lng }, `Bearer ${ANON}`),
     (v) => !!v && !(v as Json).error);
 
+  // The destination's time zone (from the astronomy source), for the greeting once the trip is under way.
+  const destTimeZone = async (): Promise<string | null> => {
+    const v = (await (want("astronomy") ? astroP : callFn("get-astronomy", { latitude: p.lat, longitude: p.lng }, `Bearer ${ANON}`)).catch(() => null)) as Json | null;
+    return typeof v?.timezone === "string" ? v.timezone : null;
+  };
+
   const iso3 = typeof b.iso3 === "string" && /^[A-Z]{3}$/.test(b.iso3) ? b.iso3 : null;
   const waterP = want("water") && iso3
     ? source("water", `water:${V}:${iso3}`, DAY, () => callFn("who-water-safety", { iso3 }, `Bearer ${ANON}`), (v) => !!v && !(v as Json).error)
@@ -193,6 +207,8 @@ Deno.serve(async (req) => {
 
   // ------------------------------------------------------------- brief
   const br = b.brief as Json | undefined;
+  // The traveler's today, on their own clock (the app sends it); else the earliest date it can be anywhere (UTC−12).
+  const travelerToday = isDate(br?.today) ? br!.today as string : new Date(Date.now() - 12 * 3_600_000).toISOString().slice(0, 10);
 
   // Live Ground (news and official sites) for the destination city and its
   // airports, the country, and the home airport within 3 days of travel
@@ -202,8 +218,8 @@ Deno.serve(async (req) => {
   const liveP: Promise<TripLive | null> = liveAttempted
     ? tripStops(db, {
       place: { name, formatted_address: address, country_code: cc, lat: p.lat, lng: p.lng }, start: checkin!, end: checkout!,
-      homeCity: typeof br?.originCity === "string" ? br.originCity : null,
-    }).then((stops) => tripLive(db, stops)).catch((e) => (console.error("[trip-facts] live ground", String(e)), null))
+      homeCity: typeof br?.originCity === "string" ? br.originCity : null, today: travelerToday,
+    }).then((stops) => tripLive(db, stops, undefined, { today: travelerToday })).catch((e) => (console.error("[trip-facts] live ground", String(e)), null))
     : Promise.resolve(null);
   const NOT_YET = Symbol("pending");
   const soon = <T>(q: Promise<T>, ms: number) => Promise.race([q, new Promise<typeof NOT_YET>((r) => setTimeout(() => r(NOT_YET), ms))]);
@@ -240,7 +256,10 @@ Deno.serve(async (req) => {
         const start = isDate(br.start) ? br.start : checkin!;
         const end = isDate(br.end) ? br.end : checkout!;
         const firstName = typeof br.firstName === "string" && !/^traveler$/i.test(br.firstName.trim()) ? br.firstName.trim() : "";
-        const hour = typeof br.localHour === "number" && br.localHour >= 0 && br.localHour < 24 ? br.localHour : new Date().getUTCHours();
+        // Under way (past the first day, or the phone is there): the destination's clock ("Afternoon" at 1:55 PM in Tokyo).
+        const underWay = br.here === true || travelerToday > checkin!;
+        const tz = underWay ? await destTimeZone() : null;
+        const hour = tz ? hourIn(tz) : typeof br.localHour === "number" && br.localHour >= 0 && br.localHour < 24 ? br.localHour : new Date().getUTCHours();
         const timeOfDay = hour < 12 ? "Morning" : hour < 17 ? "Afternoon" : "Evening";
         const place = { name, formatted_address: address, country_code: cc, lat: p.lat, lng: p.lng, is_country: p.is_country === true };
         const input = {
@@ -254,7 +273,7 @@ Deno.serve(async (req) => {
           breaking: breaking ? { brief_parts: breaking.brief_parts, facts: breaking.facts, story: breaking.story } : null,
         };
         // Picks: cached per input set (sources inside have their own lifetimes).
-        const picks = await cached(db, `brief:v5:${await hashKey(input)}`, DAY, () => buildBrief(db, input), {
+        const picks = await cached(db, `brief:v6:${await hashKey(input)}`, DAY, () => buildBrief(db, input), {
           onWrite: (w) => writes.push(w),
         });
         // Every eligible item, in order: the status chip counts these, and the
@@ -276,7 +295,7 @@ Deno.serve(async (req) => {
         // Breaking: natural wording of its facts, checked against them and the limits
         // (40 words, 3 sentences, 5 lines on an iPhone SE, no colons, abbreviations or flight numbers).
         if (picks.picked[0]?.breaking && breaking) {
-          const pb = await cached(db, `phrase:breaking:v1:${await hashKey([picks.greeting, breaking.facts, picks.summary])}`, DAY,
+          const pb = await cached(db, `phrase:breaking:v2:${await hashKey([picks.greeting, breaking.facts, picks.summary])}`, DAY,
             () => phraseBreaking(picks.greeting, breaking.facts, picks.summary, firstName), { ok: (x) => x.source === "ai", onWrite: (w) => writes.push(w) });
           timings.brief = { ms: Math.round(performance.now() - s), hit: null };
           if (pb.source === "ai") send("brief", { ...base, summary: pb.text, summaryLinks: [], source: "ai", ms: timings.brief.ms });

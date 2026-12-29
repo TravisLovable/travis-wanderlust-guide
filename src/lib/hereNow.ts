@@ -11,8 +11,10 @@ function km(aLat: number, aLng: number, bLat: number, bLng: number): number {
 }
 
 /**
- * "I'm here now": the trip's dates include today, or the device is at the
- * destination (within 50 km) and the trip hasn't ended. Not pre-trip then.
+ * "I'm here now": past the trip's first day and not past its last, or the
+ * device is at the destination (within 50 km) and the trip hasn't ended.
+ * The first day itself is the departure day: the traveler is still leaving
+ * (the brief leads with the departure airport), unless the phone is there.
  */
 export function isHereNow(
   checkin: string,
@@ -22,7 +24,7 @@ export function isHereNow(
 ): boolean {
   const today = localToday();
   if (!checkin || !checkout) return false;
-  if (checkin <= today && today <= checkout) return true;
+  if (checkin < today && today <= checkout) return true;
   const atDest = location?.source === "device" && location.lat != null && location.lng != null &&
     dest?.latitude != null && dest?.longitude != null && km(location.lat, location.lng, dest.latitude, dest.longitude) < 50;
   return !!atDest && checkout >= today;

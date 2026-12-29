@@ -146,7 +146,8 @@ async function run(a: TripArgs, entry: Entry, notify: () => void) {
       passport: a.passport,
       iso3: cc ? cca2ToIso3(cc) : null,
       currency: currencyFor(a),
-      brief: a.brief && { ...a.brief, yellowFever, localHour: new Date().getHours() },
+      // today: the phone's date, so the server knows the trip's stage (leaving, under way, coming home).
+      brief: a.brief && { ...a.brief, yellowFever, localHour: new Date().getHours(), today: localToday() },
     }),
   });
   if (!res.ok || !res.body) throw new Error(`trip-facts HTTP ${res.status}`);
