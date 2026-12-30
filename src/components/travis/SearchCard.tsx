@@ -9,6 +9,8 @@ import { useDeparture } from "@/hooks/useDeparture";
 import { departureFromPlace, fromLocation, km, useHomePoint, type Departure } from "@/lib/departure";
 import { homeCountryCode } from "@/lib/home";
 import { textsConnected } from "@/lib/texting";
+import { locationPermission } from "@/lib/currentLocation";
+import { offerUseMyLocation, type LocationPermission } from "@/lib/locationAsk";
 import { MONTHS_SHORT } from "./CalendarSheet";
 import { CalendarIcon, PinIcon } from "./IconSet";
 
@@ -443,7 +445,10 @@ function CardRow({
 /** FROM with nothing typed: home city, where you are (if different), recent departures. */
 function FromEmptyState({ current, onPick }: { current: Departure | null; onPick: (d: Departure) => void }) {
   const { userProfile } = useAuth();
-  const { location } = useTravelContext();
+  const { location, locateDevice } = useTravelContext();
+  const [permission, setPermission] = React.useState<LocationPermission>("unknown");
+  const [locating, setLocating] = React.useState(false);
+  React.useEffect(() => void locationPermission().then(setPermission), []);
   const homeCity = (userProfile?.home_city as string | null | undefined)?.trim() || null;
   const homePoint = useHomePoint(homeCity);
   const [recent] = React.useState(readRecentDepartures);
@@ -462,9 +467,30 @@ function FromEmptyState({ current, onPick }: { current: Departure | null; onPick
   const recents = recent.filter((d) => !shown.has(d.label));
   const tick = (d: Departure | null) => (d && current?.label === d.label ? <Check /> : null);
 
-  if (!home && !hereDiffers && !recents.length) return null;
+  const offer = offerUseMyLocation({ haveDeviceLocation: !!here, permission });
+  // The prompt comes from this tap (never at launch); the found city is then offered above.
+  const locateMe = async () => {
+    setLocating(true);
+    const r = await locateDevice();
+    setLocating(false);
+    if (r.ok === false) {
+      if (r.reason === "denied") setPermission("denied");
+      return;
+    }
+    onPick({ ...fromLocation(r.location), source: "picked" });
+  };
+
+  if (!home && !hereDiffers && !recents.length && !offer) return null;
   return (
     <div style={{ paddingBottom: 4 }}>
+      {offer && (
+        <Row
+          icon={<PinIcon style={{ color: "var(--ink-3)" }} />}
+          title={locating ? "Finding you…" : "Use my location"}
+          busy={locating}
+          onClick={() => void locateMe()}
+        />
+      )}
       {home && (
         <Row icon={<PinIcon style={{ color: "var(--ink-3)" }} />} title={home.label} sub="Home" trailing={tick(home)} onClick={() => onPick(home)} />
       )}

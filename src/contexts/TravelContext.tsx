@@ -1,6 +1,7 @@
+import { readOnLaunch } from '@/lib/locationAsk';
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
-  type CurrentLocation, deviceLocation, type DeviceResult, readManualLocation, saveManualLocation,
+  type CurrentLocation, deviceLocation, type DeviceResult, locationPermission, readManualLocation, saveManualLocation,
 } from '@/lib/currentLocation';
 import type { SelectedPlace } from '@/types/place';
 import { supabase } from '@/integrations/supabase/client';
@@ -133,16 +134,21 @@ export const TravelProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return r;
   }, []);
 
-  // Device location on launch, unless the traveler picked a city. Never on a
-  // shared brief: the recipient only came to read it.
+  // No location prompt at launch. If the traveler already allowed it, read it
+  // (unless they picked a city, or this is a shared brief); otherwise wait for
+  // "Use my location" (locateDevice, from a tap).
   useEffect(() => {
-    if (readManualLocation()) return;
-    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/share/')) return;
-    deviceLocation()
-      .then((r) => {
-        if (r.ok) setLocation((prev) => (prev?.source === 'manual' ? prev : r.location));
-      })
-      .catch(() => {});
+    let live = true;
+    void locationPermission().then((permission) => {
+      const sharePage = typeof window !== 'undefined' && window.location.pathname.startsWith('/share/');
+      if (!live || !readOnLaunch({ permission, manualPicked: !!readManualLocation(), sharePage })) return;
+      deviceLocation()
+        .then((r) => {
+          if (r.ok) setLocation((prev) => (prev?.source === 'manual' ? prev : r.location));
+        })
+        .catch(() => {});
+    });
+    return () => { live = false; };
   }, []);
   const ready = !authLoading && (!isAuthenticated || profileLoaded);
 
