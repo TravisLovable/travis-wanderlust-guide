@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useGooglePlaces, type SelectedPlace } from "@/hooks/useGooglePlaces";
 import { readRecentSearches } from "@/lib/recentSearches";
+import { acceptFocus, focusHeldUntil } from "@/lib/focusGuard";
 import { addRecentDeparture, readRecentDepartures } from "@/lib/recentDepartures";
 import { useTravelContext } from "@/contexts/TravelContext";
 import { useDeparture } from "@/hooks/useDeparture";
@@ -97,7 +98,13 @@ export const SearchCard = React.forwardRef<SearchCardHandle, Props>(function Sea
    * value shows as gray placeholder text behind the cursor. Typing replaces
    * it; leaving without a pick puts the old value back (it was never changed).
    */
-  const onFocusRow = (f: Field) => () => {
+  // The last tap on the card: right after sign-in, a field takes focus only from one.
+  const lastTapAt = React.useRef<number | null>(null);
+  const onFocusRow = (f: Field) => (e?: React.FocusEvent<HTMLInputElement>) => {
+    if (!acceptFocus({ now: Date.now(), heldUntil: focusHeldUntil(), lastTapAt: lastTapAt.current })) {
+      e?.currentTarget.blur(); // nobody tapped: no cursor, no keyboard
+      return;
+    }
     holdScroll(); // also when focus moves here without a touch (FROM pick, Back from dates)
     if (f === "from" && field !== "from") setFromQuery("");
     if (f === "to" && field !== "to") setToQuery("");
@@ -274,7 +281,14 @@ export const SearchCard = React.forwardRef<SearchCardHandle, Props>(function Sea
   );
 
   return (
-    <div ref={wrap} className="relative" onPointerDownCapture={holdScroll}>
+    <div
+      ref={wrap}
+      className="relative"
+      onPointerDownCapture={() => {
+        lastTapAt.current = Date.now();
+        holdScroll();
+      }}
+    >
       {/* One card, one hairline: FROM over DESTINATION. */}
       <div className="border border-travis-hair" style={{ borderRadius: 12, background: "var(--bg-raised)", padding: 4 }}>
         <div ref={fromRow} className="relative">

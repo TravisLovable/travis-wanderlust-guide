@@ -6,6 +6,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import PrivacyModal from '@/components/PrivacyModal';
 import TermsModal from '@/components/TermsModal';
+import { holdFocusAfterSignIn } from '@/lib/focusGuard';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -137,7 +138,10 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
       // No texting opt-in here: tapping Monitor this trip is the opt-in (it
       // opens the pre-filled text; sending it turns monitoring on).
       // Session is set + onAuthStateChange fires; close and let the route guard
-      // (RequireOnboarding / needsOnboarding) take it from here.
+      // (RequireOnboarding / needsOnboarding) take it from here. No field takes
+      // the cursor (or opens the keyboard) on its own after this: only a tap.
+      holdFocusAfterSignIn();
+      (document.activeElement as HTMLElement | null)?.blur?.();
       handleClose();
     } catch (error: any) {
       setCode('');
@@ -175,6 +179,7 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
     <>
       <BottomSheet
         open={isOpen}
+        restoreFocus={false}
         onOpenChange={(o) => !o && handleClose()}
         title={step === 'code' ? 'Enter your code' : 'Sign in to Travis'}
       >
