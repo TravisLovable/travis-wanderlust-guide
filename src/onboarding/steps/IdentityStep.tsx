@@ -13,6 +13,7 @@
 // to be captured here first.
 
 import { formatPhoneDisplay } from '@/lib/phone';
+import { US_ONLY_MESSAGE } from '@/lib/usPhone';
 import { useEffect, useRef } from 'react';
 import { useOnboarding } from '@/onboarding/OnboardingProvider';
 import { useAuth } from '@/contexts/AuthContext';
@@ -149,6 +150,11 @@ export default function IdentityStep() {
         {data.phoneInUse ? (
           <div role="alert" style={{ marginTop: 10, fontSize: 13, lineHeight: 1.45, color: 'var(--signal-warn)' }}>
             This number is already on another Travis account. Sign in with that account instead, or use a different number.
+          </div>
+        ) : (data.phoneCountryCode ?? '+1') !== '+1' ? (
+          // US numbers only for texts during the beta: the rest of Travis works, texts don't.
+          <div role="status" style={{ marginTop: 10, fontSize: 13, lineHeight: 1.45, color: 'var(--signal-warn)' }}>
+            {US_ONLY_MESSAGE} You can finish setting up and add a US number later in Profile &amp; settings.
           </div>
         ) : null}
       </Field>
