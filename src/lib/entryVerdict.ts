@@ -1,4 +1,5 @@
 import type { StatusKind } from "@/components/travis/StatusPip";
+import { isTravelAuth, travelAuthHeadline } from "@/lib/entryAuth";
 
 /**
  * One plain-language answer to "do I need a visa?", derived from the Travel
@@ -9,6 +10,8 @@ export type VisaFacts = {
   status?: string | null; // green | blue | yellow | red
   statusLabel?: string | null;
   maxStayDays?: number | null;
+  /** Destination (ISO alpha-2): names its travel authorization (ESTA, eTA, ETA…). */
+  countryCode?: string | null;
 };
 
 export type EntryVerdict = {
@@ -42,14 +45,9 @@ export function entryVerdict(v: VisaFacts | null | undefined): EntryVerdict {
   if (/not required|visa[- ]free|freedom of movement/.test(label) || (!label && color === "green")) {
     return { headline: "No visa needed", sub: stay ?? "Visa-free entry", kind: "cleared", actionNeeded: false, badge: "No visa needed" };
   }
-  if (/\be-?ta\b|esta|etias|electronic travel auth/.test(label)) {
-    return {
-      headline: "ETA required",
-      sub: "Quick online permit, not a visa",
-      kind: "attention",
-      actionNeeded: true,
-      badge: "ETA required",
-    };
+  if (isTravelAuth(label)) {
+    const name = travelAuthHeadline(v.statusLabel, v.countryCode);
+    return { headline: name, sub: "Quick online permit, not a visa", kind: "attention", actionNeeded: true, badge: name };
   }
   if (/e-?visa/.test(label)) {
     return { headline: "eVisa required", sub: "Apply online before you fly", kind: "attention", actionNeeded: true, badge: "eVisa required" };

@@ -29,6 +29,7 @@
 // Also returns `entry` — the Entry card's sections (see _shared/entryPlan.ts):
 //   goingIn  { forms, blankPages }   leaving { forms }   comingHome | null
 
+import { entryDocLabel } from '../_shared/entryAuth.ts'
 import { comingHomeEntry, formsPlan, type PlanLeg } from '../_shared/entryPlan.ts'
 import { blankPagesFor } from '../_shared/onTheGround.ts'
 import { locateLegs, portGroundCached } from '../_shared/comingHome.ts'
@@ -216,7 +217,9 @@ Deno.serve(async (req: Request) => {
     data: c
       ? {
           status: c.status,
-          statusLabel: c.status_label,
+          // One name per country for travel authorizations (ESTA, eTA, ETA…): the card and brief read this.
+          statusLabel: entryDocLabel(c.status_label, dest),
+          statusLabelSource: c.status_label,
           rule: c.rule,
           maxStayDays: c.max_stay_days,
           evisaLink: c.evisa_link,
