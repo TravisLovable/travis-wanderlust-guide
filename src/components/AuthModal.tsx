@@ -5,6 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import PrivacyModal from '@/components/PrivacyModal';
+import { checkEmail, sendErrorMessage } from '@/lib/emailCheck';
 import TermsModal from '@/components/TermsModal';
 
 interface AuthModalProps {
@@ -54,7 +55,10 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
   const { toast } = useToast();
   const { isDevBypassEnabled, signInAsDevUser } = useAuth();
 
-  const emailValid = !!email.trim() && email.includes('@');
+  const emailCheck = checkEmail(email);
+  const emailValid = !!email.trim() && email.includes('@'); // Send is tappable; a bad address gets a message
+  // Shown under the email field: an incomplete address after Send, or a failed send.
+  const [emailError, setEmailError] = useState<string | null>(null);
   const phoneValid = phone.length === 10;
   const phoneE164 = `${PHONE_COUNTRY}${phone}`;
   const codeDestination = channel === 'phone' ? `${PHONE_COUNTRY} ${phone}` : email;
@@ -76,6 +80,11 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
 
   const sendCode = async () => {
     if (channel === 'email' ? !emailValid : !phoneValid) return;
+    if (channel === 'email' && !emailCheck.ok) {
+      setEmailError(emailCheck.message);
+      return;
+    }
+    setEmailError(null);
     setIsSending(true);
     try {
       // A number on an email-login profile can't start a phone login: onboarding
@@ -97,11 +106,14 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
       setCode('');
       setResendIn(RESEND_COOLDOWN);
     } catch (error: any) {
-      toast({
-        title: 'Something went wrong',
-        description: error.message,
-        variant: 'destructive',
-      });
+      if (channel === 'email') setEmailError(sendErrorMessage(error, email));
+      else {
+        toast({
+          title: 'Something went wrong',
+          description: error.message,
+          variant: 'destructive',
+        });
+      }
     }
     setIsSending(false);
   };
@@ -157,6 +169,7 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
       setStep('phone');
       setChannel('phone');
       setEmail('');
+      setEmailError(null);
       setPhone('');
       setCode('');
       setIsSending(false);
@@ -217,7 +230,10 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
                   autoCapitalize="none"
                   aria-label="Email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setEmailError(null);
+                  }}
                   onKeyDown={(e) => e.key === 'Enter' && sendCode()}
                   placeholder="you@example.com"
                   autoFocus
@@ -225,6 +241,24 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
                   style={bareInput}
                 />
               </div>
+              {emailError && (
+                <p role="alert" className="font-travis" style={{ fontSize: 13, color: 'var(--signal-warn)', margin: '-4px 0 10px', lineHeight: 1.45 }}>
+                  {emailError}
+                </p>
+              )}
+              {emailCheck.suggestion && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail(emailCheck.suggestion!);
+                    setEmailError(null);
+                  }}
+                  className="font-travis cursor-pointer border-0 bg-transparent text-left"
+                  style={{ fontSize: 13.5, color: 'var(--ink-2)', padding: 0, margin: '-4px 0 12px' }}
+                >
+                  Did you mean <span style={{ color: 'var(--ink)', textDecoration: 'underline' }}>{emailCheck.suggestion}</span>?
+                </button>
+              )}
               <PrimaryButton onClick={sendCode} disabled={isSending || !emailValid}>
                 {isSending ? 'Sending…' : 'Send code'}
               </PrimaryButton>
