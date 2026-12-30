@@ -53,6 +53,14 @@ export function OnboardingLayout({ children }: { children: React.ReactNode }) {
   const step = STEPS[stepIdx];
   const total = STEPS.length;
   const pct = (stepIdx / (total - 1)) * 100;
+  // A new step opens at its top, heading visible: the last step's scroll
+  // position (and any page scroll iOS made for the keyboard) is reset.
+  const scroller = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    if (scroller.current) scroller.current.scrollTop = 0;
+    window.scrollTo(0, 0);
+  }, [step.id]);
 
   return (
     <div
@@ -184,6 +192,7 @@ export function OnboardingLayout({ children }: { children: React.ReactNode }) {
             the pinned toolbar. min-h-0 lets this flex child actually shrink
             so overflow-y-auto takes effect (matches Home.tsx's pattern). */}
         <div
+          ref={scroller}
           className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col"
           style={{ touchAction: 'pan-y', overscrollBehaviorX: 'none' }}
         >

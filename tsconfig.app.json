@@ -26,5 +26,7 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Deno tests for the plain logic in src/lib (run by deno test, not the app build).
+  "exclude": ["src/**/*_test.ts"]
 }
