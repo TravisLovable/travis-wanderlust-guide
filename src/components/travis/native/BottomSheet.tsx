@@ -17,6 +17,8 @@ type BottomSheetProps = {
   children: React.ReactNode;
   footer?: React.ReactNode;
   contentClassName?: string;
+  /** Put focus back where it was when the sheet closes (default). False: focus nothing (no keyboard). */
+  restoreFocus?: boolean;
   /** Sub-screen: a "‹ {backLabel}" button top-left. */
   onBack?: () => void;
   backLabel?: string;
@@ -37,10 +39,12 @@ export function BottomSheet({
   contentClassName,
   onBack,
   backLabel = "Back",
+  restoreFocus = true,
 }: BottomSheetProps) {
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent
+        onCloseAutoFocus={restoreFocus ? undefined : (e) => e.preventDefault()}
         className={cn(
           "bg-travis-bg-raised border-travis-hair-strong font-travis text-travis-ink max-h-[92dvh]",
           contentClassName,
