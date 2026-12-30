@@ -6,6 +6,7 @@ import { useTexting } from "@/hooks/useTexting";
 import { setTripStatus } from "@/hooks/useMonitoredTrips";
 import { useSubscribeGate } from "@/components/travis/SubscribeGate";
 import { MonitorToggle } from "@/components/travis/MonitorToggle";
+import { TEXTS_OFF_LABEL, tripDisplay, WAITING_LABEL, waitingAction } from "@/lib/tripState";
 
 type Props = {
   placeDetails: SelectedPlace | null;
@@ -99,7 +100,7 @@ export type TripMonitor = ReturnType<typeof useTripMonitor>;
  */
 export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "here">) {
   const { isAuthenticated, openAuthModal } = useAuth();
-  const { connected, link, openMessages } = useTexting();
+  const { connected, optedOut, link, openMessages } = useTexting();
   const gate = useSubscribeGate();
   const lat = placeDetails?.latitude;
   const lng = placeDetails?.longitude;
@@ -210,11 +211,14 @@ export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "
   };
 
   // Monitored = saved on an opted-in account. Saved before the opt-in text
-  // arrived = pending: shown as "Monitor this trip".
-  const saved = state.kind === "trip" && connected;
+  // arrived = waiting: "Waiting for your first text", with Open Messages.
+  const display = state.kind === "trip" ? tripDisplay({ status: state.status, connected, optedOut }) : null;
+  const waiting = display === "waiting_text" || display === "texts_off";
+  const saved = state.kind === "trip" && !waiting;
   const on = saved && state.kind === "trip" && state.status === "watching";
+  const finishOptIn = link ? () => openMessages(link) : undefined;
 
-  return { ready, city, state, saved, on, connected, isAuthenticated, watch, toggle };
+  return { ready, city, state, saved, on, waiting, display, finishOptIn, connected, isAuthenticated, watch, toggle };
 }
 
 /**
@@ -222,7 +226,7 @@ export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "
  * Monitored: the same spot is a "Monitoring" / "Paused" row with the switch.
  */
 export function WatchTripBar({ monitor, dates, here = false }: { monitor: TripMonitor; dates: Props["dates"]; here?: boolean }) {
-  const { ready, state, saved, on, connected, isAuthenticated, watch, toggle, city } = monitor;
+  const { ready, state, saved, on, waiting, display, finishOptIn, connected, isAuthenticated, watch, toggle, city } = monitor;
   if (!ready) return null;
   const startLabel = fmt(dates.checkin, { month: "short", day: "numeric" });
   const caption = (text: React.ReactNode) => (
@@ -238,6 +242,38 @@ export function WatchTripBar({ monitor, dates, here = false }: { monitor: TripMo
       <span className="whitespace-nowrap">{startLabel}.</span>
     </>
   );
+
+  if (waiting && display) {
+    const action = waitingAction(display);
+    return (
+      <section className="w-full">
+        <div
+          className="w-full font-travis flex items-center justify-between gap-3"
+          style={{ border: "1px solid var(--hair)", borderRadius: 8, padding: "var(--rs-btn-pad, 15px 22px)", paddingRight: 12, fontSize: 15 }}
+        >
+          <span role="status" className="inline-flex items-center gap-2" style={{ color: "var(--ink)", lineHeight: "20px" }}>
+            <span aria-hidden style={{ width: 7, height: 7, borderRadius: 99, background: "var(--signal-warn)", display: "inline-block" }} />
+            {display === "texts_off" ? TEXTS_OFF_LABEL : WAITING_LABEL}
+          </span>
+          {action && finishOptIn && (
+            <button
+              type="button"
+              onClick={finishOptIn}
+              className="font-travis cursor-pointer shrink-0"
+              style={{ background: "var(--ink)", color: "var(--bg)", border: 0, borderRadius: 6, padding: "7px 12px", fontSize: 13.5 }}
+            >
+              {action.label}
+            </button>
+          )}
+        </div>
+        {caption(
+          display === "texts_off"
+            ? `Text START to turn them back on. Travis starts monitoring ${city} when it arrives.`
+            : `Saved. Travis starts monitoring ${city} when your first text arrives.`,
+        )}
+      </section>
+    );
+  }
 
   if (saved) {
     return (

@@ -5,6 +5,7 @@ import { useSubscribeGate } from "@/components/travis/SubscribeGate";
 import { useTexting } from "@/hooks/useTexting";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { MonitorToggle } from "./MonitorToggle";
+import { TEXTS_OFF_LABEL, tripDisplay, WAITING_LABEL, waitingAction, type TripDisplay } from "@/lib/tripState";
 
 type MonitoringListProps = {
   /** Opens the results page for this trip's destination and dates. */
@@ -74,7 +75,7 @@ const MOCK_ROWS: RowVM[] = [
 export function MonitoringList({ onPick }: MonitoringListProps) {
   const { isAuthenticated, loading: authLoading, openAuthModal, userProfile } = useAuth();
   const { rows, loading, error, setStatus, remove } = useMonitoredTrips();
-  const { connected } = useTexting();
+  const { connected, optedOut, link, openMessages } = useTexting();
   const sectionRef = React.useRef<HTMLElement>(null);
 
   // The LIVE chip links here (/#monitoring): open the list and bring it into view.
@@ -99,9 +100,13 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
 
   // Monitoring and the texting opt-in are one thing: a trip is monitored only
   // once the account has opted in (the opt-in text arrived). Trips saved
-  // before that are pending; they stay on the results page as "Monitor this
-  // trip" and aren't listed here.
-  const realRows = connected ? rows : [];
+  // before that are listed as "Waiting for your first text", with a button
+  // that opens Messages to send it.
+  const realRows = rows;
+  const display = (t: MonitoredTrip) => tripDisplay({ status: t.status, connected, optedOut });
+  const finishOptIn = () => {
+    if (link) openMessages(link);
+  };
 
   const busy = authLoading || loading || (isAuthenticated && !userProfile);
   const count = busy ? 0 : !isAuthenticated ? MOCK_ROWS.length : realRows.length;
@@ -153,6 +158,8 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
                   <TripRow
                     key={trip.id}
                     trip={trip}
+                    display={display(trip)}
+                    onFinishOptIn={link ? finishOptIn : undefined}
                     onPick={() => onPick(trip)}
                     onToggle={(on) => toggle(trip, on)}
                     onRemove={() => remove(trip)}
@@ -281,16 +288,23 @@ function EmptyState({
  */
 function TripRow({
   trip,
+  display,
+  onFinishOptIn,
   onPick,
   onToggle,
   onRemove,
 }: {
   trip: MonitoredTrip;
+  display: TripDisplay;
+  /** Waiting for the opt-in text: open Messages with it (absent until the link text is ready). */
+  onFinishOptIn?: () => void;
   onPick: () => void;
   onToggle: (on: boolean) => void;
   onRemove: () => void;
 }) {
-  const on = trip.status === "watching";
+  const waiting = display === "waiting_text" || display === "texts_off";
+  const on = display === "monitoring";
+  const action = waitingAction(display);
   const [menu, setMenu] = React.useState(false);
   return (
     <div style={{ padding: "14px 0", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
@@ -299,7 +313,7 @@ function TripRow({
           type="button"
           onClick={onPick}
           className="flex-1 min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer"
-          style={{ opacity: on ? 1 : 0.45, transition: "opacity 0.15s ease" }}
+          style={{ opacity: on || waiting ? 1 : 0.45, transition: "opacity 0.15s ease" }}
         >
           <div className="flex items-center gap-2.5">
             <span style={{ fontSize: 18, opacity: 0.9, lineHeight: 1 }}>
@@ -313,7 +327,7 @@ function TripRow({
             <span className="font-travis shrink-0" style={{ fontSize: 12.5, color: "var(--ink-3)" }}>
               {tripDates(trip)}
             </span>
-            {!on && (
+            {display === "paused" && (
               <>
                 <span style={{ color: "var(--ink-3)", fontSize: 12.5 }}>·</span>
                 <span className="font-travis" style={{ fontSize: 12.5, color: "var(--ink-3)" }}>
@@ -322,8 +336,29 @@ function TripRow({
               </>
             )}
           </div>
+          {waiting && (
+            <div className="flex items-center gap-1.5 mt-1.5" style={{ paddingLeft: 28 }}>
+              <span aria-hidden style={{ width: 6, height: 6, borderRadius: 99, background: "var(--signal-warn)", display: "inline-block" }} />
+              <span role="status" className="font-travis" style={{ fontSize: 12.5, color: "var(--ink-2)" }}>
+                {display === "texts_off" ? TEXTS_OFF_LABEL : WAITING_LABEL}
+              </span>
+            </div>
+          )}
         </button>
-        <MonitorToggle on={on} onChange={onToggle} label={`Monitor ${trip.destination_name}`} />
+        {waiting ? (
+          action && onFinishOptIn && (
+            <button
+              type="button"
+              onClick={onFinishOptIn}
+              className="font-travis cursor-pointer bg-transparent shrink-0"
+              style={{ border: "1px solid var(--hair-strong, var(--hair))", borderRadius: 6, padding: "6px 10px", fontSize: 12.5, color: "var(--ink)" }}
+            >
+              {action.label}
+            </button>
+          )
+        ) : (
+          <MonitorToggle on={on} onChange={onToggle} label={`Monitor ${trip.destination_name}`} />
+        )}
         <Popover open={menu} onOpenChange={setMenu}>
           <PopoverTrigger asChild>
             <button

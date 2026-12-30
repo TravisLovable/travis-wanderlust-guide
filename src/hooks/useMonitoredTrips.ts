@@ -20,8 +20,12 @@ export type MonitoredTrip = {
   open_end: boolean;
   source: string;
   created_at: string;
-  /** "watching" = Monitoring (alerts + background checks); "paused" = listed, nothing runs. */
-  status: "watching" | "paused";
+  /**
+   * "watching" = Monitoring (alerts + background checks); "paused" = listed,
+   * nothing runs; "pending" = saved, waiting for the opt-in text (listed as
+   * "Waiting for your first text").
+   */
+  status: "watching" | "paused" | "pending";
 };
 
 const COLS =
@@ -63,8 +67,11 @@ export function useMonitoredTrips() {
       setRows([]);
       return;
     }
-    // Pending (saved, opt-in text not arrived yet) shows as on.
-    setRows(((data ?? []) as (Omit<MonitoredTrip, "status"> & { status: string })[]).map((r) => ({ ...r, status: r.status === "paused" ? "paused" : "watching" })));
+    // Pending (saved, opt-in text not arrived yet) stays pending: the list shows it as waiting.
+    setRows(((data ?? []) as (Omit<MonitoredTrip, "status"> & { status: string })[]).map((r) => ({
+      ...r,
+      status: r.status === "paused" ? "paused" : r.status === "pending" ? "pending" : "watching",
+    })));
   }, [user]);
 
   useEffect(() => {
@@ -100,7 +107,8 @@ export function useMonitoredTrips() {
         label: "Undo",
         onClick: async () => {
           setRows((rs) => (rs.some((r) => r.id === trip.id) ? rs : [...rs, trip].sort(bySoonest)));
-          if (!(await updateTrip(trip.id, trip.status))) fetchRows();
+          // Pending goes back as watching; the server holds it as pending until the opt-in text arrives.
+          if (!(await updateTrip(trip.id, trip.status === "paused" ? "paused" : "watching"))) fetchRows();
         },
       },
     });
