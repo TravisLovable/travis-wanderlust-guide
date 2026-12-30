@@ -56,7 +56,7 @@ interface FormItem {
     scam_warning: boolean;
     air_only: boolean;
     last_verified: string | null;
-    source: "curated" | "travel_buddy";
+    source: "curated";
   };
   direction: "entry" | "exit";
   flight: string | null;

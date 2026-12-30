@@ -293,7 +293,8 @@ function entryCandidates(i: BriefInput, hasForms = false): Candidate[] {
     out.push(candidate({
       source: "entry", tier: "entry",
       text: `${country} requires a ${form.replace(/^./, (c) => c.toLowerCase())} on arrival.`,
-      dates: null, source_name: "Travel Buddy",
+      // Only approved forms reach arrivalFormality, each with its official page.
+      dates: null, source_name: "Official entry form",
       // Common paperwork (customs forms) is rarely a surprise.
       scores: { specific: 2, non_obvious: /customs/i.test(form) ? 1 : 2, actionable: 2 }, shown_in_tile: false,
     }));
