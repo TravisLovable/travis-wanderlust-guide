@@ -16,6 +16,10 @@
 // Saving needs access: 402 { error: "subscription required" } without it.
 // Before the opt-in text arrives, a saved trip is "pending" (nothing runs).
 //
+// POST { set_texting: { on } } → 200 { on, text? }
+//   Settings switch. Off pauses every trip text (an opt-out like STOP). On lifts
+//   an opt-out the switch made; after a STOP by text it returns a START text to send.
+//
 // POST { link_only: true } → 200 { linked, text? }
 //   A link text whose code isn't tied to a trip yet. The app fetches one ahead
 //   of time so "Monitor this trip" can open Messages straight away; passing it
@@ -26,7 +30,8 @@
 // returns a pre-filled first text carrying a one-time link code.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.54.0";
-import { adminClient } from "../_shared/sendblue.ts";
+import { adminClient, sendblueSetOptOut } from "../_shared/sendblue.ts";
+import { APP_SWITCH, switchPlan } from "../_shared/textingSwitch.ts";
 import { attachLinkCode, createLinkCode, dateRangeLabel, saveTrip } from "../_shared/trips.ts";
 import { hasAccess, hasAccessFresh, SUBSCRIPTION_REQUIRED, syncSubscription } from "../_shared/billing.ts";
 import { resolvePlace, timeZoneAt, type Place, type ToolContext } from "../_shared/tripTools.ts";
@@ -82,6 +87,36 @@ Deno.serve(async (req) => {
     const { error } = await db.from("trips").update({ status: next, updated_at: new Date().toISOString() }).eq("id", tripId);
     if (error) return json({ error: /subscription required/i.test(error.message) ? SUBSCRIPTION_REQUIRED : "update failed" }, /subscription required/i.test(error.message) ? 402 : 500);
     return json({ status: next });
+  }
+
+  // Settings "Texts from Travis" switch (see _shared/textingSwitch.ts).
+  if (body?.set_texting && typeof body.set_texting === "object") {
+    const want = body.set_texting.on === true;
+    const phone = user.phone_e164 as string | null;
+    const { data: sup } = phone
+      ? await db.from("sms_suppressions").select("source").eq("phone_e164", phone).maybeSingle()
+      : { data: null };
+    const plan = switchPlan({ phone, optedIn: !!user.sms_opt_in, optedOutAt: user.sms_opted_out_at, suppression: sup ? String(sup.source ?? "unknown") : null }, want);
+    const now = new Date().toISOString();
+    if (plan.kind === "turn_off") {
+      await db.from("sms_suppressions").upsert({ phone_e164: phone, opted_out_at: now, source: APP_SWITCH });
+      await db.from("users").update({ sms_opt_in: false, sms_opted_out_at: now }).eq("id", user.id);
+      await sendblueSetOptOut(phone!, true);
+      return json({ on: false });
+    }
+    if (plan.kind === "turn_on") {
+      await db.from("sms_suppressions").delete().eq("phone_e164", phone).eq("source", APP_SWITCH);
+      await db.from("users").update({ sms_opt_in: true, sms_opt_in_at: now, sms_opt_in_source: APP_SWITCH, sms_opted_out_at: null }).eq("id", user.id);
+      await sendblueSetOptOut(phone!, false);
+      return json({ on: true });
+    }
+    if (plan.kind === "text_start") return json({ on: false, text: { number: TRAVIS_NUMBER, body: "START" } });
+    if (plan.kind === "first_text") {
+      const code = await createLinkCode(db, user.id, null);
+      return json({ on: false, text: { number: TRAVIS_NUMBER, body: `Hi Travis, turn on alerts for my trips (ref ${code})` } });
+    }
+    if (plan.kind === "no_phone") return json({ on: false, error: "no phone" }, 400);
+    return json({ on: plan.on });
   }
 
   if (body?.link_only === true) {

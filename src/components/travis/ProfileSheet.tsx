@@ -12,6 +12,7 @@ import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { RowChevron } from './IconSet';
 import { passportFlag } from './PassportPicker';
 import { PassportExpiryField } from './PassportExpiryField';
+import { TextingSwitch } from './TextingSwitch';
 import { SavedTick, useSavedFlash } from './SavedTick';
 
 /**
@@ -371,6 +372,10 @@ function ProfileForm({
         <Field label="Travel programs" last>
           <ProgramChips value={draft.programs} onChange={(v) => set('programs', v)} />
         </Field>
+      </Section>
+
+      <Section label="Texts">
+        <TextingSwitch />
       </Section>
 
       <Section label="Legal">

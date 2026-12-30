@@ -1,4 +1,5 @@
-# Ground's tests on every pull request that touches the Edge Functions:
+# Ground's tests on every pull request that touches the Edge Functions (and the
+# app's plain-logic tests in src/lib):
 # the golden events suite (real disruptions replayed), the coverage contract,
 # source independence, and the rest of _shared. scripts/deploy-ground.sh runs
 # the same tests before any deploy.
@@ -8,11 +9,14 @@ on:
   pull_request:
     paths:
       - "supabase/functions/**"
+      - "src/lib/**"
+      - "scripts/deno-app-tests.json"
       - ".github/workflows/ground-tests.yml"
   push:
     branches: [main]
     paths:
       - "supabase/functions/**"
+      - "src/lib/**"
 
 permissions:
   contents: read
@@ -28,3 +32,5 @@ jobs:
           deno-version: v2.x
       - name: Tests
         run: NO_COLOR=1 deno test -A --no-lock --node-modules-dir=none supabase/functions/_shared/
+      - name: App logic tests (src/lib)
+        run: NO_COLOR=1 deno test -A --no-lock --node-modules-dir=none --config scripts/deno-app-tests.json src/lib/
