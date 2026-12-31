@@ -17,7 +17,7 @@ Deno.test("window: 72 h to 1 h before departure, local deadline", () => {
 Deno.test("reminder: deadline first, official link", () => {
   const w = formWindow(checkMigExit, aa1134)!;
   assertEquals(reminderText(checkMigExit, aa1134, w, new Date("2026-12-12T15:00:00Z")),
-    "Colombia exit form (Check-Mig) for AA1134 is open now and closes Mon 1:36 PM. Free on the official site: https://apps.migracioncolombia.gov.co/pre-registro/");
+    "Colombia exit form (Check-Mig) for AA1134 is open now and closes Mon 1:36 PM. It's recommended, not required. Free on the official site: https://apps.migracioncolombia.gov.co/pre-registro/");
 });
 
 Deno.test("reminder: not before the window opens, never after it closes", () => {

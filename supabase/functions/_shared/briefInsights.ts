@@ -18,6 +18,8 @@ import { airport, events, type Place } from "./tripTools.ts";
 import { dayClock } from "./entryForms.ts";
 import { type FormItem, formsPlan, passportCode, type PlanLeg } from "./entryPlan.ts";
 import { type BriefPart, fitBreaking } from "./briefBreaking.ts";
+import { mustKeep, pairPhrase, statusPhrase } from "./formStatus.ts";
+import { conditionText, spanText } from "./formWindow.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -57,6 +59,8 @@ export type Candidate = {
   breaking?: boolean;
   /** A form the line names, linked to its official site (approved curated forms only). */
   link?: { text: string; url: string } | null;
+  /** Status words from entry_forms that a reworded line must keep (formStatus.mustKeep). */
+  keep?: string[];
 };
 
 export type BriefInput = {
@@ -322,7 +326,7 @@ export function formLines(country: string, goingIn: FormItem[], leaving: FormIte
   const when = (it: FormItem) => {
     const r = it.rule, to = r.anchor === "departure" ? "the flight" : "you land";
     if (r.opens_hours_before == null) return `any time before ${to}`;
-    if (!r.closes_hours_before) return `in the ${r.opens_hours_before} hours before ${to}`;
+    if (!r.closes_hours_before) return `in the ${spanText(r.opens_hours_before)} before ${to}`;
     return `${r.opens_hours_before} to ${r.closes_hours_before} hours before ${to}`;
   };
   const free = (it: FormItem) => (it.rule.fee && /^free$/i.test(it.rule.fee) ? " It's free on the official site." : "");
@@ -337,6 +341,9 @@ export function formLines(country: string, goingIn: FormItem[], leaving: FormIte
   // Only owner-approved curated forms carry a link (never Travel Buddy's).
   const link = (it: FormItem) => (it.rule.source === "curated" && /^https:\/\//.test(it.rule.official_url) ? { text: it.rule.name, url: it.rule.official_url } : null);
   const push = (c: Candidate, l: Candidate["link"]) => out.push(l ? { ...c, link: l } : c);
+  // "Canada's Advance Declaration…", but "The Cambodia e-Arrival Card…" (no "Cambodia's Cambodia").
+  const owner = (name: string) => (name.toLowerCase().startsWith(country.toLowerCase()) ? `The ${name}` : `${country}'s ${name}`);
+  const only = (it: FormItem) => (conditionText(it.rule) ? ` (${conditionText(it.rule)})` : "");
   // Same form both ways (Check-Mig): one line.
   for (const a of goingIn) {
     const b = leaving.find((x) => x.rule.name === a.rule.name && !used.has(x));
@@ -344,8 +351,9 @@ export function formLines(country: string, goingIn: FormItem[], leaving: FormIte
     used.add(a).add(b);
     push(candidate({
       source: "entry", tier: "entry",
-      text: `${country}'s ${a.rule.name} form is filed online twice, for entry and for exit, ${when(a).replace("the flight", "each flight")}${deadline(b)}.${free(a)}`,
+      text: `${owner(a.rule.name)} form is ${pairPhrase(a.rule.requirement, b.rule.requirement)}, filed online twice, for entry and for exit, ${when(a).replace("the flight", "each flight")}${deadline(b)}.${free(a)}`,
       dates: null, source_name: src(a), scores: scores(b.window ? b : a), shown_in_tile: false,
+      keep: a.rule.requirement === b.rule.requirement ? mustKeep(a.rule.requirement) : [a.rule.requirement, b.rule.requirement],
     }), link(a));
   }
   for (const it of [...goingIn, ...leaving]) {
@@ -355,8 +363,9 @@ export function formLines(country: string, goingIn: FormItem[], leaving: FormIte
     const label = it.rule.name.toLowerCase().includes(kind.split(" ")[0]) ? it.rule.name : `${it.rule.name} ${kind}`;
     push(candidate({
       source: it.direction === "exit" ? "exit" : "entry", tier: "entry",
-      text: `${country} ${it.rule.requirement === "required" ? "requires" : "asks for"} the ${label}, filed online ${when(it)}${deadline(it)}.${free(it)}`,
+      text: `${owner(label)} is ${statusPhrase(it.rule.requirement)}${only(it)}, filed online ${when(it)}${deadline(it)}.${free(it)}`,
       dates: null, source_name: src(it), scores: scores(it), shown_in_tile: false,
+      keep: mustKeep(it.rule.requirement),
     }), link(it));
   }
   return out;
