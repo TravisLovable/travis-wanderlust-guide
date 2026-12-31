@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { classify, isFailure, logCall, placesFetch, SESSION } from "../_shared/placesLog.ts"
+import { rankDestinations, WORLD_BIAS } from "../_shared/placeRank.ts"
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -40,15 +41,13 @@ serve(async (req) => {
     const apiKey = Deno.env.get('GOOGLE_PLACES_KEY')
     if (!apiKey) return json({ error: 'Google Places API key not configured', status: 'REQUEST_DENIED' }, 500)
 
-    // Soft location bias toward the continental US (geographic center, ~2500km
-    // radius) — reorders/ranks results, doesn't exclude anything outside it. Just
-    // a tiebreaker on ambiguous queries; kept wide so it doesn't dominate over an
-    // exact match elsewhere (e.g. "Paris" should still surface Paris, France).
-    const US_BIAS = 'location=39.8283,-98.5795&radius=2500000'
+    // No location bias: a world-wide rectangle, so Google ranks by prominence
+    // (Paris, France before Paris, Texas) instead of by the request's IP or a
+    // fixed US center, which put Lisbon, Iowa above Lisbon, Portugal.
     // A malformed token is left off (Google would reject the request), never sent.
     const hasSession = typeof sessionToken === 'string' && SESSION.test(sessionToken)
     const SESSION_Q = hasSession ? `&sessiontoken=${encodeURIComponent(sessionToken!)}` : ''
-    const baseUrl = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(String(input).slice(0, 200))}&key=${apiKey}&${US_BIAS}${SESSION_Q}`
+    const baseUrl = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(String(input).slice(0, 200))}&key=${apiKey}&locationbias=${WORLD_BIAS}${SESSION_Q}`
 
     // One Google call, timed and logged. The app hanging up (next keystroke) cancels it.
     const call = async (u: string, m: string): Promise<Answer> => {
@@ -97,7 +96,7 @@ serve(async (req) => {
         !seenPlaceIds.has(p.place_id) &&
         (p.types?.includes('colloquial_area') || p.types?.includes('natural_feature'))
     )
-    const predictions = [...regionsPredictions, ...extraPredictions]
+    const predictions = rankDestinations([...regionsPredictions, ...extraPredictions])
     // Only (regions) failed and the broad call added nothing: that's a failure, not "no matches".
     if (regionsFailed && !predictions.length) return failure(regionsData)
 
