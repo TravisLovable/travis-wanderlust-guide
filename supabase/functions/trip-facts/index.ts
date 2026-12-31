@@ -27,6 +27,7 @@ import { phraseBreaking } from "../_shared/briefBreaking.ts";
 import { approvedFormUrls, briefLinks } from "../_shared/briefLinks.ts";
 import { briefGround, type TripLive, tripLive, tripStops } from "../_shared/groundTrip.ts";
 import { alertApiBilling } from "../_shared/liveBudget.ts";
+import { isTestUser } from "../_shared/testAccount.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
@@ -104,6 +105,7 @@ Deno.serve(async (req) => {
   const auth = req.headers.get("Authorization") ?? `Bearer ${ANON}`;
   const uid = userIdFrom(auth);
   const db = adminClient();
+  const isTest = isTestUser(db, uid);
   const cc: string | null = typeof p.country_code === "string" ? p.country_code.toUpperCase() : null;
   const name = String(p.name ?? "");
   const address = String(p.formatted_address ?? name);
@@ -305,6 +307,7 @@ Deno.serve(async (req) => {
           timings.brief = { ms: Math.round(performance.now() - s), hit: null };
           if (pb.source === "ai") send("brief", { ...base, summary: pb.text, summaryLinks: [], source: "ai", ms: timings.brief.ms });
           writes.push(Promise.resolve(db.from("brief_logs").insert({
+            is_test: await isTest,
             destination: address, country_code: cc, start_date: start, end_date: end, brief: `${picks.greeting} ${pb.text}`,
             picked: picks.picked, candidates: picks.candidates, threshold: THRESHOLD, template_text: pb.template, ai_text: pb.ai, ai_valid: pb.ai ? pb.source === "ai" : null, ai_errors: pb.errors, shown: pb.source,
           }).then(({ error }: { error: { message: string } | null }) => void (error && console.error("[trip-facts] log:", error.message)))));
@@ -315,6 +318,7 @@ Deno.serve(async (req) => {
         timings.brief = { ms: Math.round(performance.now() - s), hit: null };
         if (ph.source === "ai") send("brief", { ...base, summary: ph.text, summaryLinks: linksFor(ph.text), source: "ai", ms: timings.brief.ms });
         writes.push(Promise.resolve(db.from("brief_logs").insert({
+            is_test: await isTest,
           destination: address, country_code: cc, start_date: start, end_date: end,
           brief: `${picks.greeting} ${ph.text}`, picked: picks.picked, candidates: picks.candidates, threshold: THRESHOLD,
           template_text: ph.template, ai_text: ph.ai, ai_valid: ph.ai ? ph.valid : null, ai_errors: ph.errors, shown: ph.source,
