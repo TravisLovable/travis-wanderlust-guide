@@ -24,6 +24,7 @@
 // runs on every ~800ms autosave and would otherwise overwrite "the real
 // moment of consent" with "whenever autosave last happened to fire".
 
+import { US_ONLY_MESSAGE } from '@/lib/usPhone';
 import { formatPhone } from '@/lib/phone';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useOnboarding } from '@/onboarding/OnboardingProvider';
@@ -115,6 +116,11 @@ export default function LegalStep() {
   };
 
   const formattedPhone = formatPhone(data.phoneCountryCode, data.phone);
+  // Texts go to US numbers only during the beta: no texting consent for a number Travis can't text.
+  const nonUs = (data.phoneCountryCode ?? '+1') !== '+1';
+  useEffect(() => {
+    if (nonUs && data.smsOptIn) patch({ smsOptIn: false, smsOptInAt: undefined, smsOptInSource: undefined });
+  }, [nonUs, data.smsOptIn, patch]);
 
   return (
     <div className="flex flex-col" style={{ gap: 24, maxWidth: 560 }}>
@@ -136,9 +142,15 @@ export default function LegalStep() {
         </span>
       </ConsentCheckbox>
 
-      <ConsentCheckbox checked={!!data.smsOptIn} onToggle={toggleSms}>
-        Get texts from Travis about your trips at {formattedPhone || 'the number you provided'}. Msg &amp; data rates may apply. Reply STOP anytime.
-      </ConsentCheckbox>
+      {nonUs ? (
+        <p role="status" style={{ fontSize: 14, color: 'var(--signal-warn)', lineHeight: 1.5, margin: 0 }}>
+          {US_ONLY_MESSAGE} Add a US number later in Profile &amp; settings to get texts.
+        </p>
+      ) : (
+        <ConsentCheckbox checked={!!data.smsOptIn} onToggle={toggleSms}>
+          Get texts from Travis about your trips at {formattedPhone || 'the number you provided'}. Msg &amp; data rates may apply. Reply STOP anytime.
+        </ConsentCheckbox>
+      )}
 
       <PrivacyModal isOpen={legal === 'privacy'} onClose={() => setLegal(null)} />
       <TermsModal isOpen={legal === 'terms'} onClose={() => setLegal(null)} />
