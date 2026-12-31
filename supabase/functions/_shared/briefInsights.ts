@@ -8,6 +8,7 @@
 // tile (visa status, stay length, exchange rate, time difference) or generic
 // advice: no candidate template produces them.
 
+import { entryDocLabel } from "./entryAuth.ts";
 import { blankPagesFor, type GroundItem, onTheGround } from "./onTheGround.ts";
 import {
   atCutoff, cutoffPhrase, EXPIRY_RE, formatExpiry, isUSPassport, needPhrase, parseValidity, passportOk,
@@ -223,7 +224,7 @@ async function eventCandidates(i: BriefInput): Promise<Candidate[]> {
   return out;
 }
 
-function entryCandidates(i: BriefInput, hasForms = false): Candidate[] {
+export function entryCandidates(i: BriefInput, hasForms = false): Candidate[] {
   const e = i.entry;
   if (!e) return [];
   const out: Candidate[] = [];
@@ -233,7 +234,8 @@ function entryCandidates(i: BriefInput, hasForms = false): Candidate[] {
   // is picked: the status chip counts the same list, and must agree.
   if (e.statusLabel) {
     const action = !!e.status && e.status !== "green";
-    const label = String(e.statusLabel).replace(/\.$/, "");
+    // Same name as the Entry card (ESTA for the US, eTA for Canada, ETA for the UK).
+    const label = String(entryDocLabel(String(e.statusLabel), i.place.country_code)).replace(/\.$/, "");
     out.push(candidate({
       source: "entry", tier: "entry",
       text: action
@@ -293,7 +295,8 @@ function entryCandidates(i: BriefInput, hasForms = false): Candidate[] {
     out.push(candidate({
       source: "entry", tier: "entry",
       text: `${country} requires a ${form.replace(/^./, (c) => c.toLowerCase())} on arrival.`,
-      dates: null, source_name: "Travel Buddy",
+      // Only approved forms reach arrivalFormality, each with its official page.
+      dates: null, source_name: "Official entry form",
       // Common paperwork (customs forms) is rarely a surprise.
       scores: { specific: 2, non_obvious: /customs/i.test(form) ? 1 : 2, actionable: 2 }, shown_in_tile: false,
     }));

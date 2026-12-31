@@ -3,39 +3,48 @@ import { useAuth } from '@/contexts/AuthContext';
 import { markExpiryPrompted, savePassportExpiry } from '@/lib/passportExpiry';
 import { BottomSheet } from './native/BottomSheet';
 import { PassportExpiryEditor } from './PassportExpiryField';
-
-/** Seconds the brief must be on screen (app in front, nothing else open) first. */
-const SEEN_SECONDS = 10;
+import { shouldAskPassport, TRIP_MONITORED_EVENT } from '@/lib/monitorFlow';
 
 /**
- * One-time ask on a search result: shown to travelers with no passport expiry
- * saved, on an international trip, only after the brief has been on screen for
- * a while (never over the first look at the results, or right after sign-in).
- * Marked as asked in the profile once the traveler answers or dismisses it, so
- * a sheet that was never actually seen asks again next time.
+ * One-time ask, right after the traveler monitors an international trip with
+ * no passport expiry saved. Never on a timer over the results: it used to
+ * slide up over "Monitor this trip" and take the tap. Waits until the app is
+ * back in front (after Messages) and no other sheet is open. Marked as asked
+ * in the profile once answered or dismissed.
  * The permanent field lives in the Travel context sheet's Passport tab.
  */
-export function PassportExpiryPrompt({ ready, international }: { ready: boolean; international: boolean }) {
+export function PassportExpiryPrompt({ international }: { international: boolean }) {
   const { user, userProfile, updateProfile } = useAuth();
   const [open, setOpen] = React.useState(false);
-  const eligible =
-    ready && international && !!user && !!userProfile &&
-    !userProfile.passport_expires && !userProfile.passport_expiry_prompted_at;
+  const [justMonitored, setJustMonitored] = React.useState(false);
 
   React.useEffect(() => {
-    if (!eligible || !user) return;
-    // Count only time the brief is actually in front of the traveler.
-    let seen = 0;
-    const id = window.setInterval(() => {
-      const inFront = document.visibilityState === 'visible' && !document.querySelector('[role="dialog"]');
-      if (inFront) seen += 1;
-      if (seen >= SEEN_SECONDS) {
+    const on = () => setJustMonitored(true);
+    window.addEventListener(TRIP_MONITORED_EVENT, on);
+    return () => window.removeEventListener(TRIP_MONITORED_EVENT, on);
+  }, []);
+
+  React.useEffect(() => {
+    if (!justMonitored || open) return;
+    const check = () => {
+      const ok = shouldAskPassport({
+        signedIn: !!user && !!userProfile,
+        international,
+        hasExpiry: !!userProfile?.passport_expires,
+        alreadyAsked: !!userProfile?.passport_expiry_prompted_at,
+        justMonitored,
+        appVisible: document.visibilityState === 'visible',
+        otherSheetOpen: !!document.querySelector('[role="dialog"]'),
+      });
+      if (ok) {
         window.clearInterval(id);
         setOpen(true);
       }
-    }, 1000);
+    };
+    // A short beat after the save (or the return from Messages), then check each second.
+    const id = window.setInterval(check, 1000);
     return () => window.clearInterval(id);
-  }, [eligible, user]);
+  }, [justMonitored, open, user, userProfile, international]);
 
   const asked = React.useRef(false);
   const markAsked = () => {

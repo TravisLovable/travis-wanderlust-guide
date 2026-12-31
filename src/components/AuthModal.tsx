@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import PrivacyModal from '@/components/PrivacyModal';
 import { checkEmail, sendErrorMessage } from '@/lib/emailCheck';
 import TermsModal from '@/components/TermsModal';
+import { parseUsPhone, unformatted, US_ONLY_MESSAGE } from '@/lib/usPhone';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -46,7 +47,13 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
   // the resend call, and the "use a different …" copy.
   const [channel, setChannel] = useState<Channel>('phone');
   const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState(''); // national digits only; the value sent is PHONE_COUNTRY + phone
+  // What was typed or pasted. US numbers only during the beta: a non-US number
+  // shows US_ONLY_MESSAGE and sends nothing (it used to be cut to 10 digits,
+  // turning "+44 7700 900123" into someone else's US number).
+  const [phoneInput, setPhoneInput] = useState('');
+  const parsedPhone = parseUsPhone(phoneInput);
+  const phone = parsedPhone.kind === 'us' || parsedPhone.kind === 'partial' ? parsedPhone.national : '';
+  const phoneNonUs = parsedPhone.kind === 'non_us';
   const [code, setCode] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
@@ -59,7 +66,7 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
   const emailValid = !!email.trim() && email.includes('@'); // Send is tappable; a bad address gets a message
   // Shown under the email field: an incomplete address after Send, or a failed send.
   const [emailError, setEmailError] = useState<string | null>(null);
-  const phoneValid = phone.length === 10;
+  const phoneValid = parsedPhone.kind === 'us';
   const phoneE164 = `${PHONE_COUNTRY}${phone}`;
   const codeDestination = channel === 'phone' ? `${PHONE_COUNTRY} ${phone}` : email;
 
@@ -170,7 +177,7 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
       setChannel('phone');
       setEmail('');
       setEmailError(null);
-      setPhone('');
+      setPhoneInput('');
       setCode('');
       setIsSending(false);
       setIsVerifying(false);
@@ -199,11 +206,13 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
                 <input
                   id="auth-phone"
                   type="tel"
-                  inputMode="numeric"
+                  inputMode="tel"
                   autoComplete="tel-national"
                   aria-label="Phone number"
-                  value={formatNational(phone)}
-                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').slice(0, 10))}
+                  aria-invalid={phoneNonUs || undefined}
+                  aria-describedby={phoneNonUs ? 'auth-phone-us-only' : undefined}
+                  value={phoneNonUs ? unformatted(phoneInput) : formatNational(phone)}
+                  onChange={(e) => setPhoneInput(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && sendCode()}
                   placeholder="(555) 123-4567"
                   autoFocus
@@ -211,6 +220,11 @@ const AuthModal = ({ isOpen, onClose }: AuthModalProps) => {
                   style={bareInput}
                 />
               </div>
+              {phoneNonUs && (
+                <p id="auth-phone-us-only" role="alert" style={{ margin: '10px 2px 0', fontSize: 13, lineHeight: 1.45, color: 'var(--signal-warn)' }}>
+                  {US_ONLY_MESSAGE} Sign in with your email instead.
+                </p>
+              )}
               <PrimaryButton onClick={sendCode} disabled={isSending || !phoneValid}>
                 {isSending ? 'Sending…' : 'Send code'}
               </PrimaryButton>
