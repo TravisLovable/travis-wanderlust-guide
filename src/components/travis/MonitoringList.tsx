@@ -5,71 +5,12 @@ import { useSubscribeGate } from "@/components/travis/SubscribeGate";
 import { useTexting } from "@/hooks/useTexting";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { MonitorToggle } from "./MonitorToggle";
+import { EXAMPLE_TRIP, monitoringCount } from "@/lib/exampleTrip";
 
 type MonitoringListProps = {
   /** Opens the results page for this trip's destination and dates. */
   onPick: (trip: MonitoredTrip) => void;
 };
-
-type StatusKind = "cleared" | "note" | "blocker" | "idle";
-
-const STATUS_COLOR: Record<StatusKind, string> = {
-  cleared: "var(--signal-ok)",
-  note: "var(--signal-warn)",
-  blocker: "var(--signal-stop)",
-  idle: "var(--ink-3)",
-};
-
-/** A single monitored destination as the row renders it. */
-type RowVM = {
-  key: string;
-  flag: string;
-  title: string;
-  /** Mono secondary line — the trip's dates. */
-  meta: string;
-  statusKind: StatusKind;
-  statusLabel: string;
-  onPick?: () => void;
-};
-
-/**
- * Logged-out preview rows. These are illustrative, not real monitoring — the
- * sign-in CTA below them is the conversion path. Day counts match each range.
- */
-const MOCK_ROWS: RowVM[] = [
-  {
-    key: "lisbon",
-    flag: "🇵🇹",
-    title: "Lisbon, Portugal",
-    meta: "May 7–21",
-    statusKind: "cleared",
-    statusLabel: "Clear to enter · 14 days",
-  },
-  {
-    key: "tokyo",
-    flag: "🇯🇵",
-    title: "Tokyo, Japan",
-    meta: "Jun 15–24",
-    statusKind: "cleared",
-    statusLabel: "Visa-free · 9 days",
-  },
-  {
-    key: "mexico-city",
-    flag: "🇲🇽",
-    title: "Mexico City, Mexico",
-    meta: "Aug 3–10",
-    statusKind: "note",
-    statusLabel: "Tourist card · 7 days",
-  },
-  {
-    key: "reykjavik",
-    flag: "🇮🇸",
-    title: "Reykjavik, Iceland",
-    meta: "Sep 12 → Sep 19",
-    statusKind: "note",
-    statusLabel: "ETIAS required · 7 days",
-  },
-];
 
 export function MonitoringList({ onPick }: MonitoringListProps) {
   const { isAuthenticated, loading: authLoading, openAuthModal, userProfile } = useAuth();
@@ -104,7 +45,7 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
   const realRows = connected ? rows : [];
 
   const busy = authLoading || loading || (isAuthenticated && !userProfile);
-  const count = busy ? 0 : !isAuthenticated ? MOCK_ROWS.length : realRows.length;
+  const count = monitoringCount({ signedIn: isAuthenticated, busy, trips: realRows.length });
 
   return (
     <section
@@ -137,7 +78,7 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
               <StateRow label="Loading…" />
             ) : !isAuthenticated ? (
               <>
-                <RowList rows={MOCK_ROWS} />
+                <ExampleRow />
                 <EmptyState
                   label="Sign in to track destinations"
                   cta={{ label: "Get started", onClick: () => openAuthModal() }}
@@ -166,70 +107,28 @@ export function MonitoringList({ onPick }: MonitoringListProps) {
   );
 }
 
-function RowList({ rows }: { rows: RowVM[] }) {
+/** Signed out: one trip, plainly an example (badge, no dates, no entry facts). */
+function ExampleRow() {
+  const e = EXAMPLE_TRIP;
   return (
-    <div>
-      {rows.map((row) => (
-        <Row key={row.key} row={row} />
-      ))}
-    </div>
-  );
-}
-
-function Row({ row }: { row: RowVM }) {
-  const interactive = !!row.onPick;
-  const Tag = interactive ? "button" : "div";
-  return (
-    <Tag
-      {...(interactive ? { type: "button" as const, onClick: row.onPick } : {})}
-      className={[
-        "w-full text-left bg-transparent border-0 transition-colors",
-        interactive ? "cursor-pointer hover:bg-white/[0.02]" : "",
-      ].join(" ")}
-      style={{
-        display: "block",
-        padding: "16px 0",
-        borderBottom: "1px solid rgba(255,255,255,0.06)",
-      }}
-    >
+    <div aria-label={`${e.badge}: ${e.title}`} style={{ padding: "16px 0", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
       <div className="flex items-center gap-2.5">
-        <span style={{ fontSize: 18, opacity: 0.9, lineHeight: 1 }}>{row.flag}</span>
+        <span style={{ fontSize: 18, opacity: 0.6, lineHeight: 1 }}>{e.flag}</span>
+        <span className="font-travis flex-1 truncate" style={{ fontSize: 15, fontWeight: 500, color: "var(--ink-2)" }}>
+          {e.title}
+        </span>
         <span
-          className="font-travis flex-1 truncate"
-          style={{ fontSize: 15, fontWeight: 500, color: "var(--ink)" }}
+          className="font-travis-mono uppercase shrink-0"
+          style={{ fontSize: 10, letterSpacing: "0.14em", color: "var(--ink)", border: "1px dashed var(--hair-strong)", borderRadius: 4, padding: "3px 7px" }}
         >
-          {row.title}
+          {e.badge}
         </span>
       </div>
-      <div
-        className="flex items-center justify-between gap-3 mt-1.5"
-        style={{ paddingLeft: 28 }}
-      >
-        <span
-          className="font-travis shrink-0"
-          style={{ fontSize: 12.5, color: "var(--ink-3)" }}
-        >
-          {row.meta}
-        </span>
-        <span
-          className="font-travis inline-flex items-center gap-1.5 min-w-0"
-          style={{ fontSize: 11, color: "var(--ink-2)" }}
-        >
-          <span
-            aria-hidden
-            className="shrink-0"
-            style={{
-              width: 6,
-              height: 6,
-              borderRadius: 99,
-              background: STATUS_COLOR[row.statusKind],
-              display: "inline-block",
-            }}
-          />
-          <span className="truncate">{row.statusLabel}</span>
-        </span>
+      <div className="flex items-center justify-between gap-3 mt-1.5" style={{ paddingLeft: 28 }}>
+        <span className="font-travis shrink-0" style={{ fontSize: 12.5, color: "var(--ink-3)" }}>{e.meta}</span>
+        <span className="font-travis truncate" style={{ fontSize: 11, color: "var(--ink-3)" }}>Watches: {e.status}</span>
       </div>
-    </Tag>
+    </div>
   );
 }
 
