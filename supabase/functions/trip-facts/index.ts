@@ -18,6 +18,7 @@
 // country 24 h (shared across users), weather 3 h, currency 3 h, holidays / Ground 24 h,
 // the brief's picks 24 h and its wording until its inputs change.
 
+import { entryDocLabel } from "../_shared/entryAuth.ts";
 import { adminClient } from "../_shared/sendblue.ts";
 import { cached, DAY, hashKey, HOUR } from "../_shared/tripCache.ts";
 import { buildBrief, THRESHOLD, yellowFeverInput } from "../_shared/briefInsights.ts";
@@ -363,10 +364,11 @@ function entryFacts(visa: Json | null): Json | null {
     .filter((n: string | undefined, i: number, a: (string | undefined)[]): n is string => !!n && a.indexOf(n) === i);
   return {
     status: v.status ?? null,
-    statusLabel: v.statusLabel ?? null,
+    statusLabel: entryDocLabel(v.statusLabel ?? null, visa.destinationCountryCode as string | null),
     maxStayDays: v.maxStayDays ?? null,
     passportValidity: v.passportValidity ?? null,
-    arrivalFormality: names.length ? names.join(" · ") : v.registrationNote ?? null,
+    // Approved forms only (each with its official link); never Travel Buddy's registration note.
+    arrivalFormality: names.length ? names.join(" · ") : null,
     source: v.source ?? null,
   };
 }

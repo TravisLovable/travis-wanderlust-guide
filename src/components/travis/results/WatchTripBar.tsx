@@ -6,6 +6,7 @@ import { useTexting } from "@/hooks/useTexting";
 import { setTripStatus } from "@/hooks/useMonitoredTrips";
 import { useSubscribeGate } from "@/components/travis/SubscribeGate";
 import { MonitorToggle } from "@/components/travis/MonitorToggle";
+import { monitorPlan, TRIP_MONITORED_EVENT } from "@/lib/monitorFlow";
 
 type Props = {
   placeDetails: SelectedPlace | null;
@@ -161,9 +162,11 @@ export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "
   };
 
   const startWatching = async () => {
-    // First time: open the opt-in text in this same tap (a link opened after a
-    // network wait can be blocked).
-    const prepared = !connected ? link : null;
+    // Every tap saves. First time: open the opt-in text in this same tap when
+    // it's ready (a link opened after a network wait can be blocked), else
+    // right after the save.
+    const plan = monitorPlan({ connected, linkReady: !!link });
+    const prepared = plan.openTextNow ? link : null;
     if (prepared) openMessages(prepared);
     // Opted in: "Monitoring" right away, the save finishes behind it. First
     // time: pending, so the button stays. Either way a failed save brings the
@@ -186,7 +189,9 @@ export function useTripMonitor({ placeDetails, dates, briefText }: Omit<Props, "
       rememberWatched(lat, lng, dates.checkin, dates.checkout, { tripId: data.trip.id, status });
       return { kind: "trip", tripId: data.trip.id, status };
     });
-    if (!prepared && !data.linked && data.text?.number && data.text?.body) openMessages(data.text);
+    if (plan.openTextAfterSave && !data.linked && data.text?.number && data.text?.body) openMessages(data.text);
+    // Saved: the passport sheet may ask now (once back from Messages).
+    window.dispatchEvent(new CustomEvent(TRIP_MONITORED_EVENT));
   };
 
   const toggle = async (on: boolean) => {

@@ -1,4 +1,5 @@
 import { getCurrencyFromPlace } from '@/utils/currencyMapping';
+import { entryDocLabel } from '@/lib/entryAuth';
 import { POWER } from '@/components/PowerAdaptorWidget';
 import type { SelectedPlace } from '@/types/place';
 import { toCountryCode } from '@/lib/countryCodes';
@@ -168,10 +169,11 @@ export function assembleFacts(parts: Parts, { place, checkin, checkout, passport
     : v
     ? {
         status: v.status ?? null,
-        statusLabel: v.statusLabel ?? null,
+        statusLabel: entryDocLabel(v.statusLabel ?? null, cc),
         maxStayDays: v.maxStayDays ?? null,
         passportValidity: v.passportValidity ?? null,
-        arrivalFormality: formNames.length ? formNames.join(' · ') : v.registrationNote ?? null,
+        // Approved forms only (each with its official link); never Travel Buddy's registration note.
+        arrivalFormality: formNames.length ? formNames.join(' · ') : null,
         source: v.source ?? null,
       }
     : null;

@@ -1,11 +1,11 @@
 // Entry/exit forms: one source for the Entry card (Going in / Leaving), the
 // brief and the timed reminder texts.
 //
-// Sources, in order:
-//   1. Curated rules (public.entry_forms), only once the owner approves them.
-//   2. Travel Buddy's registration field (visa_requirements) for entry, where
-//      no approved curated entry rule exists for that country.
-// Nothing is invented: no rule → nothing is said.
+// One source: curated rules (public.entry_forms), only once the owner approves
+// them, each with its official link. Travel Buddy's registration field is not
+// used: it isn't checked against the passport and goes stale (it listed a
+// retired US "Health Declaration", the 2021 CDC attestation order, for UK
+// passports). No approved rule → nothing is said.
 import { statusPhrase } from "./formStatus.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -29,8 +29,18 @@ export type FormRule = {
   air_only: boolean;
   notes: string | null;
   last_verified: string | null;
-  source: "curated" | "travel_buddy";
+  source: "curated";
 };
+
+/** An http(s) link: every stated form carries its official page. */
+export function isOfficialUrl(u: string | null | undefined): boolean {
+  try {
+    const url = new URL(String(u ?? ""));
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
 
 /** A flight into or out of the form's country (UTC and local times). */
 export type FormFlight = {
@@ -55,23 +65,9 @@ export async function formsFor(db: Db, a: { country: string; passport: string | 
     .eq("country_code", cc).eq("status", "approved").in("direction", [a.direction, "both"]);
   const out: FormRule[] = ((curated ?? []) as Omit<FormRule, "source">[])
     .filter((r) => !pp || !(r.exempt_nationalities ?? []).includes(pp))
-    .map((r) => ({ ...r, source: "curated" as const }));
-  if (a.direction === "entry" && !out.length && pp) {
-    const { data: tb } = await db.from("visa_requirements").select("registration_note, registration_link, synced_at")
-      .eq("origin_country_code", pp).eq("destination_country_code", cc).maybeSingle();
-    if (tb?.registration_note && tb?.registration_link) out.push(fromTravelBuddy(cc, tb));
-  }
+    .map((r) => ({ ...r, source: "curated" as const }))
+    .filter((r) => isOfficialUrl(r.official_url));
   return out;
-}
-
-/** Travel Buddy's registration as a rule: no window it can vouch for, so none is given. */
-export function fromTravelBuddy(cc: string, tb: { registration_note: string; registration_link: string; synced_at?: string | null }): FormRule {
-  return {
-    country_code: cc, name: tb.registration_note, short_label: tb.registration_note, direction: "entry", anchor: "arrival",
-    opens_hours_before: null, closes_hours_before: 0, requirement: "required", requirement_note: null, official_url: tb.registration_link, fee: null,
-    scam_warning: true, exempt_nationalities: [], air_only: false, notes: null,
-    last_verified: tb.synced_at ? tb.synced_at.slice(0, 10) : null, source: "travel_buddy",
-  };
 }
 
 const H = 3600_000;

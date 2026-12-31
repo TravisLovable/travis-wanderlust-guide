@@ -56,7 +56,7 @@ interface FormItem {
     scam_warning: boolean;
     air_only: boolean;
     last_verified: string | null;
-    source: "curated" | "travel_buddy";
+    source: "curated";
   };
   direction: "entry" | "exit";
   flight: string | null;
@@ -151,7 +151,7 @@ export function EntryCard({ placeDetails, passport, dates, onKind }: EntryCardPr
   const domestic =
     !!placeDetails?.country_code &&
     !!passport && toCountryCode(passport) === placeDetails.country_code.toUpperCase();
-  const verdict = entryVerdict(domestic ? { status: "green", statusLabel: "Domestic trip" } : visa);
+  const verdict = entryVerdict(domestic ? { status: "green", statusLabel: "Domestic trip" } : visa && { ...visa, countryCode: placeDetails?.country_code });
   const applyLink = verdict.actionNeeded ? visa?.evisaLink ?? null : null;
 
   const country = placeDetails?.formatted_address?.split(",").pop()?.trim() || "This country";

@@ -13,6 +13,7 @@
 // Tools never throw: each returns { ok: true, source, ... } or
 // { ok: false, unavailable: "<what>" } so the model can say exactly what's missing.
 
+import { entryDocLabel } from "./entryAuth.ts";
 import type Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 import countryCurrency from "../../../src/data/countryCurrency.json" with { type: "json" };
 
@@ -215,6 +216,15 @@ async function onTheGroundTool(p: Place, start: string, end: string): Promise<Js
   };
 }
 
+/** The approved arrival forms visa-requirements returned (curated, official link each). */
+function arrivalForms(r: unknown): { name: string; official_url: string }[] {
+  type Rule = { name?: string; official_url?: string };
+  const forms = (r as { entry?: { goingIn?: { forms?: { rule?: Rule }[] } } } | null)?.entry?.goingIn?.forms ?? [];
+  return forms
+    .map((f) => f?.rule)
+    .filter((x): x is { name: string; official_url: string } => !!x?.name && !!x?.official_url);
+}
+
 export async function entry(ctx: ToolContext, p: Place): Promise<Json> {
   if (!ctx.passport) return { ok: false, unavailable: "traveler's passport country isn't on their profile" };
   if (!p.country_code) return { ok: false, unavailable: "couldn't tell which country that is" };
@@ -230,10 +240,12 @@ export async function entry(ctx: ToolContext, p: Place): Promise<Json> {
     source: "Travel Buddy visa data",
     ...placeSummary(p),
     passport: ctx.passport,
-    status: d.statusLabel,
+    status: entryDocLabel(d.statusLabel as string | null, (p as { country_code?: string | null }).country_code ?? null),
     max_stay_days: d.maxStayDays,
     passport_validity: d.passportValidity,
-    arrival_form: d.registrationNote,
+    // Approved forms only, each with its official link; never Travel Buddy's registration note.
+    arrival_form: arrivalForms(r).map((f) => f.name).join(" · ") || null,
+    arrival_form_links: arrivalForms(r).map((f) => f.official_url),
     evisa_link: d.evisaLink,
     // Travel Buddy has no fee or payment fields; never state an amount or method.
     fee: null,

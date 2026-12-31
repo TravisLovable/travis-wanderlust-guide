@@ -12,7 +12,9 @@ import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { RowChevron } from './IconSet';
 import { passportFlag } from './PassportPicker';
 import { PassportExpiryField } from './PassportExpiryField';
+import { TextingSwitch } from './TextingSwitch';
 import { SavedTick, useSavedFlash } from './SavedTick';
+import { isNonUsE164, parseUsPhone, unformatted, US_ONLY_MESSAGE } from '@/lib/usPhone';
 
 /**
  * Profile & settings, edited in place: every field sits on the page.
@@ -83,6 +85,16 @@ type Draft = {
 };
 
 const phoneDigits = (v: unknown) => String(v ?? '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+type PhoneProfile = { phone_e164?: unknown; phone_country_code?: unknown; phone?: unknown } | null | undefined;
+/** The profile's number is another country's (e.g. +44 from onboarding). */
+const storedNonUs = (p: PhoneProfile) =>
+  isNonUsE164(typeof p?.phone_e164 === 'string' ? p.phone_e164 : null) ||
+  (typeof p?.phone_country_code === 'string' && !!p.phone_country_code && p.phone_country_code !== '+1');
+/** "+44 7700900123" for the note about a stored non-US number. */
+const storedNumber = (p: PhoneProfile) =>
+  typeof p?.phone_e164 === 'string' && p.phone_e164
+    ? p.phone_e164
+    : `${typeof p?.phone_country_code === 'string' ? p.phone_country_code : ''} ${String(p?.phone ?? '')}`.trim();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -94,7 +106,8 @@ function useProfileForm(open: boolean) {
     (): Draft => ({
       name: (userProfile?.full_name as string | null) ?? '',
       email: user?.email || (userProfile?.email as string | null) || '',
-      phone: phoneDigits(userProfile?.phone),
+      // A non-US number saved before the beta rule isn't shown as a +1 number.
+      phone: storedNonUs(userProfile) ? '' : phoneDigits(userProfile?.phone),
       home: (userProfile?.home_city as string | null) ?? '',
       passport:
         (typeof userProfile?.passport_country === 'string' && userProfile.passport_country) ||
@@ -260,6 +273,8 @@ function useProfileForm(open: boolean) {
     setHomePicked,
     email: { sent: emailSent, error: emailError, verify: verifyEmail, resend: sendEmailCode },
     phone: { sent: phoneSent, error: phoneError, verify: verifyPhone, resend: sendPhoneCode },
+    /** The saved US number (national digits; '' if none or not a US one). */
+    basePhone: base.phone,
   };
 }
 
@@ -277,6 +292,21 @@ function ProfileForm({
   onDelete: () => void;
 }) {
   const { draft, set } = form;
+  const { userProfile } = useAuth();
+  // US numbers only during the beta. A non-US number typed or pasted is kept as
+  // typed with the message, and never saved or cut down to a different US number.
+  const [phoneOther, setPhoneOther] = React.useState<string | null>(null);
+  const onPhone = (v: string) => {
+    const p = parseUsPhone(v);
+    if (p.kind === 'non_us') {
+      setPhoneOther(v);
+      set('phone', form.basePhone);
+      return;
+    }
+    setPhoneOther(null);
+    set('phone', p.kind === 'empty' ? '' : p.national);
+  };
+  const hadNonUs = storedNonUs(userProfile) && !draft.phone;
   return (
     <div className="font-travis" style={{ paddingBottom: 4 }}>
       {form.error && <Note warn>{form.error}</Note>}
@@ -316,8 +346,9 @@ function ProfileForm({
             <span className="font-travis" style={{ fontSize: 16, color: 'var(--ink-3)' }}>+1</span>
             <input
               type="tel"
-              value={formatNational(draft.phone)}
-              onChange={(e) => set('phone', e.target.value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '').slice(0, 10))}
+              value={phoneOther != null ? unformatted(phoneOther) : formatNational(draft.phone)}
+              onChange={(e) => onPhone(e.target.value)}
+              aria-invalid={phoneOther != null || undefined}
               autoComplete="tel-national"
               inputMode="tel"
               placeholder="(555) 123-4567"
@@ -332,6 +363,12 @@ function ProfileForm({
               onVerify={form.phone.verify}
               onResend={form.phone.resend}
             />
+          ) : phoneOther != null ? (
+            <Note warn>{US_ONLY_MESSAGE}</Note>
+          ) : hadNonUs ? (
+            <Note warn>
+              {storedNumber(userProfile)} isn't a US number. {US_ONLY_MESSAGE} Add a US number to get texts.
+            </Note>
           ) : (
             form.phone.error && <Note warn>{form.phone.error}</Note>
           )}
@@ -371,6 +408,10 @@ function ProfileForm({
         <Field label="Travel programs" last>
           <ProgramChips value={draft.programs} onChange={(v) => set('programs', v)} />
         </Field>
+      </Section>
+
+      <Section label="Texts">
+        <TextingSwitch />
       </Section>
 
       <Section label="Legal">
