@@ -3,6 +3,7 @@ import { airportRelevant } from "./breaking.ts";
 import { briefGround, buildTripStops } from "./groundTrip.ts";
 import type { LiveStop } from "./groundLive.ts";
 import { replay } from "./golden/replay.ts";
+import { setClock } from "./clock.ts";
 import type { GoldenEvent } from "./golden/replay.ts";
 
 const MIA = "Miami International Airport (MIA)";
@@ -31,6 +32,8 @@ Deno.test("stage: past the first day there is no departure stop", () => {
     start: "2026-12-28", end: "2026-12-31", destAirports: ["Haneda Airport (HND)"],
     home: { city: "Miami Beach", region: "FL", country_code: "US", lat: 25.79, lng: -80.13, airports: [MIA] },
   };
+  // Stops past their dates drop out by the real clock: pin it to the trip.
+  setClock("2026-12-28T15:00:00Z");
   const roles = (today?: string) => buildTripStops({ ...trip, today }).map((s) => s.role);
   assert(roles("2026-12-28").includes("departure"));
   assert(!roles("2026-12-29").includes("departure"));
@@ -38,6 +41,7 @@ Deno.test("stage: past the first day there is no departure stop", () => {
   // The first day with the phone already in Tokyo: left.
   assert(!buildTripStops({ ...trip, today: "2026-12-28", departed: true }).some((s) => s.role === "departure"));
   assert(!airportRelevant("MIA", stops, { today: "2026-12-28", start: "2026-12-28", end: "2026-12-31", departed: true }));
+  setClock(null);
 });
 
 const ev = JSON.parse(await Deno.readTextFile(new URL("./golden/events/mia-2026-12-28.json", import.meta.url))) as GoldenEvent;
