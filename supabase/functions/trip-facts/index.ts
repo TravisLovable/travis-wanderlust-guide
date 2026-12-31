@@ -366,7 +366,8 @@ function entryFacts(visa: Json | null): Json | null {
     statusLabel: v.statusLabel ?? null,
     maxStayDays: v.maxStayDays ?? null,
     passportValidity: v.passportValidity ?? null,
-    arrivalFormality: names.length ? names.join(" · ") : v.registrationNote ?? null,
+    // Approved forms only (each with its official link); never Travel Buddy's registration note.
+    arrivalFormality: names.length ? names.join(" · ") : null,
     source: v.source ?? null,
   };
 }
