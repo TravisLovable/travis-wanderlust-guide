@@ -7,6 +7,7 @@
 // src/onboarding/onboarding.css. Spacing mirrors the layout's px scale —
 // tokens.css defines no --space-* vars.
 
+import { listRoom } from '@/lib/onboardingScroll';
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 
 /** Label + control wrapper. Mono uppercase label in the layout's --ink-3 tone. */
@@ -171,8 +172,30 @@ export function SelectField({
     }
   };
 
+  // Keep the open list above the keyboard: size it to the visible space
+  // under the field, and scroll the field up first when there's too little.
+  const [listMax, setListMax] = useState(300);
+  useEffect(() => {
+    if (!open) return;
+    const fit = () => {
+      const el = wrapRef.current;
+      const vv = window.visualViewport;
+      if (!el) return;
+      const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+      const r = listRoom({ viewportBottom: bottom, fieldBottom: el.getBoundingClientRect().bottom });
+      if (r.scrollUp) {
+        el.scrollIntoView({ block: 'start', behavior: 'auto' });
+        const again = listRoom({ viewportBottom: bottom, fieldBottom: el.getBoundingClientRect().bottom });
+        setListMax(again.height);
+      } else setListMax(r.height);
+    };
+    fit();
+    window.visualViewport?.addEventListener('resize', fit);
+    return () => window.visualViewport?.removeEventListener('resize', fit);
+  }, [open]);
+
   return (
-    <div ref={wrapRef} style={{ position: 'relative' }}>
+    <div ref={wrapRef} style={{ position: 'relative', scrollMarginTop: 12 }}>
       <button
         id={id}
         type="button"
@@ -235,7 +258,7 @@ export function SelectField({
             background: 'var(--bg-raised)',
             border: '1px solid var(--hair-strong)',
             borderRadius: 2,
-            maxHeight: 300,
+            maxHeight: listMax,
             overflowY: 'auto',
             boxShadow: '0 14px 44px oklch(0 0 0 / 0.45)',
           }}
