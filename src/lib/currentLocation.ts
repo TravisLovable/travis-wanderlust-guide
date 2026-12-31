@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { Capacitor } from "@capacitor/core";
 import { Geolocation } from "@capacitor/geolocation";
+import type { LocationPermission } from "@/lib/locationAsk";
 
 /** Where the traveler is right now (header chip). Not their home city (profile). */
 export type LocationSource = "device" | "manual" | "ip";
@@ -37,7 +38,22 @@ export function saveManualLocation(l: CurrentLocation | null) {
   }
 }
 
-/** Device geolocation (asks permission the first time), then the city it's in. */
+/** Location permission as it stands, without asking. */
+export async function locationPermission(): Promise<LocationPermission> {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      const p = (await Geolocation.checkPermissions()).location;
+      return p === "granted" || p === "denied" ? p : "prompt";
+    }
+    if (typeof navigator === "undefined" || !navigator.permissions) return "unknown";
+    const s = await navigator.permissions.query({ name: "geolocation" as PermissionName });
+    return s.state === "granted" || s.state === "denied" ? s.state : "prompt";
+  } catch {
+    return "unknown";
+  }
+}
+
+/** Device geolocation (asks permission the first time: call it only from a tap), then the city it's in. */
 export async function deviceLocation(): Promise<DeviceResult> {
   let lat: number, lng: number;
   if (Capacitor.isNativePlatform()) {
