@@ -9,6 +9,7 @@ import type { SelectedPlace } from "@/types/place";
 import { useAuth } from "@/contexts/AuthContext";
 import { atCutoff, formatDay, formatExpiry, parseValidity, passportOk, savePassportExpiry, validUntil } from "@/lib/passportExpiry";
 import { PassportExpiryEditor } from "../PassportExpiryField";
+import { conditionText, spanText } from "@/lib/formWindow";
 
 type EntryCardProps = {
   placeDetails: SelectedPlace | null;
@@ -369,10 +370,10 @@ function localClock(local: string): string {
   return `${DAYS[d.getUTCDay()]} ${mon} ${d.getUTCDate()}, ${h % 12 || 12}:${m} ${h < 12 ? "AM" : "PM"}`;
 }
 
-/** "recommended · airlines may ask · free" */
+/** "required · by air only · free" */
 function formLabel(r: FormItem["rule"]): string {
   const free = !!r.fee && /^free$/i.test(r.fee);
-  return [r.requirement === "required" ? "required" : "recommended", r.requirement_note, free ? "free" : null]
+  return [r.requirement === "required" ? "required" : "recommended", conditionText(r), r.requirement_note, free ? "free" : null]
     .filter(Boolean).join(" · ");
 }
 
@@ -395,7 +396,7 @@ function FormLine({ f }: { f: FormItem }) {
       ? `any time before ${to}`
       : r.closes_hours_before
         ? `${r.opens_hours_before} h to ${r.closes_hours_before} h before ${to}`
-        : `in the ${r.opens_hours_before} h before ${to}`;
+        : `in the ${spanText(r.opens_hours_before)} before ${to}`;
   const now = Date.now();
   const w = f.window;
   let when: string | null = null;
