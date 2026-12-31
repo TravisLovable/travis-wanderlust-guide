@@ -29,7 +29,7 @@ Deno.test("reminder only while open and before departure", () => {
   assertEquals(itemReminder(it, legs, new Date("2026-12-11T12:00:00Z")), null); // not open yet
   assertEquals(
     itemReminder(it, legs, new Date("2026-12-13T15:00:00Z")),
-    "Colombia exit form (Check-Mig) for AA1134 is open now and closes Mon 1:36 PM. Free on the official site: https://apps.migracioncolombia.gov.co/pre-registro/",
+    "Colombia exit form (Check-Mig) for AA1134 is open now and closes Mon 1:36 PM. It's recommended, not required. Free on the official site: https://apps.migracioncolombia.gov.co/pre-registro/",
   );
   assertEquals(itemReminder(it, legs, new Date("2026-12-14T18:40:00Z")), null); // closed
 });
@@ -63,6 +63,6 @@ Deno.test("brief: Check-Mig both ways is one line, dated by the flight out", asy
   const goingIn = formItems([checkMig("entry")], legs, "CO", "entry");
   const leaving = formItems([checkMig("exit")], legs, "CO", "exit");
   const [c] = formLines("Colombia", goingIn, leaving, "2099-12-14");
-  assertEquals(c.text, "Colombia's Check-Mig form is filed online twice, for entry and for exit, 72 to 1 hours before each flight; for AA1134 it closes Mon 1:36 PM. It's free on the official site.");
+  assertEquals(c.text, "Colombia's Check-Mig form is recommended, not required, filed online twice, for entry and for exit, 72 to 1 hours before each flight; for AA1134 it closes Mon 1:36 PM. It's free on the official site.");
   assertEquals(c.tier, "entry");
 });

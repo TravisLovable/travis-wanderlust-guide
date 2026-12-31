@@ -124,6 +124,9 @@ export function validate(text: string, picked: Candidate[], profile: Profile): s
   // (e.g. a monsoon insight that says heavy rain blocks roads).
   for (const w of t.match(WEATHER) ?? []) if (!source.includes(fold(w))) errors.push(`banned: weather (${w})`);
   if (HEDGE.test(source) && !HEDGE.test(t)) errors.push("dropped a hedge (usually/about/may) from the insight");
+  // A form's status comes from entry_forms, word for word ("required" /
+  // "recommended, not required"): a rewrite that drops or swaps it is rejected.
+  for (const p of picked) for (const w of p.keep ?? []) if (!fold(t).includes(w)) errors.push(`dropped the form status: ${w}`);
   for (const a of t.match(ADVICE) ?? []) {
     if (source.includes(fold(a)) || restatesRequirement(a, t, picked)) continue;
     errors.push(`advice not in insights: ${a}`);

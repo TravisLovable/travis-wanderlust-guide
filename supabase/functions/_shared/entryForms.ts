@@ -6,6 +6,7 @@
 //   2. Travel Buddy's registration field (visa_requirements) for entry, where
 //      no approved curated entry rule exists for that country.
 // Nothing is invented: no rule → nothing is said.
+import { statusPhrase } from "./formStatus.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -120,5 +121,7 @@ export function reminderText(r: FormRule, f: FormFlight, w: FormWindow, now = ne
   if (w.opens_utc && Date.parse(w.opens_utc) > now.getTime()) return null;
   const when = `is open now and closes ${dayClock(w.closes_local)}`;
   const where = r.fee && /^free$/i.test(r.fee) ? "Free on the official site" : "Official site";
-  return `${label} for ${f.flight_number} ${when}. ${where}: ${r.official_url}`;
+  // Same status word as the Entry card and the brief (formStatus.ts).
+  const status = r.requirement === "required" ? "" : ` It's ${statusPhrase(r.requirement)}.`;
+  return `${label} for ${f.flight_number} ${when}.${status} ${where}: ${r.official_url}`;
 }
