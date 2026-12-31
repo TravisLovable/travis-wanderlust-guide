@@ -120,7 +120,7 @@ function SharedEntryTile({ countryCode, countryName }: { countryCode: string; co
     };
   }, [passport, domestic, countryCode, countryName]);
 
-  const v = passport ? entryVerdict(domestic ? { status: "green", statusLabel: "Domestic trip" } : visa) : null;
+  const v = passport ? entryVerdict(domestic ? { status: "green", statusLabel: "Domestic trip" } : visa && { ...visa, countryCode }) : null;
   const loading = authLoading || (!!passport && !domestic && visa === undefined);
   return (
     <section style={{ border: "1px solid var(--hair)", borderRadius: 4, background: "var(--bg-inset)", padding: "12px 14px" }}>

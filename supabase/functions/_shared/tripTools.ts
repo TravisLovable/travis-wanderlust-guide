@@ -13,6 +13,7 @@
 // Tools never throw: each returns { ok: true, source, ... } or
 // { ok: false, unavailable: "<what>" } so the model can say exactly what's missing.
 
+import { entryDocLabel } from "./entryAuth.ts";
 import type Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 import countryCurrency from "../../../src/data/countryCurrency.json" with { type: "json" };
 
@@ -239,7 +240,7 @@ export async function entry(ctx: ToolContext, p: Place): Promise<Json> {
     source: "Travel Buddy visa data",
     ...placeSummary(p),
     passport: ctx.passport,
-    status: d.statusLabel,
+    status: entryDocLabel(d.statusLabel as string | null, (p as { country_code?: string | null }).country_code ?? null),
     max_stay_days: d.maxStayDays,
     passport_validity: d.passportValidity,
     // Approved forms only, each with its official link; never Travel Buddy's registration note.
