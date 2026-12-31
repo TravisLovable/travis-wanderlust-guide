@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Capacitor } from '@capacitor/core';
+import { rankDestinations, WORLD_BOUNDS } from '@/lib/placeRank';
 import { supabase } from '@/integrations/supabase/client';
 import type { SelectedPlace } from '@/types/place';
 
@@ -237,12 +238,8 @@ export const useGooglePlaces = (
         },
       });
 
-      // Soft location bias toward the continental US (geographic center, ~2500km
-      // radius) — mirrors the edge function's bias so SDK and edge-function paths
-      // rank identically. Reorders/ranks results, doesn't exclude anything outside it.
-      const US_BIAS_CENTER = new google.maps.LatLng(39.8283, -98.5795);
-      const US_BIAS_RADIUS_METERS = 2500000;
-
+      // No location bias (same as the edge function): Google ranks by prominence,
+      // not by the traveler's IP or a fixed US center.
       // The SDK can't abort a request; isCurrent() drops stale answers instead.
       // null: the request failed (anything but OK / ZERO_RESULTS).
       const getPredictions = (opts: Partial<google.maps.places.AutocompletionRequest>) =>
@@ -251,8 +248,7 @@ export const useGooglePlaces = (
             {
               input: query,
               sessionToken: sessionTokenRef.current!,
-              location: US_BIAS_CENTER,
-              radius: US_BIAS_RADIUS_METERS,
+              locationBias: WORLD_BOUNDS,
               ...opts,
             },
             (predictions, status) => {
@@ -281,7 +277,7 @@ export const useGooglePlaces = (
             !seenPlaceIds.has(p.place_id) &&
             p.types?.some((t) => t === 'colloquial_area' || t === 'natural_feature')
         );
-        const list = [...regionsPredictions, ...extras];
+        const list = rankDestinations([...regionsPredictions, ...extras]);
         // Failed only if nothing came back and a call failed (both, or regions with nothing from the other).
         apply(list.map(toSuggestion), !list.length && (regionsRaw === null || broadRaw === null));
       });
