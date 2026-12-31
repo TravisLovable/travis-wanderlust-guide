@@ -3,6 +3,7 @@ import { buildBrief, greetingFor, THRESHOLD } from "../_shared/briefInsights.ts"
 import { phrase } from "../_shared/briefPhrasing.ts";
 import { approvedFormUrls, briefLinks } from "../_shared/briefLinks.ts";
 import { adminClient } from "../_shared/sendblue.ts";
+import { authUid, isTestUser } from "../_shared/testAccount.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -103,6 +104,7 @@ serve(async (req) => {
         is_country: d.isCountry === true,
       };
       const db = adminClient();
+      const isTest = isTestUser(db, authUid(req.headers.get("Authorization")));
       const w = widgetData as Record<string, Record<string, unknown> | null | undefined>;
       const r = await buildBrief(db, {
         place,
@@ -127,6 +129,7 @@ serve(async (req) => {
       const { links, rejected } = briefLinks(shown, r.picked, await approvedFormUrls(db, place.country_code).catch(() => new Set<string>()));
       if (rejected.length) console.warn("[travis-insights] links dropped:", rejected.join("; "));
       await db.from("brief_logs").insert({
+        is_test: await isTest,
         destination: place.formatted_address,
         country_code: place.country_code,
         start_date: startDate || null,
