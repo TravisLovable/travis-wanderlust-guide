@@ -221,8 +221,7 @@ const ResultsPage = ({ placeDetails, dates, onBack }: ResultsPageProps) => {
         </main>
 
         <PassportExpiryPrompt
-          // Only once the brief is on screen, so it never covers the first look at the results.
-          ready={factsReady && !insightsLoading && !!insights}
+          // Asks right after Monitor this trip saves an international trip, never over the button.
           international={!!countryCode && !!passport && toCountryCode(passport) !== countryCode}
         />
 
